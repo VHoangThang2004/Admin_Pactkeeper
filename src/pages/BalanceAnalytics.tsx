@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowUpRight,
-  Bot,
   CheckCircle2,
   ChevronRight,
   Database,
@@ -46,15 +45,10 @@ import { recordAuditEvent } from '../services/adminSecurityService';
 import {
   fetchBalanceTelemetry,
   fetchGameVersion,
-  fetchSavedAiSuggestions,
-  requestAiBalanceSuggestions,
   updateGameVersion,
 } from '../services/balanceService';
 import type {
   AdminPermissionKey,
-  AiBalanceAction,
-  AiBalanceAnalysisResponse,
-  AiBalancePriority,
   BalanceEntityType,
   BalanceModeFilter,
   BalanceTelemetryMetric,
@@ -67,8 +61,7 @@ import { hasPermission } from '../utils/permissions';
 const WINRATE_HIGH_THRESHOLD = 60;
 const WINRATE_LOW_THRESHOLD = 40;
 
-type BalanceSectionTab = 'telemetry' | 'ai' | 'version';
-type AiScopeFilter = 'ALL' | 'DB_ONLY' | 'REBUILD_REQUIRED';
+type BalanceSectionTab = 'telemetry' | 'version';
 type TelemetryRow = BalanceTelemetryMetric & { _rowKey: string } & Record<string, unknown>;
 type BalanceThresholdFilter = 'ALL' | 'IMBALANCED';
 
@@ -77,14 +70,6 @@ const MODE_OPTIONS: SelectorOptionData[] = [
   { value: 'PVP', label: 'PVP' },
   { value: 'RANKED', label: 'Ranked' },
   { value: 'FRIENDLY', label: 'Friendly' },
-];
-
-const AI_FOCUS_OPTIONS: SelectorOptionData[] = [
-  { value: 'all', label: 'All Categories' },
-  { value: 'unit', label: 'Units Only' },
-  { value: 'weapon', label: 'Weapons Only' },
-  { value: 'trinket', label: 'Trinkets Only' },
-  { value: 'skill', label: 'Skills Only' },
 ];
 
 function entityTypeToCmsTab(entityType: BalanceEntityType): 'units' | 'weapons' | 'trinkets' | 'skills' {
@@ -120,30 +105,6 @@ function getWinrateBadge(metric: BalanceTelemetryMetric): {
     return { label: 'UNDERPERFORMING', variant: 'yellow' };
   }
   return { label: 'BALANCED', variant: 'success' };
-}
-
-function getActionBadgeVariant(action: AiBalanceAction): BadgeVariant {
-  switch (action) {
-    case 'NERF':
-      return 'error';
-    case 'BUFF':
-      return 'success';
-    case 'ADJUST':
-      return 'yellow';
-    case 'MONITOR':
-      return 'neutral';
-  }
-}
-
-function getPriorityBadgeVariant(priority: AiBalancePriority): BadgeVariant {
-  switch (priority) {
-    case 'HIGH':
-      return 'error';
-    case 'MEDIUM':
-      return 'yellow';
-    case 'LOW':
-      return 'neutral';
-  }
 }
 
 function formatTimestamp(iso?: string): string {
@@ -187,14 +148,6 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
   const [telemetry, setTelemetry] = useState<BalanceTelemetryResponse | null>(null);
   const [telemetryLoading, setTelemetryLoading] = useState<boolean>(true);
   const [telemetryNotice, setTelemetryNotice] = useState<string | null>(null);
-
-  // AI Balance Advisor state
-  const [aiFocus, setAiFocus] = useState<BalanceEntityType | 'all'>('all');
-  const [aiScopeFilter, setAiScopeFilter] = useState<AiScopeFilter>('ALL');
-  const [savedAiReports, setSavedAiReports] = useState<AiBalanceAnalysisResponse[]>([]);
-  const [aiReport, setAiReport] = useState<AiBalanceAnalysisResponse | null>(null);
-  const [aiLoading, setAiLoading] = useState<boolean>(false);
-  const [aiError, setAiError] = useState<string | null>(null);
   const [patchKeptNotice, setPatchKeptNotice] = useState<string | null>(null);
 
   // Game Version & Release Panel state
@@ -279,25 +232,6 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
     };
   }, [applyGameVersionResult]);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchSavedAiSuggestions(patchFilter).then((result) => {
-      if (cancelled) return;
-      if (result.backendConnected && result.data) {
-        const sorted = [...result.data].sort(
-          (a, b) => new Date(b.generatedAt).getTime() - new Date(a.generatedAt).getTime()
-        );
-        setSavedAiReports(sorted);
-        if (sorted.length > 0) {
-          setAiReport(sorted[0]);
-        }
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [patchFilter]);
-
   const handleRefreshAll = async () => {
     setTelemetryLoading(true);
     setVersionLoading(true);
@@ -322,33 +256,8 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
     [navigate]
   );
 
-  const handleAnalyzeWithAi = async (forceRegenerate = false) => {
-    setAiLoading(true);
-    setAiError(null);
-    setPatchKeptNotice(null);
-    const result = await requestAiBalanceSuggestions({
-      patchVersion: patchFilter,
-      mode: modeFilter,
-      forceRegenerate,
-    });
-    if (result.backendConnected && result.data) {
-      setAiReport(result.data);
-      setSavedAiReports((prev) => {
-        const filtered = prev.filter((r) => r.reportId !== result.data?.reportId);
-        return [result.data!, ...filtered];
-      });
-    } else {
-      setAiError(
-        result.statusCode === 404
-          ? 'Endpoint POST /api/analytics/ai-suggest is not yet available on the connected backend (HTTP 404). Deploy Backend Phase 2 to enable AI Balance Advisor.'
-          : result.error || 'AI Balance Advisor request failed.'
-      );
-    }
-    setAiLoading(false);
-  };
-
   const handleKeepCurrentPatch = () => {
-    const activePatch = aiReport?.patchVersion || currentVersion?.latestVersion || patchFilter;
+    const activePatch = currentVersion?.latestVersion || patchFilter;
     recordAuditEvent({
       action: 'BALANCE_PATCH_KEPT',
       category: 'CONTENT',
@@ -356,12 +265,11 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       targetType: 'BalancePatch',
       targetId: activePatch,
       targetLabel: `Patch ${activePatch} (${modeFilter})`,
-      rationale: 'Admin reviewed Match Telemetry & AI Balance Report and chose No (Keep Current Patch).',
+      rationale: 'Admin reviewed Match Telemetry and chose No (Keep Current Patch).',
       afterState: {
         decision: 'KEEP_CURRENT_PATCH',
         patchVersion: activePatch,
         mode: modeFilter,
-        aiReportId: aiReport?.reportId ?? null,
       },
       status: 'SUCCESS',
     });
@@ -369,31 +277,6 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       `Decision recorded for Patch ${activePatch}: Keep Current Patch (no DB or build changes applied). Logged in Security Audit.`
     );
   };
-
-  const aiScopeCounts = useMemo(() => {
-    const list = aiReport?.suggestions ?? [];
-    return {
-      all: list.length,
-      dbOnly: list.filter((item) => item.changeType === 'DB_ONLY').length,
-      rebuild: list.filter((item) => item.changeType === 'REBUILD_REQUIRED').length,
-    };
-  }, [aiReport]);
-
-  const filteredAiSuggestions = useMemo(() => {
-    if (!aiReport) return [];
-    return aiReport.suggestions.filter((item) => {
-      if (aiFocus !== 'all' && item.entityType !== aiFocus) return false;
-      if (aiScopeFilter !== 'ALL' && item.changeType !== aiScopeFilter) return false;
-      return true;
-    });
-  }, [aiReport, aiFocus, aiScopeFilter]);
-
-  const savedReportOptions = useMemo<SelectorOptionData[]>(() => {
-    return savedAiReports.map((r, idx) => ({
-      value: r.reportId || `saved-${idx}`,
-      label: `Patch ${r.patchVersion || 'latest'} · ${formatTimestamp(r.generatedAt)} (${r.suggestions.length})`,
-    }));
-  }, [savedAiReports]);
 
   const handlePublishVersion = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -717,12 +600,12 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
           <Text type="code" size="sm" color="secondary">
             {telemetry
               ? `Updated ${formatTimestamp(telemetry.generatedAt)}`
-              : 'Endpoints: /analytics/balance · /analytics/ai-suggest · /admin/game-version'}
+              : 'Endpoints: /analytics/balance · /system/version · /admin/game-version'}
           </Text>
         </HStack>
       }
       title="Balance Analytics & Releases"
-      subtitle="Inspect match telemetry across Units, Weapons, Trinkets & Skills, consult the AI Balance Advisor for DB hotfixes vs Unity rebuilds, and publish new Game Versions."
+      subtitle="Inspect match telemetry across Units, Weapons, Trinkets & Skills, apply DB hotfixes via Content CMS, or rebuild and publish new Game Versions."
       actions={
         <HStack gap={2} vAlign="center" wrap="wrap">
           {canManageContent && (
@@ -773,26 +656,13 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
               }
               panelId="balance-section-version"
             />
-            <Tab
-              value="ai"
-              label="AI Advisor (Optional)"
-              icon={<Icon icon={Bot} />}
-              endContent={
-                aiReport && aiReport.suggestions.length > 0 ? (
-                  <Badge label={`${aiReport.suggestions.length} Tips`} variant="purple" />
-                ) : (
-                  <Badge label="LATER" variant="neutral" />
-                )
-              }
-              panelId="balance-section-ai"
-            />
           </TabList>
         </div>
       }
     >
       <VStack gap={5}>
-        {/* Top KPI Summary Strip (full-width equal-height 4-column grid) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-stretch">
+        {/* Top KPI Summary Strip (full-width equal-height 3-column grid) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-stretch">
           <div
             role="button"
             tabIndex={0}
@@ -889,35 +759,6 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                   {currentVersion?.minSupportedVersion
                     ? `v${currentVersion.minSupportedVersion}`
                     : 'Not configured'}
-                </Text>
-              </div>
-            </Card>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            className="flex cursor-pointer transition-transform hover:-translate-y-0.5"
-            onClick={() => setActiveSection('ai')}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') setActiveSection('ai');
-            }}
-          >
-            <Card padding={4} className="w-full h-full">
-              <div className="flex h-full flex-col justify-between gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Text size="xsm" color="secondary" weight="medium">
-                    AI ADVISOR REPORT
-                  </Text>
-                  <Icon icon={Bot} size="sm" />
-                </div>
-                <Heading level={3}>
-                  {aiReport ? `${aiReport.suggestions.length} Tips` : 'Optional'}
-                </Heading>
-                <Text size="sm" color="secondary">
-                  {aiReport
-                    ? `Updated ${formatTimestamp(aiReport.generatedAt)}`
-                    : 'Open AI Balance Advisor'}
                 </Text>
               </div>
             </Card>
@@ -1127,304 +968,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
           </div>
         )}
 
-        {/* TAB 2: AI BALANCE ADVISOR */}
-        {activeSection === 'ai' && (
-          <div key="balance-section-ai" id="balance-section-ai" className="pk-tab-panel">
-            <Card padding={5} className="pk-gold-frame">
-              <VStack gap={4}>
-                <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-                  <VStack gap={1}>
-                    <HStack gap={2} vAlign="center">
-                      <Icon icon={Bot} size="sm" />
-                      <Heading level={4}>AI Balance Advisor</Heading>
-                      <Badge label="OPTIONAL · USE LATER" variant="neutral" />
-                    </HStack>
-                    <Text size="xsm" color="secondary">
-                      Optional AI helper for automated nerf/buff recommendations. You can perform the full balance workflow manually in Tab 1 (Match Telemetry) and Tab 2 (Game Version &amp; Release).
-                    </Text>
-                  </VStack>
-
-                  <HStack gap={2} vAlign="center" wrap="wrap">
-                    <Selector
-                      label="Patch Version"
-                      isLabelHidden
-                      startIcon={Filter}
-                      options={patchOptions}
-                      value={patchFilter}
-                      onChange={(val) => {
-                        setTelemetryLoading(true);
-                        setPatchFilter(String(val));
-                      }}
-                      variant="secondary"
-                      size="sm"
-                      width={175}
-                    />
-                    <Selector
-                      label="Match Mode"
-                      isLabelHidden
-                      startIcon={Swords}
-                      options={MODE_OPTIONS}
-                      value={modeFilter}
-                      onChange={(val) => {
-                        setTelemetryLoading(true);
-                        setModeFilter(val as BalanceModeFilter);
-                      }}
-                      variant="secondary"
-                      size="sm"
-                      width={155}
-                    />
-                    <Selector
-                      label="AI analysis focus"
-                      isLabelHidden
-                      startIcon={Filter}
-                      options={AI_FOCUS_OPTIONS}
-                      value={aiFocus}
-                      onChange={(val) => setAiFocus(val as BalanceEntityType | 'all')}
-                      variant="secondary"
-                      size="sm"
-                      width={165}
-                    />
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      label={aiLoading ? 'Analyzing Telemetry...' : 'Analyze with AI'}
-                      icon={<Icon icon={Sparkles} />}
-                      isLoading={aiLoading}
-                      onClick={() => void handleAnalyzeWithAi(false)}
-                    />
-                    {aiReport && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        label="Force Regenerate"
-                        icon={<Icon icon={RefreshCw} />}
-                        isDisabled={aiLoading}
-                        onClick={() => void handleAnalyzeWithAi(true)}
-                      />
-                    )}
-                  </HStack>
-                </HStack>
-
-                {/* Flow 5 Decision Bar: Adjust Balance? -> No (Keep Current Patch) vs Yes -> Rebuild Required? */}
-                <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-3">
-                  <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-                    <VStack gap={0.5}>
-                      <Text size="xsm" weight="semibold">
-                        Flow 5 Decision: Adjust Balance?
-                      </Text>
-                      <Text size="sm" color="secondary">
-                        Choose <strong>No (Keep Current Patch)</strong> to close this review cycle, or triage recommendations by <strong>Rebuild Required?</strong>
-                      </Text>
-                    </VStack>
-
-                    <HStack gap={2} vAlign="center" wrap="wrap">
-                      {savedAiReports.length > 1 && (
-                        <Selector
-                          label="Saved AI Report"
-                          isLabelHidden
-                          options={savedReportOptions}
-                          value={aiReport?.reportId || savedReportOptions[0]?.value || ''}
-                          onChange={(val) => {
-                            const found = savedAiReports.find((r, i) => (r.reportId || `saved-${i}`) === val);
-                            if (found) {
-                              setAiReport(found);
-                              setPatchKeptNotice(null);
-                            }
-                          }}
-                          variant="secondary"
-                          size="sm"
-                          width={240}
-                        />
-                      )}
-
-                      <SegmentedControl
-                        label="Rebuild Required filter"
-                        value={aiScopeFilter}
-                        onChange={(val) => setAiScopeFilter(val as AiScopeFilter)}
-                        size="sm"
-                      >
-                        <SegmentedControlItem value="ALL" label={`All (${aiScopeCounts.all})`} />
-                        <SegmentedControlItem value="DB_ONLY" label={`DB Only (${aiScopeCounts.dbOnly})`} />
-                        <SegmentedControlItem value="REBUILD_REQUIRED" label={`Rebuild (${aiScopeCounts.rebuild})`} />
-                      </SegmentedControl>
-
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        label="Keep Current Patch (No)"
-                        icon={<Icon icon={CheckCircle2} />}
-                        onClick={handleKeepCurrentPatch}
-                      />
-                    </HStack>
-                  </HStack>
-                </div>
-
-                {patchKeptNotice && (
-                  <Banner
-                    status="success"
-                    title="No Balance Adjustment — Patch Kept"
-                    description={patchKeptNotice}
-                  />
-                )}
-
-                {aiError && (
-                  <Banner
-                    status="warning"
-                    title="AI Balance Advisor Unavailable"
-                    description={aiError}
-                  />
-                )}
-
-                {aiReport ? (
-                  <VStack gap={3}>
-                    <Banner
-                      status="info"
-                      title={
-                        aiReport.model
-                          ? `AI Summary (${aiReport.model})`
-                          : aiReport.createdByUsername
-                            ? `AI Balance Summary · Requested by ${aiReport.createdByUsername}`
-                            : 'AI Balance Summary'
-                      }
-                      description={aiReport.summary}
-                    />
-
-                    {filteredAiSuggestions.length === 0 ? (
-                      <EmptyState
-                        title={
-                          aiReport.suggestions.length === 0
-                            ? 'Meta looks balanced'
-                            : 'No recommendations match current filter'
-                        }
-                        description={
-                          aiReport.suggestions.length === 0
-                            ? 'The AI evaluator did not flag any urgent nerfs or buffs for the selected patch and mode. You can click "Keep Current Patch (No)" to close this review.'
-                            : 'Switch the category or Rebuild Required filter back to "All" to view all recommendations.'
-                        }
-                      />
-                    ) : (
-                      <VStack gap={3}>
-                        {filteredAiSuggestions.map((item) => {
-                          const isRebuild = item.changeType === 'REBUILD_REQUIRED';
-                          return (
-                            <Card key={item.id} padding={3}>
-                              <VStack gap={2}>
-                                <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-                                  <HStack gap={2} vAlign="center" wrap="wrap">
-                                    <Text size="sm" weight="semibold">
-                                      {item.entityName}
-                                    </Text>
-                                    <Badge
-                                      label={item.entityType.toUpperCase()}
-                                      variant="neutral"
-                                    />
-                                    <Badge
-                                      label={item.action}
-                                      variant={getActionBadgeVariant(item.action)}
-                                    />
-                                    <Badge
-                                      label={item.priority}
-                                      variant={getPriorityBadgeVariant(item.priority)}
-                                    />
-                                  </HStack>
-
-                                  <Badge
-                                    label={
-                                      isRebuild
-                                        ? 'YES · REBUILD REQUIRED (SKILL / LOGIC)'
-                                        : 'NO · DB ONLY (CMS)'
-                                    }
-                                    variant={isRebuild ? 'purple' : 'cyan'}
-                                    icon={<Icon icon={isRebuild ? Wrench : Database} />}
-                                  />
-                                </HStack>
-
-                                {(item.currentWinRate !== undefined ||
-                                  item.currentPickRate !== undefined) && (
-                                  <HStack gap={3} vAlign="center">
-                                    {item.currentWinRate !== undefined && (
-                                      <Text type="code" size="sm" color="secondary" hasTabularNumbers>
-                                        Winrate: {item.currentWinRate.toFixed(1)}%
-                                      </Text>
-                                    )}
-                                    {item.currentPickRate !== undefined && (
-                                      <Text type="code" size="sm" color="secondary" hasTabularNumbers>
-                                        Pickrate: {item.currentPickRate.toFixed(1)}%
-                                      </Text>
-                                    )}
-                                  </HStack>
-                                )}
-
-                                {item.issueDescription && item.issueDescription !== item.rationale && (
-                                  <Text size="xsm" weight="medium">
-                                    Issue: {item.issueDescription}
-                                  </Text>
-                                )}
-
-                                <Text size="xsm" color="secondary">
-                                  {item.rationale}
-                                </Text>
-
-                                <div className="rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] px-3 py-2">
-                                  <Text size="xsm" weight="medium">
-                                    Suggested Adjustment: {item.suggestedChanges}
-                                  </Text>
-                                </div>
-
-                                <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-                                  {isRebuild ? (
-                                    <Text size="sm" color="secondary">
-                                      Flow 5 Branch: Edit Params &amp; Rebuild (Server + Client, Bump Ver) → Deploy &amp; Register in Release Panel.
-                                    </Text>
-                                  ) : (
-                                    <Text size="sm" color="secondary">
-                                      Flow 5 Branch: Update DB Definitions (Unit / Weapon / Trinket) → Live in Next Match (no rebuild).
-                                    </Text>
-                                  )}
-
-                                  <HStack gap={2} vAlign="center">
-                                    {isRebuild && (
-                                      <Button
-                                        variant="secondary"
-                                        size="sm"
-                                        label="Deploy & Register Version"
-                                        icon={<Icon icon={Rocket} />}
-                                        onClick={() => setActiveSection('version')}
-                                      />
-                                    )}
-                                    {canManageContent && (
-                                      <Button
-                                        variant={isRebuild ? 'ghost' : 'secondary'}
-                                        size="sm"
-                                        label="Update DB Definitions (CMS)"
-                                        icon={<Icon icon={ArrowUpRight} />}
-                                        onClick={() =>
-                                          handleJumpToCms(item.entityType, item.entityName)
-                                        }
-                                      />
-                                    )}
-                                  </HStack>
-                                </HStack>
-                              </VStack>
-                            </Card>
-                          );
-                        })}
-                      </VStack>
-                    )}
-                  </VStack>
-                ) : (
-                  <EmptyState
-                    icon={<Icon icon={Bot} size="lg" color="secondary" />}
-                    title="No AI analysis run yet"
-                    description='Click "Analyze with AI" to evaluate winrate/pickrate outliers and generate actionable DB or Unity balance recommendations.'
-                  />
-                )}
-              </VStack>
-            </Card>
-          </div>
-        )}
-
-        {/* TAB 3: GAME VERSION & RELEASE PANEL */}
+        {/* TAB 2: GAME VERSION & RELEASE PANEL */}
         {activeSection === 'version' && (
           <div id="balance-section-version">
             <Card padding={5}>

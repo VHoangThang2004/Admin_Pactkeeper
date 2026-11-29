@@ -181,13 +181,6 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
         description:
           'For Skill / Logic changes, rebuild Unity Client + Headless Server, deploy to VPS, then publish LatestVersion & DownloadUrl in Tab 2.',
       },
-      {
-        badge: 'OPTIONAL · AI',
-        badgeVariant: 'purple',
-        title: 'AI Balance Advisor (Later)',
-        description:
-          'Optional Tab 3 when you want automated AI nerf/buff suggestions. You can run the full balance cycle manually without it.',
-      },
     ],
   },
   '/rewards': {

@@ -117,10 +117,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         id: 'nav-balance',
         path: '/balance',
         label: 'Balance & Releases',
-        description: 'Combat telemetry, AI Balance Advisor & game version releases',
+        description: 'Combat telemetry, balance outliers & game version releases',
         icon: Scale,
         perms: ['balance.view', 'balance.manage'],
-        keywords: 'ai advisor winrate patch version',
+        keywords: 'balance telemetry winrate pickrate patch version release',
       },
       {
         id: 'nav-rewards',

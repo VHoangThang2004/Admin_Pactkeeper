@@ -152,9 +152,10 @@ function buildSkillSelectorOptions(
   const options: SelectorOptionData[] = source.map((s) => {
     const id = Number(s.skillId);
     const info = getSkillDomainInfo(id);
+    const displayName = s.name?.trim();
     return {
       value: String(id),
-      label: `Skill #${id} • ${info.label}`,
+      label: displayName ? `${displayName} (#${id}) • ${info.label}` : `Skill #${id} • ${info.label}`,
     };
   });
 
@@ -555,6 +556,7 @@ export const ContentManagement: React.FC = () => {
   // Add Skill State
   const [isAddingSkill, setIsAddingSkill] = useState(false);
   const [newSkillId, setNewSkillId] = useState(1001);
+  const [newSkillName, setNewSkillName] = useState('');
 
   // Chapter Scene Editor Subform State (used for both Add & Edit scene inside Chapter modal)
   const [editingSceneIndex, setEditingSceneIndex] = useState<number | null>(null);
@@ -1238,18 +1240,21 @@ export const ContentManagement: React.FC = () => {
       setModalError(`Skill #${skillNum} already exists.`);
       return;
     }
+    const trimmedName = newSkillName.trim();
+    const label = trimmedName ? `${trimmedName} (#${skillNum})` : `Skill #${skillNum}`;
     await runContentMutation({
       execute: () =>
-        adminClient.post('/SkillDefinition', { skillId: skillNum }).then(() => undefined),
+        adminClient.post('/SkillDefinition', { skillId: skillNum, name: trimmedName }).then(() => undefined),
       auditAction: 'SKILL_DEFINITION_CREATED',
       targetType: 'SkillDefinition',
-      targetLabel: `Skill #${skillNum}`,
+      targetLabel: label,
       successTitle: 'Skill Definition Created',
-      successDetail: `Registered Combat Skill #${skillNum}.`,
+      successDetail: `Registered Combat Skill ${label}.`,
       errorFallback: 'Failed to add skill definition.',
       onSuccess: () => {
         setIsAddingSkill(false);
         setNewSkillId(1001);
+        setNewSkillName('');
       },
     });
   };
@@ -1266,9 +1271,12 @@ export const ContentManagement: React.FC = () => {
       setModalError(`Skill #${skillNum} already exists.`);
       return;
     }
+    const trimmedName = (editingSkill.name ?? '').trim();
+    const label = trimmedName ? `${trimmedName} (#${skillNum})` : `Skill #${skillNum}`;
     const payload: SkillDefinition = {
       id: editingSkill.id,
       skillId: skillNum,
+      name: trimmedName,
     };
     await runContentMutation({
       execute: () =>
@@ -1276,9 +1284,9 @@ export const ContentManagement: React.FC = () => {
       auditAction: 'SKILL_DEFINITION_UPDATED',
       targetType: 'SkillDefinition',
       targetId: editingSkill.id,
-      targetLabel: `Skill #${skillNum}`,
+      targetLabel: label,
       successTitle: 'Skill Definition Updated',
-      successDetail: `Updated Skill #${skillNum}.`,
+      successDetail: `Updated Skill ${label}.`,
       errorFallback: 'Failed to update skill definition.',
       onSuccess: () => setEditingSkill(null),
     });
@@ -1822,6 +1830,7 @@ export const ContentManagement: React.FC = () => {
         const domainInfo = getSkillDomainInfo(idNum);
         return (
           String(s.skillId ?? '').toLowerCase().includes(normalizedQuery) ||
+          (s.name ?? '').toLowerCase().includes(normalizedQuery) ||
           domainInfo.label.toLowerCase().includes(normalizedQuery) ||
           refs.some((r) => r.toLowerCase().includes(normalizedQuery))
         );
@@ -2347,6 +2356,13 @@ export const ContentManagement: React.FC = () => {
                           <Sparkles className="w-4 h-4 text-amber-500" />
                         </div>
                         <Badge variant="yellow" label={`Skill #${s.skillId}`} />
+                        {s.name?.trim() && (
+                          <div className="text-center">
+                            <Text size="sm" weight="semibold">
+                              {s.name.trim()}
+                            </Text>
+                          </div>
+                        )}
                         <Badge variant={domainInfo.badgeVariant} label={domainInfo.label} />
                         <div className="flex flex-wrap justify-center gap-1 min-h-[20px]">
                           {refs.length === 0 ? (
@@ -3023,6 +3039,14 @@ export const ContentManagement: React.FC = () => {
                   onChange={(val) => setEditingSkill({ ...editingSkill, skillId: val })}
                   isIntegerOnly
                 />
+
+                <TextInput
+                  label="Skill Display Name"
+                  placeholder="e.g. Dagger Thrust, Limit Break!"
+                  value={editingSkill.name ?? ''}
+                  onChange={(val) => setEditingSkill({ ...editingSkill, name: val })}
+                  width="100%"
+                />
               </VStack>
             </div>
 
@@ -3477,6 +3501,14 @@ export const ContentManagement: React.FC = () => {
                 min={1}
                 onChange={setNewSkillId}
                 isIntegerOnly
+              />
+
+              <TextInput
+                label="Skill Display Name"
+                placeholder="e.g. Dagger Thrust, Limit Break!"
+                value={newSkillName}
+                onChange={setNewSkillName}
+                width="100%"
               />
             </VStack>
           </div>

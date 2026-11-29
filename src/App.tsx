@@ -169,7 +169,7 @@ export const App: React.FC = () => {
             }
           />
 
-          {/* Flow 5: Match Telemetry, AI Balance Advisor & Game Version Releases */}
+          {/* Flow 5: Match Telemetry, Balance & Game Version Releases */}
           <Route
             path="/balance"
             element={

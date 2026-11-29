@@ -73,16 +73,16 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
   },
   {
     key: 'balance.view',
-    label: 'View Balance Telemetry & AI Advisor',
+    label: 'View Balance Telemetry',
     group: 'Balance & Releases',
-    description: 'Inspect winrate, pickrate, damage telemetry, AI balance suggestions, and active client version.',
+    description: 'Inspect winrate, pickrate, damage telemetry, balance outliers, and active client version.',
     risk: 'LOW',
   },
   {
     key: 'balance.manage',
     label: 'Publish Game Versions & Releases',
     group: 'Balance & Releases',
-    description: 'Trigger AI balance reports and publish latest/min supported game versions & patch notes.',
+    description: 'Publish latest/min supported game versions, download links, and patch notes.',
     risk: 'CRITICAL',
   },
   {
