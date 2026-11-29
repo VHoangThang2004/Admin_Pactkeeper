@@ -483,38 +483,6 @@ export interface BalanceTelemetryResponse {
   skills: BalanceTelemetryMetric[];
 }
 
-export type AiBalanceChangeType = 'DB_ONLY' | 'REBUILD_REQUIRED';
-export type AiBalanceAction = 'BUFF' | 'NERF' | 'ADJUST' | 'MONITOR';
-export type AiBalancePriority = 'HIGH' | 'MEDIUM' | 'LOW';
-
-export interface AiBalanceSuggestion {
-  id: string;
-  entityType: BalanceEntityType;
-  entityId?: string;
-  entityName: string;
-  action: AiBalanceAction;
-  changeType: AiBalanceChangeType;
-  priority: AiBalancePriority;
-  currentWinRate?: number;
-  currentPickRate?: number;
-  issueDescription?: string;
-  rationale: string;
-  suggestedChanges: string;
-}
-
-export interface AiBalanceAnalysisResponse {
-  reportId?: string;
-  model?: string;
-  generatedAt: string;
-  createdByUsername?: string;
-  totalMatchesAnalyzed?: number;
-  outliersCount?: number;
-  patchVersion?: string;
-  mode?: string;
-  summary: string;
-  suggestions: AiBalanceSuggestion[];
-}
-
 export interface GameVersionConfig {
   latestVersion: string;
   minSupportedVersion: string;
