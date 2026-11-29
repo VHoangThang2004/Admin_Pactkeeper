@@ -243,6 +243,7 @@ export interface ClassDefinition {
 export interface SkillDefinition {
   id?: string;
   skillId: number;
+  name?: string;
 }
 
 export interface TopUpPackDto {
