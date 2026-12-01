@@ -51,6 +51,7 @@ import {
   fetchAdminAccounts,
   fetchAuditLogs,
   fetchLoginHistory,
+  fetchMyEffectivePermissions,
   fetchRoleDefinitions,
   resetAdminAccountPassword,
   revokeAdminAccountSessions,
@@ -59,7 +60,12 @@ import {
   updateAdminAccountRole,
 } from '../services/adminSecurityService';
 import { formatRemainingDuration, getTokenExpiryMs } from '../utils/authSession';
-import { DEFAULT_ROLE_DEFINITIONS, PERMISSION_CATALOG } from '../utils/permissions';
+import {
+  ADMIN_EXCLUSIVE_PERMISSIONS,
+  DEFAULT_ROLE_DEFINITIONS,
+  isAdminExclusivePermission,
+  PERMISSION_CATALOG,
+} from '../utils/permissions';
 import type {
   AdminAccountStatus,
   AdminAccountSummary,
@@ -75,6 +81,7 @@ import type {
 export interface SecurityGovernanceProps {
   currentUsername: string;
   currentRole: CounselRole | string;
+  onCurrentPermissionsUpdated?: (perms: AdminPermissionKey[]) => void;
 }
 
 type GovernanceTab = 'accounts' | 'roles' | 'audit' | 'logins';
@@ -213,6 +220,7 @@ function isWithinDateRange(timestamp: string, fromDate: string, toDate: string):
 export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
   currentUsername,
   currentRole,
+  onCurrentPermissionsUpdated,
 }) => {
   const [activeTab, setActiveTab] = useState<GovernanceTab>('accounts');
   const [loading, setLoading] = useState(true);
@@ -304,8 +312,22 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
         fetchLoginHistory(),
       ]);
 
-      setAccounts(accountsRes.items);
-      const nextRoles = rolesRes.items.length > 0 ? rolesRes.items : DEFAULT_ROLE_DEFINITIONS;
+      // Never display internal machine "Server" accounts (e.g. gameserver) in Staff Accounts
+      const staffOnlyAccounts = accountsRes.items.filter(
+        (acc) => String(acc.role || '').trim().toLowerCase() !== 'server'
+      );
+      setAccounts(staffOnlyAccounts);
+
+      const rawRoles = rolesRes.items.length > 0 ? rolesRes.items : DEFAULT_ROLE_DEFINITIONS;
+      const nextRoles = rawRoles
+        .filter((r) => r.name.trim().toLowerCase() !== 'server')
+        .map((r) => {
+          const isAdminRole = r.name.trim().toLowerCase() === 'admin';
+          const normalizedPerms = isAdminRole
+            ? Array.from(new Set([...r.permissions, ...ADMIN_EXCLUSIVE_PERMISSIONS]))
+            : r.permissions.filter((p) => !isAdminExclusivePermission(p));
+          return { ...r, permissions: normalizedPerms };
+        });
       setRoles(nextRoles);
       setAuditLogs(auditsRes.items);
       setLoginHistory(loginsRes.items);
@@ -343,13 +365,14 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
         ...roles.map((r) => r.name),
         ...DEFAULT_ROLE_DEFINITIONS.map((r) => r.name),
       ])
-    );
+    ).filter((name) => name.trim().toLowerCase() !== 'server');
     return names.map((name) => ({ value: name, label: name }));
   }, [roles]);
 
   const filteredAccounts = useMemo<AdminAccountRow[]>(() => {
     const q = accountQuery.trim().toLowerCase();
     return accounts
+      .filter((acc) => String(acc.role || '').trim().toLowerCase() !== 'server')
       .filter((acc) => {
         if (accountStatusFilter !== 'ALL' && acc.status !== accountStatusFilter) {
           return false;
@@ -370,8 +393,8 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
     [roles, selectedRoleId]
   );
 
-  const isSelectedRoleSovereignAdmin = useMemo(
-    () => selectedRole.isSystemDefault === true && selectedRole.name.trim().toLowerCase() === 'admin',
+  const isSelectedRoleAdmin = useMemo(
+    () => selectedRole.name.trim().toLowerCase() === 'admin',
     [selectedRole]
   );
 
@@ -455,7 +478,8 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
   };
 
   const toggleDraftPermission = (permKey: AdminPermissionKey, checked: boolean) => {
-    if (isSelectedRoleSovereignAdmin) return;
+    // Security & Governance permissions are strictly locked to Admin only
+    if (isAdminExclusivePermission(permKey)) return;
     setDraftPermissions((prev) => {
       if (checked) {
         return prev.includes(permKey) ? prev : [...prev, permKey];
@@ -626,12 +650,14 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
   );
 
   const requestSaveRoleMatrix = () => {
-    if (isSelectedRoleSovereignAdmin || roleDiffCount === 0) return;
+    if (roleDiffCount === 0) return;
     const targetRole = selectedRole;
-    const permsCopy = [...draftPermissions];
+    const permsCopy = isSelectedRoleAdmin
+      ? Array.from(new Set([...draftPermissions, ...ADMIN_EXCLUSIVE_PERMISSIONS]))
+      : draftPermissions.filter((p) => !isAdminExclusivePermission(p));
     setPendingAction({
       title: 'Commit RBAC Permission Matrix',
-      description: `Updates ${permsCopy.length} permissions assigned to role "${targetRole.name}".`,
+      description: `Updates ${permsCopy.length} permissions assigned to role "${targetRole.name}". Backend API enforcement updates immediately.`,
       targetLabel: 'Target Role',
       targetSummary: `${targetRole.name} (${roleDiffCount} permission change${roleDiffCount === 1 ? '' : 's'})`,
       severity: 'CRITICAL',
@@ -639,6 +665,13 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       requireKeyword: 'MATRIX',
       execute: async (rationale: string) => {
         await saveRolePermissions(targetRole, permsCopy, rationale);
+        if (
+          onCurrentPermissionsUpdated &&
+          targetRole.name.trim().toLowerCase() === String(currentRole).trim().toLowerCase()
+        ) {
+          const fresh = await fetchMyEffectivePermissions();
+          onCurrentPermissionsUpdated(fresh ?? permsCopy);
+        }
         setFeedback({
           status: 'success',
           title: 'RBAC Matrix Updated',
@@ -1329,59 +1362,79 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                             variant="primary"
                             label="Save Matrix"
                             icon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                            isDisabled={isSelectedRoleSovereignAdmin || roleDiffCount === 0}
+                            isDisabled={roleDiffCount === 0}
                             onClick={requestSaveRoleMatrix}
                           />
                         </HStack>
                       </HStack>
                     </Card>
 
-                    {isSelectedRoleSovereignAdmin && (
-                      <Banner
-                        status="info"
-                        title="Protected System Sovereign Role"
-                        description='The built-in "Admin" role retains unconditional access across all portal capabilities to guarantee administrative recovery.'
-                        collapsible={false}
-                      />
-                    )}
+                    <Banner
+                      status="info"
+                      title={
+                        isSelectedRoleAdmin
+                          ? 'Admin Governance Lock Active'
+                          : 'Security & Governance Reserved for Admin'
+                      }
+                      description={
+                        isSelectedRoleAdmin
+                          ? 'Security & Governance permissions (security.*) remain permanently locked ON for Admin. All other operational modules can be toggled and saved dynamically.'
+                          : 'Security & Governance permissions are strictly restricted to the Admin role. All other operational capabilities can be configured for this role and take effect immediately on Backend APIs.'
+                      }
+                      collapsible={false}
+                    />
 
                     <VStack gap={3}>
                       {permissionGroups.map(([groupName, groupPerms]) => (
                         <Card key={groupName} variant="default" padding={4}>
                           <VStack gap={3}>
                             <HStack justify="between" vAlign="center">
-                              <Text weight="bold" color="primary">
-                                {groupName}
-                              </Text>
+                              <HStack gap={2} vAlign="center">
+                                <Text weight="bold" color="primary">
+                                  {groupName}
+                                </Text>
+                                {groupName === 'Security & Governance' && (
+                                  <Badge variant="error" label="ADMIN ONLY" />
+                                )}
+                              </HStack>
                               <Badge
                                 variant="neutral"
-                                label={`${groupPerms.filter((p) => draftPermissions.includes(p.key)).length}/${groupPerms.length}`}
+                                label={`${groupPerms.filter((p) => (isAdminExclusivePermission(p.key) ? isSelectedRoleAdmin : draftPermissions.includes(p.key))).length}/${groupPerms.length}`}
                               />
                             </HStack>
 
                             <Grid columns={{ minWidth: 260, max: 2, repeat: 'fit' }} gap={3}>
                               {groupPerms.map((perm) => {
-                                const isChecked =
-                                  isSelectedRoleSovereignAdmin ||
-                                  draftPermissions.includes(perm.key);
+                                const isAdminOnlyPerm = isAdminExclusivePermission(perm.key);
+                                const isChecked = isAdminOnlyPerm
+                                  ? isSelectedRoleAdmin
+                                  : draftPermissions.includes(perm.key);
                                 return (
                                   <Card key={perm.key} variant="muted" padding={3}>
-                                    <HStack justify="between" vAlign="start" gap={2}>
-                                      <CheckboxInput
-                                        label={perm.label}
-                                        description={`${perm.key} — ${perm.description}`}
-                                        value={isChecked}
-                                        isDisabled={isSelectedRoleSovereignAdmin}
-                                        disabledMessage="Built-in sovereign Admin role permissions cannot be revoked."
-                                        onChange={(checked) =>
-                                          toggleDraftPermission(perm.key, checked)
-                                        }
-                                      />
-                                      <Badge
-                                        variant={SEVERITY_BADGE_MAP[perm.risk]}
-                                        label={perm.risk}
-                                      />
-                                    </HStack>
+                                    <div className="flex items-start justify-between gap-2.5">
+                                      <div className="min-w-0 flex-1">
+                                        <CheckboxInput
+                                          label={perm.label}
+                                          description={`${perm.key} — ${perm.description}`}
+                                          value={isChecked}
+                                          isDisabled={isAdminOnlyPerm}
+                                          disabledMessage={
+                                            isSelectedRoleAdmin
+                                              ? 'Security & Governance permissions stay permanently enabled for Admin.'
+                                              : 'Security & Governance permissions are exclusive to the Admin role.'
+                                          }
+                                          onChange={(checked) =>
+                                            toggleDraftPermission(perm.key, checked)
+                                          }
+                                        />
+                                      </div>
+                                      <div className="shrink-0 whitespace-nowrap pt-0.5">
+                                        <Badge
+                                          variant={SEVERITY_BADGE_MAP[perm.risk]}
+                                          label={perm.risk}
+                                        />
+                                      </div>
+                                    </div>
                                   </Card>
                                 );
                               })}
@@ -1879,27 +1932,33 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   Select Initial Capabilities ({newRolePermissions.length} selected)
                 </Text>
                 <div className="space-y-2">
-                  {PERMISSION_CATALOG.map((perm) => (
-                    <Card key={perm.key} variant="muted" padding={2}>
-                      <HStack justify="between" vAlign="center" gap={2}>
-                        <CheckboxInput
-                          label={perm.label}
-                          description={perm.key}
-                          value={newRolePermissions.includes(perm.key)}
-                          onChange={(checked) => {
-                            setNewRolePermissions((prev) =>
-                              checked
-                                ? prev.includes(perm.key)
-                                  ? prev
-                                  : [...prev, perm.key]
-                                : prev.filter((k) => k !== perm.key)
-                            );
-                          }}
-                        />
-                        <Badge variant={SEVERITY_BADGE_MAP[perm.risk]} label={perm.risk} />
-                      </HStack>
-                    </Card>
-                  ))}
+                  {PERMISSION_CATALOG.filter((perm) => !isAdminExclusivePermission(perm.key)).map(
+                    (perm) => (
+                      <Card key={perm.key} variant="muted" padding={2}>
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="min-w-0 flex-1">
+                            <CheckboxInput
+                              label={perm.label}
+                              description={perm.key}
+                              value={newRolePermissions.includes(perm.key)}
+                              onChange={(checked) => {
+                                setNewRolePermissions((prev) =>
+                                  checked
+                                    ? prev.includes(perm.key)
+                                      ? prev
+                                      : [...prev, perm.key]
+                                    : prev.filter((k) => k !== perm.key)
+                                );
+                              }}
+                            />
+                          </div>
+                          <div className="shrink-0 whitespace-nowrap">
+                            <Badge variant={SEVERITY_BADGE_MAP[perm.risk]} label={perm.risk} />
+                          </div>
+                        </div>
+                      </Card>
+                    )
+                  )}
                 </div>
               </VStack>
             </VStack>

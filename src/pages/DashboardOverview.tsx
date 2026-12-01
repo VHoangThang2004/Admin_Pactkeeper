@@ -50,6 +50,7 @@ import { adminClient } from '../api/adminClient';
 import { ConsolePage } from '../components/ConsolePage';
 import { ScrollReveal } from '../components/ui/ScrollReveal';
 import { SensitiveActionModal } from '../components/SensitiveActionModal';
+import { SystemConfigPanel } from '../components/SystemConfigPanel';
 import { TechnicalDiagnosticsPanel } from '../components/TechnicalDiagnosticsPanel';
 import { recordAuditEvent } from '../services/adminSecurityService';
 import {
@@ -104,8 +105,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   permissions,
 }) => {
   const isTechSupport = role === 'Technical Support' || role === 'Support';
-  const canViewServerHealth = role === 'Admin' || role === 'Server' || isTechSupport;
+  const canViewServerHealth = hasPermission(role, 'dashboard.view', permissions);
   const canOverride = hasPermission(role, 'server.killswitch', permissions);
+  const canManageSystemConfig = hasPermission(role, 'system.config', permissions);
   const canViewPayments = hasPermission(role, 'payments.view', permissions);
   const canManageGacha = hasPermission(role, 'gacha.manage', permissions);
   const canManageContent = hasPermission(role, 'content.manage', permissions);
@@ -1292,7 +1294,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           />
           <Tab
             value="controls"
-            label="Overrides & Archives"
+            label="Controls & System Config"
             icon={<Icon icon={ShieldAlert} />}
             endContent={
               serverState.loginBlocked || serverState.matchmakingBlocked ? (
@@ -1571,6 +1573,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             key="dash-tab-controls"
             className={`${tabDirection === 'right' ? 'pk-tab-slide-right' : 'pk-tab-slide-left'} flex flex-col gap-4`}
           >
+            <SystemConfigPanel
+              canEdit={canManageSystemConfig}
+              onConfigSaved={() => {
+                void fetchRealTelemetry();
+              }}
+            />
             {serverHealthPanel}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               {emergencyOverridesPanel}

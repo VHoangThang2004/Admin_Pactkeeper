@@ -694,3 +694,13 @@ export function buildAuditLogsCsv(entries: AuditLogEntry[]): string {
   );
   return `\uFEFF${[headers.map(escapeCsvCell).join(','), ...rows].join('\r\n')}`;
 }
+
+export async function fetchMyEffectivePermissions(): Promise<AdminPermissionKey[] | null> {
+  try {
+    const res = await adminClient.get('/admin/security/me/permissions');
+    const perms = res.data?.permissions;
+    return Array.isArray(perms) ? (perms as AdminPermissionKey[]) : null;
+  } catch {
+    return null;
+  }
+}

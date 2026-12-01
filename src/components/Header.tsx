@@ -22,7 +22,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { WEB_TOPUP_URL } from '../constants/links';
-import { useWorkspacePrefs } from '../context/WorkspacePrefsContext';
+import { useWorkspacePrefs } from '../context/workspacePrefsStore';
 import { useThemeMode } from '../hooks/useThemeMode';
 import type { AdminPermissionKey } from '../types';
 import { hasPermission } from '../utils/permissions';

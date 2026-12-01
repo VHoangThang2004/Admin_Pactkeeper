@@ -26,7 +26,7 @@ import { Badge } from '@astryxdesign/core/Badge';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Text } from '@astryxdesign/core/Text';
 import { WEB_TOPUP_URL } from '../../constants/links';
-import { useWorkspacePrefs } from '../../context/WorkspacePrefsContext';
+import { useWorkspacePrefs } from '../../context/workspacePrefsStore';
 import { useThemeMode } from '../../hooks/useThemeMode';
 import type { AdminPermissionKey } from '../../types';
 import { hasAnyPermission } from '../../utils/permissions';

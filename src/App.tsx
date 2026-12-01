@@ -1,19 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { Login } from './pages/Login';
-import { DashboardOverview } from './pages/DashboardOverview';
-import { PlayerManagement } from './pages/PlayerManagement';
-import { GachaManagement } from './pages/GachaManagement';
-import { ContentManagement } from './pages/ContentManagement';
-import { PaymentManagement } from './pages/PaymentManagement';
-import { LiveSupport } from './pages/LiveSupport';
-import { MatchSupervision } from './pages/MatchSupervision';
-import { BalanceAnalytics } from './pages/BalanceAnalytics';
-import { RewardManagement } from './pages/RewardManagement';
-import { ShopManagement } from './pages/ShopManagement';
-import { SecurityGovernance } from './pages/SecurityGovernance';
-import { logoutAdminSession, recordLoginAttempt } from './services/adminSecurityService';
+import {
+  fetchMyEffectivePermissions,
+  logoutAdminSession,
+  recordLoginAttempt,
+} from './services/adminSecurityService';
 import { stopPresenceSync } from './services/playerPresenceService';
 import {
   clearAdminSession,
@@ -24,38 +17,72 @@ import {
 import { getDefaultLandingPath, hasPermission } from './utils/permissions';
 import type { AdminPermissionKey, CounselRole } from './types';
 
+// Route-level code splitting to keep initial bundle lean and fast
+const DashboardOverview = lazy(() =>
+  import('./pages/DashboardOverview').then((m) => ({ default: m.DashboardOverview })),
+);
+const PlayerManagement = lazy(() =>
+  import('./pages/PlayerManagement').then((m) => ({ default: m.PlayerManagement })),
+);
+const GachaManagement = lazy(() =>
+  import('./pages/GachaManagement').then((m) => ({ default: m.GachaManagement })),
+);
+const ContentManagement = lazy(() =>
+  import('./pages/ContentManagement').then((m) => ({ default: m.ContentManagement })),
+);
+const PaymentManagement = lazy(() =>
+  import('./pages/PaymentManagement').then((m) => ({ default: m.PaymentManagement })),
+);
+const LiveSupport = lazy(() =>
+  import('./pages/LiveSupport').then((m) => ({ default: m.LiveSupport })),
+);
+const MatchSupervision = lazy(() =>
+  import('./pages/MatchSupervision').then((m) => ({ default: m.MatchSupervision })),
+);
+const BalanceAnalytics = lazy(() =>
+  import('./pages/BalanceAnalytics').then((m) => ({ default: m.BalanceAnalytics })),
+);
+const RewardManagement = lazy(() =>
+  import('./pages/RewardManagement').then((m) => ({ default: m.RewardManagement })),
+);
+const ShopManagement = lazy(() =>
+  import('./pages/ShopManagement').then((m) => ({ default: m.ShopManagement })),
+);
+const SecurityGovernance = lazy(() =>
+  import('./pages/SecurityGovernance').then((m) => ({ default: m.SecurityGovernance })),
+);
+
+const RouteLoadingFallback: React.FC = () => (
+  <div className="flex items-center justify-center min-h-[280px] text-sm font-mono text-[var(--color-text-secondary)]">
+    Loading console module...
+  </div>
+);
+
 /**
  * Main Application Root & Router Provider
- * 
+ *
  * Features:
- * 1. Session & Token State Management:
- *    - Stores JWT Bearer token ('adminToken'), display name ('adminName'),
- *      and authenticated role ('adminRole') in sessionStorage (cleared upon tab close).
- * 2. Role-Based Access Control (RBAC) Route Guards:
- *    - Technical Support: Lands on System Monitor & Status (/) by default.
- *    - Moderator: Lands on Player Management (/players) by default;
- *      restricted from server/economy/content defaults unless granted by Admin.
- *    - Admin / Server: Full access to treasury overview and all configuration modules.
- * 3. Graceful Fallback: Any unauthorized or non-existent route safely navigates
- *    to the role's permitted landing page.
+ * 1. Session & Token State Management (sessionStorage + live RBAC sync via /api/admin/security/me/permissions).
+ * 2. Dynamic Role-Based Access Control (RBAC) Route Guards across Admin, Moderator, and Technical Support:
+ *    - Security & Governance (/security) is strictly exclusive to Admin.
+ *    - All other operational modules are configurable dynamically for all 3 staff roles.
+ * 3. Route-level React.lazy() code splitting for optimal production bundle size.
  */
 export const App: React.FC = () => {
-  // Session authentication states loaded from tab session storage
   const [token, setToken] = useState<string | null>(sessionStorage.getItem('adminToken'));
-  const [adminName, setAdminName] = useState<string>(sessionStorage.getItem('adminName') || 'System Admin');
+  const [adminName, setAdminName] = useState<string>(
+    sessionStorage.getItem('adminName') || 'System Admin',
+  );
   const [role, setRole] = useState<CounselRole>(
-    (sessionStorage.getItem('adminRole') as CounselRole) || 'Admin'
+    (sessionStorage.getItem('adminRole') as CounselRole) || 'Admin',
   );
   const [permissions, setPermissions] = useState<AdminPermissionKey[]>(() => getStoredPermissions());
 
-  /**
-   * Commits session credentials and role authority upon successful authentication.
-   */
   const handleLoginSuccess = (
     newToken: string,
     name: string,
     newRole: CounselRole,
-    nextPermissions: AdminPermissionKey[] = []
+    nextPermissions: AdminPermissionKey[] = [],
   ) => {
     sessionStorage.setItem('adminToken', newToken);
     sessionStorage.setItem('adminName', name);
@@ -68,9 +95,11 @@ export const App: React.FC = () => {
     setPermissions(nextPermissions);
   };
 
-  /**
-   * Clears session credentials, notifies optional backend logout endpoint, and resets authentication state.
-   */
+  const handlePermissionsUpdated = useCallback((nextPerms: AdminPermissionKey[]) => {
+    setStoredPermissions(nextPerms);
+    setPermissions(nextPerms);
+  }, []);
+
   const handleLogout = () => {
     void logoutAdminSession(adminName, role);
     stopPresenceSync();
@@ -78,6 +107,21 @@ export const App: React.FC = () => {
     setToken(null);
     setPermissions([]);
   };
+
+  // Sync live effective permissions from Backend on session load so RBAC changes apply immediately
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    fetchMyEffectivePermissions().then((fresh) => {
+      if (active && fresh && fresh.length > 0) {
+        setStoredPermissions(fresh);
+        setPermissions(fresh);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
   useEffect(() => {
     if (!token) return;
@@ -105,12 +149,6 @@ export const App: React.FC = () => {
     };
   }, [token, adminName, role]);
 
-  /**
-   * Resolves the primary landing path tailored to the user's privilege tier and active permissions.
-   * - Moderator: Lands on Player Management (/players)
-   * - Technical Support: Lands on System Monitor & Status (/)
-   * - Admin: Lands on Admin Dashboard (/)
-   */
   const defaultLandingPath = getDefaultLandingPath(role, permissions);
 
   const canAccess = (perm: AdminPermissionKey) => hasPermission(role, perm, permissions);
@@ -119,136 +157,171 @@ export const App: React.FC = () => {
 
   return (
     <BrowserRouter>
-      <Routes>
-        <Route
-          path="/login"
-          element={!token ? <Login onLoginSuccess={handleLoginSuccess} /> : <Navigate to={defaultLandingPath} replace />}
-        />
-        <Route
-          element={
-            token ? (
-              <Layout adminName={adminName} role={role} permissions={permissions} onLogout={handleLogout} />
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        >
-          {/* Dashboard / System Status: Admin & Technical Support */}
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <Routes>
           <Route
-            path="/"
+            path="/login"
             element={
-              canAccess('dashboard.view') ? (
-                <DashboardOverview role={role} permissions={permissions} />
+              !token ? (
+                <Login onLoginSuccess={handleLoginSuccess} />
               ) : (
                 <Navigate to={defaultLandingPath} replace />
               )
             }
           />
-
-          {/* User Accounts & Directory: Admin & Moderator (or custom-granted roles) */}
           <Route
-            path="/players"
             element={
-              canAccess('players.view') ? (
-                <PlayerManagement role={role} permissions={permissions} />
+              token ? (
+                <Layout
+                  adminName={adminName}
+                  role={role}
+                  permissions={permissions}
+                  onLogout={handleLogout}
+                />
               ) : (
-                <Navigate to={defaultLandingPath} replace />
+                <Navigate to="/login" replace />
               )
             }
-          />
+          >
+            {/* Dashboard / System Status & Config */}
+            <Route
+              path="/"
+              element={
+                canAccess('dashboard.view') ? (
+                  <DashboardOverview role={role} permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
 
-          {/* Match Supervision & Combat Action Logs: Admin, Moderator (view) & Technical Support */}
-          <Route
-            path="/matches"
-            element={
-              canAccess('matches.view') ? (
-                <MatchSupervision role={role} permissions={permissions} />
-              ) : (
-                <Navigate to={defaultLandingPath} replace />
-              )
-            }
-          />
+            {/* User Accounts & Directory */}
+            <Route
+              path="/players"
+              element={
+                canAccess('players.view') ? (
+                  <PlayerManagement role={role} permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
 
-          {/* Flow 5: Match Telemetry, Balance & Game Version Releases */}
-          <Route
-            path="/balance"
-            element={
-              canAccess('balance.view') || canAccess('balance.manage') ? (
-                <BalanceAnalytics role={role} permissions={permissions} />
-              ) : (
-                <Navigate to={defaultLandingPath} replace />
-              )
-            }
-          />
+            {/* Match Supervision & Dedicated Server Logs */}
+            <Route
+              path="/matches"
+              element={
+                canAccess('matches.view') ? (
+                  <MatchSupervision role={role} permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
 
-          {/* Quests & Reward Rules Management */}
-          <Route
-            path="/rewards"
-            element={
-              canAccess('rewards.view') || canAccess('rewards.manage') ? (
-                <RewardManagement role={role} permissions={permissions} />
-              ) : (
-                <Navigate to={defaultLandingPath} replace />
-              )
-            }
-          />
+            {/* Match Telemetry, Balance & Game Version Releases */}
+            <Route
+              path="/balance"
+              element={
+                canAccess('balance.view') || canAccess('balance.manage') ? (
+                  <BalanceAnalytics role={role} permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
 
-          {/* In-Game Gem Shops & Event Storefronts */}
-          <Route
-            path="/shops"
-            element={
-              canAccess('shops.manage') ? (
-                <ShopManagement />
-              ) : (
-                <Navigate to={defaultLandingPath} replace />
-              )
-            }
-          />
+            {/* Quests & Reward Rules Management */}
+            <Route
+              path="/rewards"
+              element={
+                canAccess('rewards.view') || canAccess('rewards.manage') ? (
+                  <RewardManagement role={role} permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
 
-          {/* Logs, Alerts & Support: Technical Support & Admin (or custom-granted roles) */}
-          <Route
-            path="/support"
-            element={canAccess('support.chat') ? <LiveSupport /> : <Navigate to={defaultLandingPath} replace />}
-          />
+            {/* In-Game Gem Shops & Event Storefronts */}
+            <Route
+              path="/shops"
+              element={
+                canAccess('shops.manage') ? (
+                  <ShopManagement />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
 
-          {/* Gacha / Story Config: Admin (or custom-granted roles) */}
-          <Route
-            path="/gacha"
-            element={canAccess('gacha.manage') ? <GachaManagement /> : <Navigate to={defaultLandingPath} replace />}
-          />
+            {/* Live Player Support Desk */}
+            <Route
+              path="/support"
+              element={
+                canAccess('support.chat') ? (
+                  <LiveSupport />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
 
-          {/* Item & Combat Reward Config (SRPG Definitions): Admin (or custom-granted roles) */}
-          <Route
-            path="/content"
-            element={canAccess('content.manage') ? <ContentManagement /> : <Navigate to={defaultLandingPath} replace />}
-          />
+            {/* Gacha Banners & Summon Pools */}
+            <Route
+              path="/gacha"
+              element={
+                canAccess('gacha.manage') ? (
+                  <GachaManagement />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
 
-          {/* PayOS Financial Ledger (Admin) & Technical Order Diagnostics (Technical Support) */}
-          <Route
-            path="/payments"
-            element={
-              canAccess('payments.view') || canAccess('payments.troubleshoot') ? (
-                <PaymentManagement role={role} permissions={permissions} />
-              ) : (
-                <Navigate to={defaultLandingPath} replace />
-              )
-            }
-          />
+            {/* Game Content Codex (SRPG Definitions) */}
+            <Route
+              path="/content"
+              element={
+                canAccess('content.manage') ? (
+                  <ContentManagement />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
 
-          {/* Admin Accounts, Roles & Security Audit Center: Admin / Security Roles */}
-          <Route
-            path="/security"
-            element={
-              canSecurity ? (
-                <SecurityGovernance currentUsername={adminName} currentRole={role} />
-              ) : (
-                <Navigate to={defaultLandingPath} replace />
-              )
-            }
-          />
-        </Route>
-        <Route path="*" element={<Navigate to={defaultLandingPath} replace />} />
-      </Routes>
+            {/* PayOS Financial Ledger (Admin) & Technical Order Diagnostics (Technical Support) */}
+            <Route
+              path="/payments"
+              element={
+                canAccess('payments.view') || canAccess('payments.troubleshoot') ? (
+                  <PaymentManagement role={role} permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
+
+            {/* Security & Governance — Strictly Admin Only */}
+            <Route
+              path="/security"
+              element={
+                canSecurity ? (
+                  <SecurityGovernance
+                    currentUsername={adminName}
+                    currentRole={role}
+                    onCurrentPermissionsUpdated={handlePermissionsUpdated}
+                  />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
+          </Route>
+          <Route path="*" element={<Navigate to={defaultLandingPath} replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 };

@@ -37,6 +37,13 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     risk: 'CRITICAL',
   },
   {
+    key: 'system.config',
+    label: 'Manage Global System Configuration',
+    group: 'Command & Infrastructure',
+    description: 'Configure maintenance banner/notice, matchmaking limits, and global feature flags.',
+    risk: 'CRITICAL',
+  },
+  {
     key: 'players.view',
     label: 'Inspect Player Directory',
     group: 'Players & Treasury',
@@ -173,6 +180,16 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
 
 const ALL_PERMISSIONS: AdminPermissionKey[] = PERMISSION_CATALOG.map((p) => p.key);
 
+export const ADMIN_EXCLUSIVE_PERMISSIONS: AdminPermissionKey[] = [
+  'security.accounts',
+  'security.roles',
+  'security.audit',
+];
+
+export function isAdminExclusivePermission(permission: AdminPermissionKey | string): boolean {
+  return ADMIN_EXCLUSIVE_PERMISSIONS.includes(permission as AdminPermissionKey);
+}
+
 export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
   {
     id: 'role-admin',
@@ -242,7 +259,14 @@ export function hasPermission(
   explicitPermissions?: AdminPermissionKey[] | null
 ): boolean {
   const lower = role.trim().toLowerCase();
-  if (lower === 'admin' || lower === 'server') return true;
+  if (lower === 'server') return true;
+
+  // Security & Governance permissions are strictly exclusive to Admin
+  if (isAdminExclusivePermission(permission)) {
+    return lower === 'admin';
+  }
+
+  // All other permissions are configurable for Admin, Moderator, and Technical Support
   if (explicitPermissions && explicitPermissions.length > 0) {
     return explicitPermissions.includes(permission);
   }

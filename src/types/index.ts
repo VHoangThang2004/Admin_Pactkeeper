@@ -19,6 +19,23 @@ export interface ServerState {
   matchmakingBlocked: boolean;
 }
 
+export interface SystemConfig {
+  id: string;
+  configKey: string;
+  maintenanceMode: boolean;
+  maintenanceTitle: string;
+  maintenanceMessage: string;
+  maintenanceEstimatedEndUtc?: string | null;
+  matchmakingMaxQueueSeconds: number;
+  maxConcurrentMatches: number;
+  enableRankedQueue: boolean;
+  enableFriendlyMatches: boolean;
+  enableGachaSummons: boolean;
+  enableTopUpStore: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
 export interface ServerHealthHostMetrics {
   cpuCores: number;
   cpuPercent: number | null;
@@ -473,6 +490,7 @@ export interface LogFileInfo {
 export type AdminPermissionKey =
   | 'dashboard.view'
   | 'server.killswitch'
+  | 'system.config'
   | 'players.view'
   | 'players.ban'
   | 'treasury.adjust'
