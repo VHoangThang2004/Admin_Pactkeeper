@@ -126,26 +126,37 @@ export const fetchRecentMatchesForLogs = async (): Promise<MatchHistoryItem[]> =
   return [];
 };
 
+const mapRawLogFileInfo = (f: any): LogFileInfo => ({
+  matchId: f.matchId || f.MatchId || '',
+  fileName: f.fileName || f.FileName || '',
+  fileSizeBytes: f.fileSizeBytes || f.FileSizeBytes || 0,
+  lastModifiedUtc: f.lastModifiedUtc || f.LastModifiedUtc || '',
+  createdAtUtc: f.createdAtUtc || f.CreatedAtUtc || '',
+  mode: f.mode ?? f.Mode ?? null,
+  status: f.status ?? f.Status ?? null,
+  player1Id: f.player1Id ?? f.Player1Id ?? null,
+  player2Id: f.player2Id ?? f.Player2Id ?? null,
+  player1Name: f.player1Name ?? f.Player1Name ?? null,
+  player2Name: f.player2Name ?? f.Player2Name ?? null,
+  serverIp: f.serverIp ?? f.ServerIp ?? null,
+  serverPort: f.serverPort ?? f.ServerPort ?? null,
+});
+
 /**
  * Genuine API call: Fetches available log files on server sorted by last modified descending.
  * Endpoint: GET /api/Match/log-files
+ * Pass limit <= 0 (default) to fetch all available log files without a 200-file cap.
  */
-export const fetchAvailableLogFiles = async (limit: number = 200): Promise<LogFileInfo[]> => {
+export const fetchAvailableLogFiles = async (limit: number = 0): Promise<LogFileInfo[]> => {
   try {
-    const url = limit ? `/Match/log-files?limit=${limit}` : '/Match/log-files';
+    const url = limit > 0 ? `/Match/log-files?limit=${limit}` : '/Match/log-files?limit=0';
     const res = await adminClient.get(url);
     const rawList = Array.isArray(res.data)
       ? res.data
       : (Array.isArray(res.data?.$values) ? res.data.$values : (Array.isArray(res.data?.files) ? res.data.files : []));
 
     if (rawList.length > 0) {
-      return rawList.map((f: any) => ({
-        matchId: f.matchId || f.MatchId || '',
-        fileName: f.fileName || f.FileName || '',
-        fileSizeBytes: f.fileSizeBytes || f.FileSizeBytes || 0,
-        lastModifiedUtc: f.lastModifiedUtc || f.LastModifiedUtc || '',
-        createdAtUtc: f.createdAtUtc || f.CreatedAtUtc || '',
-      }));
+      return rawList.map(mapRawLogFileInfo);
     }
   } catch (error) {
     console.error('Failed to fetch available log files from server:', error);
@@ -157,13 +168,7 @@ export const fetchAvailableLogFiles = async (limit: number = 200): Promise<LogFi
     const rawFallback = Array.isArray(fallbackRes.data)
       ? fallbackRes.data
       : (Array.isArray(fallbackRes.data?.$values) ? fallbackRes.data.$values : []);
-    return rawFallback.map((f: any) => ({
-      matchId: f.matchId || f.MatchId || '',
-      fileName: f.fileName || f.FileName || '',
-      fileSizeBytes: f.fileSizeBytes || f.FileSizeBytes || 0,
-      lastModifiedUtc: f.lastModifiedUtc || f.LastModifiedUtc || '',
-      createdAtUtc: f.createdAtUtc || f.CreatedAtUtc || '',
-    }));
+    return rawFallback.map(mapRawLogFileInfo);
   } catch (fallbackErr) {
     console.error('Fallback fetchAvailableLogFiles also failed:', fallbackErr);
   }

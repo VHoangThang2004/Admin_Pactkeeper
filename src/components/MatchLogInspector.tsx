@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   Clock,
   Copy,
@@ -11,13 +12,17 @@ import {
   Radio,
   RefreshCw,
   Search,
+  Server,
   SlidersHorizontal,
+  Swords,
   Terminal,
+  User,
 } from 'lucide-react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { Divider } from '@astryxdesign/core/Divider';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
@@ -30,29 +35,109 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { fetchAvailableLogFiles, fetchMatchLogs } from '../api/matchLogApi';
-import type { LogFileInfo, MatchLogLevel, MatchLogResponse } from '../types';
+import type { LogFileInfo, MatchHistoryItem, MatchLogLevel, MatchLogResponse } from '../types';
 import { downloadLogText, formatLogDateTime } from '../utils/logFormat';
+import { isAiOrVirtualPlayerId } from '../utils/presence';
 import { LogTerminalView } from './LogTerminalView';
+
+type ModeFilter = 'ALL' | 'PVP' | 'RANKED' | 'STORY' | 'FRIENDLY';
+
+const MODE_FILTER_OPTIONS = [
+  { value: 'ALL', label: 'All Modes' },
+  { value: 'PVP', label: 'PVP' },
+  { value: 'RANKED', label: 'Ranked' },
+  { value: 'STORY', label: 'Story' },
+  { value: 'FRIENDLY', label: 'Friendly' },
+];
+
+const LIMIT_PRESETS = [50, 100, 200, 500];
+
+interface EnrichedLogEntry {
+  matchId: string;
+  fileName: string;
+  fileSizeBytes: number;
+  timestampIso: string;
+  mode: string;
+  status: string;
+  isLive: boolean;
+  player1Id: string;
+  player2Id: string;
+  player1Name: string;
+  player2Name: string;
+  hasCombatants: boolean;
+  combatantsText: string;
+  serverHost: string;
+  hasLogFile: boolean;
+}
 
 interface MatchLogInspectorProps {
   initialMatchId?: string;
   onSelectMatch?: (matchId: string) => void;
   fillHeight?: boolean;
+  matches?: MatchHistoryItem[];
+  playerNamesMap?: Map<string, string>;
+  externalLogFiles?: LogFileInfo[];
+  onRefreshDirectory?: () => Promise<void> | void;
+  canInspectLogs?: boolean;
 }
+
+const isMatchStatusLive = (status: string | number | null | undefined): boolean => {
+  if (status === 1) return true;
+  const s = String(status ?? '').toLowerCase();
+  return (
+    s === 'pending' ||
+    s === 'active' ||
+    s === 'inprogress' ||
+    s === 'playing' ||
+    s === 'running' ||
+    s === 'finishing'
+  );
+};
+
+const getModeBadgeVariant = (mode: string): 'yellow' | 'info' | 'success' | 'neutral' => {
+  const upper = mode.toUpperCase();
+  if (upper === 'RANKED') return 'yellow';
+  if (upper === 'STORY') return 'success';
+  if (upper === 'PVP') return 'info';
+  return 'neutral';
+};
+
+const resolveParticipantName = (
+  explicitName: string | null | undefined,
+  playerId: string | null | undefined,
+  playerNamesMap?: Map<string, string>,
+  fallbackLabel?: string,
+): string => {
+  if (explicitName && explicitName.trim()) return explicitName.trim();
+  if (playerId && isAiOrVirtualPlayerId(playerId)) return 'AI Opponent';
+  if (playerId) {
+    const mapped = playerNamesMap?.get(playerId);
+    if (mapped) return mapped;
+    return `Traveler #${playerId.slice(-4).toUpperCase()}`;
+  }
+  return fallbackLabel || '';
+};
 
 export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
   initialMatchId = '',
   onSelectMatch,
   fillHeight = false,
+  matches = [],
+  playerNamesMap,
+  externalLogFiles,
+  onRefreshDirectory,
+  canInspectLogs = true,
 }) => {
   const [selectedMatchId, setSelectedMatchId] = useState<string>(initialMatchId);
   const [prevInitialMatchId, setPrevInitialMatchId] = useState<string>(initialMatchId);
   const [inputMatchId, setInputMatchId] = useState<string>(initialMatchId);
   const [logData, setLogData] = useState<MatchLogResponse | null>(null);
-  const [availableLogFiles, setAvailableLogFiles] = useState<LogFileInfo[]>([]);
+  const [internalLogFiles, setInternalLogFiles] = useState<LogFileInfo[]>([]);
+  const [rescanning, setRescanning] = useState<boolean>(false);
   const [browseExpanded, setBrowseExpanded] = useState<boolean>(true);
   const [browseSearch, setBrowseSearch] = useState<string>('');
-  const [displayLimit, setDisplayLimit] = useState<number | 'ALL'>(50);
+  const [modeFilter, setModeFilter] = useState<ModeFilter>('ALL');
+  const [displayLimit, setDisplayLimit] = useState<number | 'ALL'>('ALL');
   const [manualLoading, setManualLoading] = useState<boolean>(false);
   const [resolvedMatchId, setResolvedMatchId] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -60,6 +145,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [autoRefresh, setAutoRefresh] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
+  const [copiedGuid, setCopiedGuid] = useState<string | null>(null);
   const [autoScroll, setAutoScroll] = useState<boolean>(false);
 
   const terminalBodyRef = useRef<HTMLDivElement | null>(null);
@@ -71,40 +157,164 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
 
   if (initialMatchId !== prevInitialMatchId) {
     setPrevInitialMatchId(initialMatchId);
-    if (initialMatchId && initialMatchId !== selectedMatchId) {
+    if (initialMatchId !== selectedMatchId) {
       setSelectedMatchId(initialMatchId);
       setInputMatchId(initialMatchId);
     }
   }
 
-  const loading =
-    manualLoading || (Boolean(selectedMatchId) && resolvedMatchId !== selectedMatchId);
+  const availableLogFiles = externalLogFiles ?? internalLogFiles;
 
-  const sortedLogFiles = useMemo(() => {
-    return [...availableLogFiles].sort((a, b) => {
-      const timeA = a.lastModifiedUtc ? new Date(a.lastModifiedUtc).getTime() : 0;
-      const timeB = b.lastModifiedUtc ? new Date(b.lastModifiedUtc).getTime() : 0;
+  const loading =
+    canInspectLogs &&
+    (manualLoading || (Boolean(selectedMatchId) && resolvedMatchId !== selectedMatchId));
+
+  const matchesById = useMemo(() => {
+    const map = new Map<string, MatchHistoryItem>();
+    for (const m of matches) {
+      const key = (m.matchId || m.id || '').trim().toLowerCase();
+      if (key) {
+        map.set(key, m);
+      }
+    }
+    return map;
+  }, [matches]);
+
+  const enrichedEntries = useMemo<EnrichedLogEntry[]>(() => {
+    if (canInspectLogs) {
+      const sorted = [...availableLogFiles].sort((a, b) => {
+        const timeA = a.lastModifiedUtc ? new Date(a.lastModifiedUtc).getTime() : 0;
+        const timeB = b.lastModifiedUtc ? new Date(b.lastModifiedUtc).getTime() : 0;
+        return timeB - timeA;
+      });
+
+      return sorted.map((file) => {
+        const matchRec = matchesById.get(file.matchId.trim().toLowerCase());
+        const mode = String(file.mode || matchRec?.mode || '').trim().toUpperCase();
+        const status = String(file.status ?? matchRec?.status ?? '').trim();
+        const p1Id = file.player1Id || matchRec?.player1Id || '';
+        const p2Id = file.player2Id || matchRec?.player2Id || '';
+        const p1Name = resolveParticipantName(
+          file.player1Name || matchRec?.player1Name,
+          p1Id,
+          playerNamesMap,
+        );
+        const p2Name = resolveParticipantName(
+          file.player2Name || matchRec?.player2Name,
+          p2Id,
+          playerNamesMap,
+          mode === 'STORY' && p1Name ? 'AI Opponent' : '',
+        );
+        const hasCombatants = Boolean(p1Name || p2Name);
+        const combatantsText = hasCombatants
+          ? `${p1Name || 'Player 1'} vs ${p2Name || (mode === 'STORY' ? 'AI Opponent' : 'Player 2')}`
+          : 'Unlinked Server Log';
+        const ip = file.serverIp || matchRec?.serverIp || '';
+        const port = file.serverPort ?? matchRec?.serverPort;
+        const serverHost = ip ? `${ip}:${port || 7777}` : port ? `VPS:${port}` : '';
+
+        return {
+          matchId: file.matchId,
+          fileName: file.fileName,
+          fileSizeBytes: file.fileSizeBytes,
+          timestampIso: file.lastModifiedUtc || file.createdAtUtc || matchRec?.createdAt || '',
+          mode,
+          status,
+          isLive: isMatchStatusLive(file.status ?? matchRec?.status),
+          player1Id: p1Id,
+          player2Id: p2Id,
+          player1Name: p1Name,
+          player2Name: p2Name,
+          hasCombatants,
+          combatantsText,
+          serverHost,
+          hasLogFile: true,
+        };
+      });
+    }
+
+    // Fallback directory for roles with matches.view but without matches.logs (e.g. default Moderator)
+    const sortedMatches = [...matches].sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return timeB - timeA;
     });
-  }, [availableLogFiles]);
 
-  const currentTotal = sortedLogFiles.length;
+    return sortedMatches.map((m) => {
+      const mId = m.matchId || m.id || '';
+      const mode = String(m.mode || 'PVP').trim().toUpperCase();
+      const p1Id = m.player1Id || '';
+      const p2Id = m.player2Id || '';
+      const p1Name = resolveParticipantName(m.player1Name, p1Id, playerNamesMap, 'Player 1');
+      const p2Name = resolveParticipantName(
+        m.player2Name,
+        p2Id,
+        playerNamesMap,
+        mode === 'STORY' ? 'AI Opponent' : 'Player 2',
+      );
+      const serverHost = m.serverIp ? `${m.serverIp}:${m.serverPort || 7777}` : '';
 
-  const limitOptions = useMemo(() => {
-    const opts: number[] = [];
-    for (let i = 50; i < currentTotal; i += 50) {
-      opts.push(i);
-    }
-    return opts;
-  }, [currentTotal]);
+      return {
+        matchId: mId,
+        fileName: `${mId}.log`,
+        fileSizeBytes: 0,
+        timestampIso: m.createdAt || '',
+        mode,
+        status: String(m.status ?? 'completed'),
+        isLive: isMatchStatusLive(m.status),
+        player1Id: p1Id,
+        player2Id: p2Id,
+        player1Name: p1Name,
+        player2Name: p2Name,
+        hasCombatants: true,
+        combatantsText: `${p1Name} vs ${p2Name}`,
+        serverHost,
+        hasLogFile: false,
+      };
+    });
+  }, [availableLogFiles, matches, matchesById, playerNamesMap, canInspectLogs]);
 
-  const selectLogFiles = useMemo(() => {
-    if (displayLimit === 'ALL') return sortedLogFiles;
-    return sortedLogFiles.slice(0, displayLimit);
-  }, [sortedLogFiles, displayLimit]);
+  const selectedEntry = useMemo(() => {
+    if (!selectedMatchId) return null;
+    const key = selectedMatchId.trim().toLowerCase();
+    const fromDirectory = enrichedEntries.find((e) => e.matchId.trim().toLowerCase() === key);
+    if (fromDirectory) return fromDirectory;
+    const matchRec = matchesById.get(key);
+    if (!matchRec) return null;
+    const mode = String(matchRec.mode || 'PVP').trim().toUpperCase();
+    const p1Name = resolveParticipantName(
+      matchRec.player1Name,
+      matchRec.player1Id,
+      playerNamesMap,
+      'Player 1',
+    );
+    const p2Name = resolveParticipantName(
+      matchRec.player2Name,
+      matchRec.player2Id,
+      playerNamesMap,
+      mode === 'STORY' ? 'AI Opponent' : 'Player 2',
+    );
+    return {
+      matchId: matchRec.matchId || selectedMatchId,
+      fileName: `${matchRec.matchId || selectedMatchId}.log`,
+      fileSizeBytes: 0,
+      timestampIso: matchRec.createdAt || '',
+      mode,
+      status: String(matchRec.status ?? 'completed'),
+      isLive: isMatchStatusLive(matchRec.status),
+      player1Id: matchRec.player1Id || '',
+      player2Id: matchRec.player2Id || '',
+      player1Name: p1Name,
+      player2Name: p2Name,
+      hasCombatants: true,
+      combatantsText: `${p1Name} vs ${p2Name}`,
+      serverHost: matchRec.serverIp ? `${matchRec.serverIp}:${matchRec.serverPort || 7777}` : '',
+      hasLogFile: false,
+    };
+  }, [selectedMatchId, enrichedEntries, matchesById, playerNamesMap]);
 
-  const applyAvailableFiles = useCallback((files: LogFileInfo[]) => {
-    setAvailableLogFiles(files);
+  const applyInternalFiles = useCallback((files: LogFileInfo[]) => {
+    setInternalLogFiles(files);
     if (!selectedMatchIdRef.current && files.length > 0) {
       const newest = [...files].sort((a, b) => {
         const timeA = a.lastModifiedUtc ? new Date(a.lastModifiedUtc).getTime() : 0;
@@ -117,19 +327,28 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
   }, []);
 
   const refreshFiles = useCallback(async () => {
+    setRescanning(true);
     try {
-      const files = await fetchAvailableLogFiles(200);
-      applyAvailableFiles(files);
+      if (onRefreshDirectory) {
+        await onRefreshDirectory();
+      } else if (canInspectLogs) {
+        const files = await fetchAvailableLogFiles(0);
+        applyInternalFiles(files);
+      }
     } catch {
       // Graceful fallback
+    } finally {
+      setRescanning(false);
     }
-  }, [applyAvailableFiles]);
+  }, [onRefreshDirectory, canInspectLogs, applyInternalFiles]);
 
+  // Only self-fetch when parent doesn't supply externalLogFiles
   useEffect(() => {
+    if (externalLogFiles !== undefined || !canInspectLogs) return;
     let active = true;
-    fetchAvailableLogFiles(200)
+    fetchAvailableLogFiles(0)
       .then((files) => {
-        if (active) applyAvailableFiles(files);
+        if (active) applyInternalFiles(files);
       })
       .catch(() => {
         // Graceful fallback
@@ -137,38 +356,41 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
     return () => {
       active = false;
     };
-  }, [applyAvailableFiles]);
+  }, [externalLogFiles, canInspectLogs, applyInternalFiles]);
 
-  const loadLogs = useCallback(async (matchIdToLoad: string, silent = false) => {
-    if (!matchIdToLoad) return;
-    if (!silent) {
-      setManualLoading(true);
-      setErrorMessage(null);
-    }
-
-    try {
-      const data = await fetchMatchLogs(matchIdToLoad);
-      setLogData(data);
-      setErrorMessage(null);
-    } catch (err: any) {
+  const loadLogs = useCallback(
+    async (matchIdToLoad: string, silent = false) => {
+      if (!matchIdToLoad || !canInspectLogs) return;
       if (!silent) {
-        setLogData(null);
-        if (err.response?.status === 404) {
-          setErrorMessage(`No server log found for Match ID "${matchIdToLoad}".`);
-        } else {
-          setErrorMessage(err.message || 'Network error: Unable to reach backend gateway API.');
+        setManualLoading(true);
+        setErrorMessage(null);
+      }
+
+      try {
+        const data = await fetchMatchLogs(matchIdToLoad);
+        setLogData(data);
+        setErrorMessage(null);
+      } catch (err: any) {
+        if (!silent) {
+          setLogData(null);
+          if (err.response?.status === 404) {
+            setErrorMessage(`No server log found for Match ID "${matchIdToLoad}".`);
+          } else {
+            setErrorMessage(err.message || 'Network error: Unable to reach backend gateway API.');
+          }
+        }
+      } finally {
+        setResolvedMatchId(matchIdToLoad);
+        if (!silent) {
+          setManualLoading(false);
         }
       }
-    } finally {
-      setResolvedMatchId(matchIdToLoad);
-      if (!silent) {
-        setManualLoading(false);
-      }
-    }
-  }, []);
+    },
+    [canInspectLogs],
+  );
 
   useEffect(() => {
-    if (!selectedMatchId) return;
+    if (!selectedMatchId || !canInspectLogs) return;
     let active = true;
     fetchMatchLogs(selectedMatchId)
       .then((data) => {
@@ -191,11 +413,10 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
     return () => {
       active = false;
     };
-  }, [selectedMatchId]);
+  }, [selectedMatchId, canInspectLogs]);
 
   useEffect(() => {
-    if (!autoRefresh || !selectedMatchId) return;
-    // Immediately jump to latest lines when TAIL -F is enabled, then poll silently without resetting scroll
+    if (!autoRefresh || !selectedMatchId || !canInspectLogs) return;
     const el = terminalBodyRef.current;
     if (el) {
       el.scrollTop = el.scrollHeight;
@@ -204,7 +425,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
       void loadLogs(selectedMatchId, true);
     }, 3000);
     return () => clearInterval(interval);
-  }, [autoRefresh, selectedMatchId, loadLogs]);
+  }, [autoRefresh, selectedMatchId, canInspectLogs, loadLogs]);
 
   useEffect(() => {
     const el = terminalBodyRef.current;
@@ -218,11 +439,24 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
     }
   }, [logData, autoScroll, autoRefresh]);
 
+  const handleSelectTarget = (matchId: string) => {
+    setInputMatchId(matchId);
+    setSelectedMatchId(matchId);
+    onSelectMatch?.(matchId);
+  };
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (inputMatchId.trim()) {
-      setSelectedMatchId(inputMatchId.trim());
+      handleSelectTarget(inputMatchId.trim());
     }
+  };
+
+  const handleCopyGuid = (id: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    navigator.clipboard.writeText(id);
+    setCopiedGuid(id);
+    setTimeout(() => setCopiedGuid(null), 1800);
   };
 
   const handleCopyLogs = () => {
@@ -237,42 +471,54 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
     downloadLogText(selectedMatchId, logData.rawText);
   };
 
-  const fileSelectOptions = useMemo(() => {
-    return selectLogFiles.map((file, idx) => {
-      const dt = formatLogDateTime(file.lastModifiedUtc || file.createdAtUtc);
-      const kb = (file.fileSizeBytes / 1024).toFixed(1);
-      return {
-        value: file.matchId,
-        label: `${idx === 0 ? '★ [LATEST] ' : `[#${idx + 1}] `}[${dt.date} ${dt.time}] - ${file.fileName} (${kb} KB)`,
-      };
-    });
-  }, [selectLogFiles]);
-
-  const limitSelectOptions = useMemo(() => {
-    const base = limitOptions.map((opt) => ({ value: String(opt), label: `${opt} logs` }));
-    base.push({ value: 'ALL', label: `All (${currentTotal} logs)` });
-    return base;
-  }, [limitOptions, currentTotal]);
-
-  const filteredDirectoryFiles = useMemo(() => {
+  const filteredAllEntries = useMemo(() => {
     const q = browseSearch.trim().toLowerCase();
-    const filtered = sortedLogFiles.filter((f) => {
+    return enrichedEntries.filter((entry) => {
+      if (modeFilter !== 'ALL' && entry.mode !== modeFilter) return false;
       if (!q) return true;
-      const dt = formatLogDateTime(f.lastModifiedUtc || f.createdAtUtc);
+      const dt = formatLogDateTime(entry.timestampIso);
       return (
-        f.matchId.toLowerCase().includes(q) ||
-        f.fileName.toLowerCase().includes(q) ||
+        entry.matchId.toLowerCase().includes(q) ||
+        entry.fileName.toLowerCase().includes(q) ||
+        entry.combatantsText.toLowerCase().includes(q) ||
+        entry.player1Id.toLowerCase().includes(q) ||
+        entry.player2Id.toLowerCase().includes(q) ||
+        entry.mode.toLowerCase().includes(q) ||
+        entry.status.toLowerCase().includes(q) ||
         dt.full.toLowerCase().includes(q)
       );
     });
-    return displayLimit === 'ALL' ? filtered : filtered.slice(0, displayLimit);
-  }, [sortedLogFiles, browseSearch, displayLimit]);
+  }, [enrichedEntries, browseSearch, modeFilter]);
 
-  const handleSelectTarget = (matchId: string) => {
-    setInputMatchId(matchId);
-    setSelectedMatchId(matchId);
-    onSelectMatch?.(matchId);
-  };
+  const visibleEntries = useMemo(() => {
+    if (displayLimit === 'ALL') return filteredAllEntries;
+    return filteredAllEntries.slice(0, displayLimit);
+  }, [filteredAllEntries, displayLimit]);
+
+  const currentTotal = enrichedEntries.length;
+
+  const limitSelectOptions = useMemo(() => {
+    const presets = [...LIMIT_PRESETS];
+    if (currentTotal > 500) {
+      presets.push(1000);
+    }
+    return [
+      ...presets.map((n) => ({ value: String(n), label: `${n} logs` })),
+      { value: 'ALL', label: `All (${currentTotal})` },
+    ];
+  }, [currentTotal]);
+
+  const quickPickOptions = useMemo(() => {
+    return visibleEntries.map((entry, idx) => {
+      const dt = formatLogDateTime(entry.timestampIso);
+      const modeTag = entry.mode ? `[${entry.mode}] ` : '';
+      const shortId = entry.matchId.slice(0, 8);
+      return {
+        value: entry.matchId,
+        label: `${idx === 0 ? '★ ' : `#${idx + 1} `}${modeTag}${entry.combatantsText} • ${dt.date} ${dt.time} (#${shortId})`,
+      };
+    });
+  }, [visibleEntries]);
 
   const containerClass = fillHeight
     ? 'flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-12 gap-3 overflow-hidden'
@@ -280,7 +526,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
 
   return (
     <div className={containerClass}>
-      {/* Left IDE Rail: VPS Log Directory & Custom GUID Loader */}
+      {/* Left IDE Rail: Unified VPS Log & Match Combatants Directory */}
       {browseExpanded && (
         <Card
           variant="default"
@@ -291,12 +537,12 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
           <div className="shrink-0 p-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-muted)]">
             <VStack gap={2}>
               <HStack justify="between" vAlign="center" gap={2}>
-                <HStack gap={2} vAlign="center">
+                <HStack gap={1.5} vAlign="center">
                   <Icon icon={FolderOpen} size="sm" color="accent" />
                   <Text type="label" size="xsm" weight="bold" className="font-cinzel">
-                    VPS LOG DIRECTORY
+                    {canInspectLogs ? 'VPS LOGS & MATCHES' : 'MATCH DIRECTORY'}
                   </Text>
-                  <Badge label={`${sortedLogFiles.length}`} variant="info" />
+                  <Badge label={`${currentTotal}`} variant="info" />
                 </HStack>
 
                 <HStack gap={1.5} vAlign="center">
@@ -309,13 +555,14 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                     onChange={(val) => setDisplayLimit(val === 'ALL' ? 'ALL' : Number(val))}
                     variant="secondary"
                     size="sm"
-                    width={118}
+                    width={136}
                   />
                   <IconButton
                     label="Rescan server files on VPS"
-                    tooltip="Rescan VPS files"
+                    tooltip="Rescan VPS logs & matches"
                     variant="secondary"
                     size="sm"
+                    isLoading={rescanning}
                     icon={<Icon icon={RefreshCw} />}
                     onClick={refreshFiles}
                   />
@@ -323,100 +570,170 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
               </HStack>
 
               {/* Manual GUID Search */}
-              <form onSubmit={handleSearchSubmit}>
-                <InputGroup label="Load custom Match GUID" isLabelHidden>
+              {canInspectLogs && (
+                <form onSubmit={handleSearchSubmit}>
+                  <InputGroup label="Load custom Match GUID" isLabelHidden>
+                    <TextInput
+                      label="Custom Match GUID"
+                      isLabelHidden
+                      size="sm"
+                      value={inputMatchId}
+                      onChange={setInputMatchId}
+                      startIcon={Search}
+                      placeholder="Paste Match GUID to load..."
+                      width="100%"
+                    />
+                    <Button type="submit" variant="primary" size="sm" label="Load" />
+                  </InputGroup>
+                </form>
+              )}
+
+              {/* Filter Directory by Player, Mode, Date, or GUID */}
+              <div className="flex items-center gap-1.5">
+                <div className="flex-1 min-w-0">
                   <TextInput
-                    label="Custom Match GUID"
+                    label="Filter by player, mode, date, or GUID"
                     isLabelHidden
+                    value={browseSearch}
+                    onChange={setBrowseSearch}
+                    startIcon={Filter}
+                    placeholder="Filter player, mode, date, GUID..."
+                    hasClear
                     size="sm"
-                    value={inputMatchId}
-                    onChange={setInputMatchId}
-                    startIcon={Search}
-                    placeholder="Paste Match GUID to load..."
                     width="100%"
                   />
-                  <Button type="submit" variant="primary" size="sm" label="Load" />
-                </InputGroup>
-              </form>
-
-              {/* Filter Directory */}
-              <TextInput
-                label="Filter directory files"
-                isLabelHidden
-                value={browseSearch}
-                onChange={setBrowseSearch}
-                startIcon={Filter}
-                placeholder="Filter directory by date, GUID, file..."
-                hasClear
-                size="sm"
-                width="100%"
-              />
+                </div>
+                <Selector
+                  label="Filter by game mode"
+                  isLabelHidden
+                  options={MODE_FILTER_OPTIONS}
+                  value={modeFilter}
+                  onChange={(val) => setModeFilter(val as ModeFilter)}
+                  variant="secondary"
+                  size="sm"
+                  width={112}
+                />
+              </div>
             </VStack>
           </div>
 
-          {/* Scrollable Log File List */}
+          {/* Scrollable Unified Log / Match List */}
           <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2">
-            {filteredDirectoryFiles.length === 0 ? (
+            {visibleEntries.length === 0 ? (
               <EmptyState
                 isCompact
                 title={
-                  sortedLogFiles.length === 0
+                  currentTotal === 0
                     ? 'No VPS log files currently detected'
-                    : `No files matching "${browseSearch}"`
+                    : 'No logs match the active filter'
                 }
                 description={
-                  sortedLogFiles.length === 0
+                  currentTotal === 0
                     ? 'Older matches rotate off VPS disk; paste a specific GUID above to query archives.'
-                    : 'Clear the directory filter or click Rescan.'
+                    : 'Try clearing the player/GUID search or switching the mode filter back to All Modes.'
                 }
               />
             ) : (
-              filteredDirectoryFiles.map((file, idx) => {
-                const isSelected = selectedMatchId === file.matchId;
-                const dt = formatLogDateTime(file.lastModifiedUtc || file.createdAtUtc);
-                const kb = (file.fileSizeBytes / 1024).toFixed(1);
+              visibleEntries.map((entry, idx) => {
+                const isSelected =
+                  selectedMatchId.trim().toLowerCase() === entry.matchId.trim().toLowerCase();
+                const dt = formatLogDateTime(entry.timestampIso);
+                const kb = entry.fileSizeBytes > 0 ? `${(entry.fileSizeBytes / 1024).toFixed(1)} KB` : null;
 
                 return (
                   <Card
-                    key={file.fileName}
+                    key={`${entry.fileName}-${entry.matchId}`}
                     variant={isSelected ? 'yellow' : 'default'}
                     padding={2}
+                    className="cursor-pointer transition-colors"
+                    onClick={() => handleSelectTarget(entry.matchId)}
                   >
                     <VStack gap={1.5}>
-                      <HStack justify="between" vAlign="center" gap={2}>
-                        <HStack gap={1.5} vAlign="center">
+                      {/* Top Metadata Strip: Index + Mode + Timestamp + Size */}
+                      <HStack justify="between" vAlign="center" gap={1.5} wrap="wrap">
+                        <HStack gap={1} vAlign="center" wrap="wrap">
                           <Badge
                             label={idx === 0 ? 'LATEST' : `#${idx + 1}`}
                             variant={idx === 0 ? 'success' : 'neutral'}
                           />
-                          <Text type="code" size="xsm" weight="semibold" hasTabularNumbers>
+                          {entry.mode && (
+                            <Badge
+                              label={entry.mode}
+                              variant={getModeBadgeVariant(entry.mode)}
+                            />
+                          )}
+                          {entry.isLive && (
+                            <Badge label="LIVE" variant="error" icon={<Icon icon={Radio} />} />
+                          )}
+                        </HStack>
+
+                        <HStack gap={1.5} vAlign="center">
+                          <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
                             {dt.date} {dt.time}
                           </Text>
+                          {kb && <Badge label={kb} variant="neutral" />}
                         </HStack>
-                        <Badge label={`${kb} KB`} variant="neutral" />
                       </HStack>
 
+                      {/* Primary Line: Combatants (Player 1 vs Player 2) */}
+                      <HStack gap={1.5} vAlign="center" className="min-w-0">
+                        <Icon
+                          icon={Swords}
+                          size="xsm"
+                          color={entry.hasCombatants ? 'accent' : 'secondary'}
+                        />
+                        {entry.hasCombatants ? (
+                          <div className="min-w-0 flex-1 truncate text-sm leading-tight">
+                            <span className="font-semibold text-[var(--color-text-primary)]">
+                              {entry.player1Name || 'Player 1'}
+                            </span>
+                            <span className="mx-1.5 text-xs font-medium text-[var(--color-text-secondary)]">
+                              vs
+                            </span>
+                            <span className="font-semibold text-[var(--color-text-primary)]">
+                              {entry.player2Name || (entry.mode === 'STORY' ? 'AI Opponent' : 'Player 2')}
+                            </span>
+                          </div>
+                        ) : (
+                          <Text size="xsm" color="secondary" maxLines={1}>
+                            Unlinked Server Log (No Match DB Record)
+                          </Text>
+                        )}
+                      </HStack>
+
+                      {/* Secondary Line: Single Clean Match ID + Copy + Action */}
                       <HStack justify="between" vAlign="center" gap={2}>
-                        <div className="min-w-0 flex-1">
-                          <Text type="code" size="xsm" weight="semibold" maxLines={1}>
-                            {file.fileName}
-                          </Text>
-                          <Text type="code" size="sm" color="secondary" maxLines={1}>
-                            {file.matchId}
-                          </Text>
-                        </div>
+                        <HStack gap={1} vAlign="center" className="min-w-0 flex-1">
+                          <span
+                            className="font-mono text-xs text-[var(--color-text-secondary)] truncate"
+                            title={entry.matchId}
+                          >
+                            #{entry.matchId}
+                          </span>
+                          <IconButton
+                            label={`Copy Match GUID ${entry.matchId}`}
+                            tooltip={copiedGuid === entry.matchId ? 'Copied!' : 'Copy full GUID'}
+                            variant="ghost"
+                            size="sm"
+                            icon={<Icon icon={copiedGuid === entry.matchId ? Check : Copy} />}
+                            onClick={(e) => handleCopyGuid(entry.matchId, e)}
+                          />
+                        </HStack>
 
                         {isSelected ? (
                           <HStack gap={1} vAlign="center" className="shrink-0">
-                            <StatusDot variant="success" isPulsing label="Streaming" />
+                            <StatusDot variant="success" isPulsing label="Selected" />
                             <Badge label="ACTIVE" variant="success" />
                           </HStack>
                         ) : (
                           <Button
                             variant="secondary"
                             size="sm"
-                            label="Open"
-                            onClick={() => handleSelectTarget(file.matchId)}
+                            label={canInspectLogs ? 'Open' : 'View'}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectTarget(entry.matchId);
+                            }}
                           />
                         )}
                       </HStack>
@@ -431,11 +748,12 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
             <HStack gap={1.5} vAlign="center" justify="between">
               <HStack gap={1.5} vAlign="center">
                 <Icon icon={Clock} size="xsm" color="accent" />
-                <Text type="code" size="sm" color="secondary" hasTabularNumbers>
-                  Showing {filteredDirectoryFiles.length} of {currentTotal} (Newest First)
+                <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                  Showing {visibleEntries.length} of {filteredAllEntries.length}
+                  {filteredAllEntries.length !== currentTotal ? ` (${currentTotal} total)` : ''}
                 </Text>
               </HStack>
-              <Text type="code" size="sm" color="accent" weight="bold">
+              <Text type="code" size="xsm" color="accent" weight="bold">
                 {selectedMatchId ? `#${selectedMatchId.slice(0, 8)}` : 'None'}
               </Text>
             </HStack>
@@ -443,112 +761,227 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
         </Card>
       )}
 
-      {/* Right Main Pane: Compact Controls + Full-Height Terminal */}
+      {/* Right Main Pane: Match Context + Stream Controls + Full-Height Terminal */}
       <div
         className={`${browseExpanded ? 'xl:col-span-8' : 'xl:col-span-12'} flex flex-col min-h-0 gap-2.5 overflow-hidden`}
       >
-        {/* Stream Controls Header Bar */}
+        {/* Stream Controls & Active Match Context Header */}
         <Card variant="default" padding={3} className="shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-              <Button
-                variant={browseExpanded ? 'secondary' : 'primary'}
-                size="sm"
-                icon={<Icon icon={browseExpanded ? PanelLeftClose : PanelLeftOpen} />}
-                label={browseExpanded ? 'Hide Files' : `Files (${sortedLogFiles.length})`}
-                onClick={() => setBrowseExpanded((prev) => !prev)}
-              />
-
-              <div className="w-[260px] max-w-full">
-                <Selector
-                  label="Select Server Log File"
-                  isLabelHidden
+          <VStack gap={2}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                <Button
+                  variant={browseExpanded ? 'secondary' : 'primary'}
                   size="sm"
-                  options={fileSelectOptions}
-                  value={selectedMatchId}
-                  hasSearch
-                  placeholder={`Quick pick (${selectLogFiles.length} newest)...`}
-                  onChange={(val) => {
-                    if (val) handleSelectTarget(val);
-                  }}
-                  width="100%"
+                  icon={<Icon icon={browseExpanded ? PanelLeftClose : PanelLeftOpen} />}
+                  label={browseExpanded ? 'Hide Files' : `Files (${currentTotal})`}
+                  onClick={() => setBrowseExpanded((prev) => !prev)}
                 />
+
+                <div className="w-[320px] max-w-full">
+                  <Selector
+                    label="Select Server Log File"
+                    isLabelHidden
+                    size="sm"
+                    options={quickPickOptions}
+                    value={selectedMatchId}
+                    hasSearch
+                    placeholder={`Quick pick (${visibleEntries.length} matches)...`}
+                    onChange={(val) => {
+                      if (val) handleSelectTarget(val);
+                    }}
+                    width="100%"
+                  />
+                </div>
+
+                {canInspectLogs &&
+                  (logData ? (
+                    <Badge
+                      label="LIVE VPS LOG"
+                      variant="success"
+                      icon={<Icon icon={Radio} />}
+                    />
+                  ) : (
+                    <HStack gap={1.5} vAlign="center">
+                      <Icon icon={Terminal} size="xsm" color="accent" />
+                      <Text type="code" size="xsm" color="secondary">
+                        logs/match_*.log
+                      </Text>
+                    </HStack>
+                  ))}
               </div>
 
-              {logData ? (
-                <Badge
-                  label="LIVE VPS LOG"
-                  variant="success"
-                  icon={<Icon icon={Radio} />}
-                />
-              ) : (
-                <HStack gap={1.5} vAlign="center">
-                  <Icon icon={Terminal} size="xsm" color="accent" />
-                  <Text type="code" size="xsm" color="secondary">
-                    logs/match_*.log
-                  </Text>
+              {canInspectLogs && (
+                <HStack gap={2} vAlign="center" wrap="wrap">
+                  <Switch
+                    label={autoRefresh ? 'TAIL -F (Live)' : 'TAIL -F'}
+                    value={autoRefresh}
+                    isDisabled={!selectedMatchId}
+                    size="sm"
+                    onChange={(checked) => setAutoRefresh(checked)}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    isDisabled={!selectedMatchId}
+                    isLoading={loading}
+                    icon={<Icon icon={RefreshCw} />}
+                    label="Sync"
+                    onClick={() => loadLogs(selectedMatchId)}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    isDisabled={!logData}
+                    icon={<Icon icon={copied ? CheckCircle2 : Copy} />}
+                    label={copied ? 'Copied!' : 'Copy'}
+                    onClick={handleCopyLogs}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    isDisabled={!logData}
+                    icon={<Icon icon={Download} />}
+                    label="Export .log"
+                    tooltip="Download full .log file"
+                    onClick={handleDownloadLog}
+                  />
                 </HStack>
               )}
             </div>
 
-            <HStack gap={2} vAlign="center" wrap="wrap">
-              <Switch
-                label={autoRefresh ? 'TAIL -F (Live)' : 'TAIL -F'}
-                value={autoRefresh}
-                isDisabled={!selectedMatchId}
-                size="sm"
-                onChange={(checked) => setAutoRefresh(checked)}
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                isDisabled={!selectedMatchId}
-                isLoading={loading}
-                icon={<Icon icon={RefreshCw} />}
-                label="Sync"
-                onClick={() => loadLogs(selectedMatchId)}
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                isDisabled={!logData}
-                icon={<Icon icon={copied ? CheckCircle2 : Copy} />}
-                label={copied ? 'Copied!' : 'Copy'}
-                onClick={handleCopyLogs}
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                isDisabled={!logData}
-                icon={<Icon icon={Download} />}
-                label="Export .log"
-                tooltip="Download full .log file"
-                onClick={handleDownloadLog}
-              />
-            </HStack>
-          </div>
+            {selectedEntry && (
+              <>
+                <Divider />
+                <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
+                  <HStack gap={2} vAlign="center" wrap="wrap">
+                    <HStack gap={1.5} vAlign="center">
+                      <Icon icon={Swords} size="sm" color="accent" />
+                      <Text size="sm" weight="semibold">
+                        {selectedEntry.combatantsText}
+                      </Text>
+                    </HStack>
+                    {selectedEntry.mode && (
+                      <Badge
+                        label={selectedEntry.mode}
+                        variant={getModeBadgeVariant(selectedEntry.mode)}
+                      />
+                    )}
+                    {selectedEntry.status && (
+                      <Badge
+                        label={selectedEntry.isLive ? 'LIVE' : selectedEntry.status.toUpperCase()}
+                        variant={selectedEntry.isLive ? 'error' : 'neutral'}
+                      />
+                    )}
+                    {selectedEntry.serverHost && (
+                      <HStack gap={1} vAlign="center">
+                        <Icon icon={Server} size="xsm" color="info" />
+                        <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                          {selectedEntry.serverHost}
+                        </Text>
+                      </HStack>
+                    )}
+                  </HStack>
+
+                  <HStack gap={1} vAlign="center">
+                    <Text type="code" size="xsm" color="secondary">
+                      ID: {selectedEntry.matchId}
+                    </Text>
+                    <IconButton
+                      label="Copy full Match GUID"
+                      tooltip={copiedGuid === selectedEntry.matchId ? 'Copied!' : 'Copy full GUID'}
+                      variant="ghost"
+                      size="sm"
+                      icon={<Icon icon={copiedGuid === selectedEntry.matchId ? Check : Copy} />}
+                      onClick={(e) => handleCopyGuid(selectedEntry.matchId, e)}
+                    />
+                  </HStack>
+                </HStack>
+              </>
+            )}
+          </VStack>
         </Card>
 
-        {errorMessage && (
-          <div className="shrink-0">
-            <Banner status="error" title="Server Response" description={errorMessage} />
-          </div>
-        )}
+        {canInspectLogs ? (
+          <>
+            {errorMessage && (
+              <div className="shrink-0">
+                <Banner status="error" title="Server Response" description={errorMessage} />
+              </div>
+            )}
 
-        <LogTerminalView
-          logData={logData}
-          loading={loading}
-          errorMessage={errorMessage}
-          selectedMatchId={selectedMatchId}
-          filterLevel={filterLevel}
-          onFilterLevelChange={setFilterLevel}
-          searchQuery={searchQuery}
-          onSearchQueryChange={setSearchQuery}
-          autoScroll={autoScroll}
-          onToggleAutoScroll={() => setAutoScroll((prev) => !prev)}
-          terminalBodyRef={terminalBodyRef}
-          fillHeight={fillHeight}
-        />
+            <LogTerminalView
+              logData={logData}
+              loading={loading}
+              errorMessage={errorMessage}
+              selectedMatchId={selectedMatchId}
+              filterLevel={filterLevel}
+              onFilterLevelChange={setFilterLevel}
+              searchQuery={searchQuery}
+              onSearchQueryChange={setSearchQuery}
+              autoScroll={autoScroll}
+              onToggleAutoScroll={() => setAutoScroll((prev) => !prev)}
+              terminalBodyRef={terminalBodyRef}
+              fillHeight={fillHeight}
+            />
+          </>
+        ) : (
+          <Card variant="default" padding={4} className="flex-1 min-h-0 overflow-y-auto">
+            <VStack gap={3}>
+              <Banner
+                status="info"
+                title="Dedicated Server Log Stream Restricted"
+                description="Your current role can inspect match combatants and metadata. Raw VPS log streaming requires the matches.logs permission."
+              />
+              {selectedEntry ? (
+                <Card variant="muted" padding={4}>
+                  <VStack gap={2}>
+                    <Text type="label" size="xsm" className="font-cinzel">
+                      SELECTED MATCH OVERVIEW
+                    </Text>
+                    <HStack justify="between" wrap="wrap" gap={2}>
+                      <HStack gap={1.5} vAlign="center">
+                        <Icon icon={User} size="xsm" color="info" />
+                        <Text size="sm" weight="semibold">
+                          Player 1:
+                        </Text>
+                      </HStack>
+                      <Text type="code" size="sm">
+                        {selectedEntry.player1Name || selectedEntry.player1Id || 'N/A'}
+                      </Text>
+                    </HStack>
+                    <Divider />
+                    <HStack justify="between" wrap="wrap" gap={2}>
+                      <HStack gap={1.5} vAlign="center">
+                        <Icon icon={User} size="xsm" color="error" />
+                        <Text size="sm" weight="semibold">
+                          Player 2:
+                        </Text>
+                      </HStack>
+                      <Text type="code" size="sm">
+                        {selectedEntry.player2Name || selectedEntry.player2Id || 'N/A'}
+                      </Text>
+                    </HStack>
+                    <Divider />
+                    <HStack justify="between" wrap="wrap" gap={2}>
+                      <Text type="supporting" size="xsm">
+                        Recorded Time:
+                      </Text>
+                      <Text type="code" size="xsm" hasTabularNumbers>
+                        {formatLogDateTime(selectedEntry.timestampIso).full}
+                      </Text>
+                    </HStack>
+                  </VStack>
+                </Card>
+              ) : (
+                <EmptyState
+                  title="Select a match from the directory"
+                  description="Pick any battle on the left to inspect combatants, mode, and server assignment."
+                />
+              )}
+            </VStack>
+          </Card>
+        )}
       </div>
     </div>
   );
