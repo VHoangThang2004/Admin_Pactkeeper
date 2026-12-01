@@ -1,7 +1,7 @@
 # PactKeeper Admin Portal (High Counsel) ⚔️👑
 
 > **Central Administration, Governance & Live Operations System** for the Tactical Strategy Role-Playing Game **PactKeeper (SRPG)**.  
-> Capstone Project | SEP490 — FPT University | Release: **v2.4.0**
+> Capstone Project | SEP490 — FPT University | Release: **v3.0.0**
 
 ---
 
@@ -22,21 +22,28 @@ The dashboard adopts a **HoYoverse AAA Gaming Portal** aesthetic (Cosmic Obsidia
 
 ---
 
-## 🛡️ 2. Role-Based Access Control (RBAC) Matrix
+## 🛡️ 2. Dynamic Role-Based Access Control (RBAC) Matrix
 
-The portal strictly enforces privileges defined in the project's **Context Diagram** and **SRS Report 3**, dynamically shaping the navigation sidebar, available routes, and interactive controls:
+The portal enforces **Dynamic Permission-Based RBAC** synchronized live between MongoDB (`AdminRoles`), Backend `.NET 9` (`[RequirePermission]`), and Frontend routes/controls across **3 managed staff roles** (`Admin`, `Moderator`, `Technical Support`; internal `Server` accounts are hidden from Staff Accounts):
 
-| Module / Privilege | Route | Admin (High Counsel) | Moderator (Game Master) | Technical Support | Primary Purpose & Guardrails |
+- **Security & Governance (`/security` — `security.accounts`, `security.roles`, `security.audit`):** Strictly exclusive to **Admin**.
+- **All other operational modules:** Configurable dynamically in `/security` for **all 3 roles (`Admin`, `Moderator`, `Technical Support`)**, taking effect immediately on both Backend APIs and UI.
+
+| Module / Capability | Route | Default: Admin | Default: Moderator | Default: Technical Support | Primary Purpose & Guardrails |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Command Overview / Telemetry** | `/` | Full Access | ❌ Forbidden | Full Access | Live CCU, match counts, cluster status, and emergency killswitches |
-| **Emergency Overrides** | `/` | ✅ Allowed | ❌ Forbidden | ✅ Allowed | Block logins, halt matchmaking queues, force stop all instances |
-| **User Directory & Sanctions** | `/players` | Full Access | Full Access | ❌ Forbidden | Inspect player level, stats, wallet balances, and issue Ban/Unban |
-| **Treasury Balance Adjustments** | `/players` | ✅ Allowed | ❌ Forbidden | ❌ Forbidden | Credit/Debit Gold and Gems for player compensation and audits |
-| **Match Supervision & Combat Logs** | `/matches` | Full Access | Full Access | Full Access | Inspect live battles, NGO server logs, anti-cheat audit trails |
-| **Gacha Banner Orchestration** | `/gacha` | Full Access | Full Access | ❌ Forbidden | Schedule summons, pity rates (90 hard / 50-50 soft), featured pools |
-| **SRPG Game CMS (6 Catalogs)** | `/content` | Full Access | Full Access | ❌ Forbidden | Full CRUD for Heroes, Chapters/Scenes, Weapons, Trinkets, Classes, Skills |
-| **PayOS Revenue Ledger** | `/payments` | Full Access | ❌ Forbidden | ❌ Forbidden | Financial metrics, verified receipts (`PAID`, `PENDING`), pack availability |
-| **Player Support Desk (SignalR)** | `/support` | Full Access | ❌ Forbidden | Full Access | Real-time chat via `/hubs/support` with active player queues |
+| **Command Overview, VPS Health & Technical Diagnostics** | `/` | Full Access | Configurable | Full Access | Live CCU, VPS CPU/RAM, MongoDB ping, API latency/4xx/5xx, diagnostics logs, emergency killswitches |
+| **Global System Configuration** | `/` (`Controls & System Config`) | Full Access | Configurable | Read-only (Configurable) | Maintenance banner/message, matchmaking queue/capacity limits, global feature flags (`GET /api/system/config`) |
+| **Player Directory, Story Progress & Sanctions** | `/players` | Full Access | Full Access | Configurable | Inspect profile, story progress, ranked rating deltas, units/gear, pity, warn/notify, Ban/Unban |
+| **Treasury & Full Stats Editing** | `/players` | Full Access | Configurable | Configurable | Adjust Gold/Gems, edit stats/EXP/rank, grant/revoke units, weapons, trinkets, pity & story checkpoints |
+| **Dedicated Server Diagnostics & Match Logs** | `/matches` | Full Access | View Matches (Logs Configurable) | Full Access | Unified VPS battle log viewer with combatants/mode/Story inference, unlimited log list (`50/100/200/500/All`), single-match Force Stop |
+| **Balance Analytics & Version Releases** | `/balance` | Full Access | View Telemetry | Configurable | Winrate/pickrate telemetry by patch & mode, publish latest/minimum client versions |
+| **Quests & Reward Rules** | `/rewards` | Full Access | View & Rule Tester | Configurable | Manage live quests, milestones, player action logs, and interactive Rule Tester |
+| **In-Game Gem Shops** | `/shops` | Full Access | Configurable | Configurable | Schedule and manage in-game Gem shops, item catalogs, and purchase limits |
+| **Gacha Banner Orchestration** | `/gacha` | Full Access | Configurable | Configurable | Schedule summons, pity rates, featured pools, and draw statistics |
+| **SRPG Game Content Codex (6 Catalogs)** | `/content` | Full Access | Configurable | Configurable | Full CRUD for Units, Chapters/Scenes, Weapons, Trinkets, Classes, and Skills |
+| **PayOS Treasury & Payment Diagnostics** | `/payments` | Full Finance + Storefront | Configurable | Technical Order Diagnostics (VND Hidden) | Admin: VND revenue, receipts, Top-Up Pack CRUD; Tech Support: non-financial stuck order Re-Sync/Cancel |
+| **Live Player Support Desk (SignalR)** | `/support` | Full Access | Configurable | Full Access | Real-time player chat via `/hubs/support` with image attachments and match deep links |
+| **Security & Governance** | `/security` | **Admin Exclusive** | ❌ Admin Only | ❌ Admin Only | Staff accounts (3-role scope), Dynamic RBAC Matrix, Audit Logs, and Login History |
 
 ---
 

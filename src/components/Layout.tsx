@@ -1,7 +1,7 @@
 import React from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { AppShell } from '@astryxdesign/core/AppShell';
-import { useWorkspacePrefs } from '../context/WorkspacePrefsContext';
+import { useWorkspacePrefs } from '../context/workspacePrefsStore';
 import type { AdminPermissionKey } from '../types';
 import Header from './Header';
 import Sidebar from './Sidebar';

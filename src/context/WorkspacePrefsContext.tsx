@@ -1,20 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-
-export type WorkspaceDensity = 'comfortable' | 'compact';
-
-interface WorkspacePrefsContextValue {
-  density: WorkspaceDensity;
-  setDensity: (next: WorkspaceDensity) => void;
-  toggleDensity: () => void;
-  ambientFx: boolean;
-  setAmbientFx: (next: boolean) => void;
-  toggleAmbientFx: () => void;
-}
+import React, { useCallback, useEffect, useState } from 'react';
+import { WorkspacePrefsContext, type WorkspaceDensity } from './workspacePrefsStore';
 
 const DENSITY_STORAGE_KEY = 'pk_admin_density';
 const AMBIENT_FX_STORAGE_KEY = 'pk_admin_ambient_fx';
-
-const WorkspacePrefsContext = createContext<WorkspacePrefsContextValue | null>(null);
 
 export const WorkspacePrefsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [density, setDensityState] = useState<WorkspaceDensity>(() => {
@@ -83,11 +71,3 @@ export const WorkspacePrefsProvider: React.FC<{ children: React.ReactNode }> = (
     </WorkspacePrefsContext.Provider>
   );
 };
-
-export function useWorkspacePrefs(): WorkspacePrefsContextValue {
-  const ctx = useContext(WorkspacePrefsContext);
-  if (!ctx) {
-    throw new Error('useWorkspacePrefs must be used inside WorkspacePrefsProvider');
-  }
-  return ctx;
-}

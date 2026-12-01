@@ -42,15 +42,16 @@ import {
   Users,
 } from 'lucide-react';
 import { ConsolePage } from '../components/ConsolePage';
-import { SensitiveActionModal } from '../components/SensitiveActionModal';
 import {
   buildAuditLogsCsv,
   clearLocalSecurityBuffers,
   createAdminAccount,
   createRoleDefinition,
+  deleteAdminAccount,
   fetchAdminAccounts,
   fetchAuditLogs,
   fetchLoginHistory,
+  fetchMyEffectivePermissions,
   fetchRoleDefinitions,
   resetAdminAccountPassword,
   revokeAdminAccountSessions,
@@ -59,7 +60,12 @@ import {
   updateAdminAccountRole,
 } from '../services/adminSecurityService';
 import { formatRemainingDuration, getTokenExpiryMs } from '../utils/authSession';
-import { DEFAULT_ROLE_DEFINITIONS, PERMISSION_CATALOG } from '../utils/permissions';
+import {
+  ADMIN_EXCLUSIVE_PERMISSIONS,
+  DEFAULT_ROLE_DEFINITIONS,
+  isAdminExclusivePermission,
+  PERMISSION_CATALOG,
+} from '../utils/permissions';
 import type {
   AdminAccountStatus,
   AdminAccountSummary,
@@ -75,6 +81,7 @@ import type {
 export interface SecurityGovernanceProps {
   currentUsername: string;
   currentRole: CounselRole | string;
+  onCurrentPermissionsUpdated?: (perms: AdminPermissionKey[]) => void;
 }
 
 type GovernanceTab = 'accounts' | 'roles' | 'audit' | 'logins';
@@ -88,15 +95,18 @@ type AdminAccountRow = AdminAccountSummary & Record<string, unknown>;
 type AuditLogRow = AuditLogEntry & Record<string, unknown>;
 type LoginHistoryRow = LoginHistoryEntry & Record<string, unknown>;
 
-interface PendingSensitiveGovernanceAction {
+interface ConfirmDialogDetailItem {
+  label: string;
+  value: string;
+  tone?: 'neutral' | 'added' | 'removed';
+}
+
+interface ConfirmDialogState {
   title: string;
-  description: string;
-  targetLabel?: string;
-  targetSummary: string;
-  severity: 'HIGH' | 'CRITICAL';
-  actionLabel: string;
-  requireKeyword?: string;
-  execute: (rationale: string) => Promise<void>;
+  message: string;
+  details?: ConfirmDialogDetailItem[];
+  destructive?: boolean;
+  onConfirm: () => Promise<void>;
 }
 
 const ACCOUNT_STATUS_OPTIONS: SelectorOptionData[] = [
@@ -129,13 +139,13 @@ const AUDIT_SEVERITY_OPTIONS: SelectorOptionData[] = [
 ];
 
 const AUDIT_STATUS_OPTIONS: SelectorOptionData[] = [
-  { value: 'ALL', label: 'All Outcomes' },
-  { value: 'SUCCESS', label: 'Success Only' },
-  { value: 'FAILED', label: 'Failed Only' },
+  { value: 'ALL', label: 'All Statuses' },
+  { value: 'SUCCESS', label: 'Success' },
+  { value: 'FAILED', label: 'Failed' },
 ];
 
 const LOGIN_STATUS_OPTIONS: SelectorOptionData[] = [
-  { value: 'ALL', label: 'All Auth Events' },
+  { value: 'ALL', label: 'All Statuses' },
   { value: 'SUCCESS', label: 'Success' },
   { value: 'FAILED', label: 'Failed' },
   { value: 'DENIED_PLAYER', label: 'Denied Player' },
@@ -213,6 +223,7 @@ function isWithinDateRange(timestamp: string, fromDate: string, toDate: string):
 export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
   currentUsername,
   currentRole,
+  onCurrentPermissionsUpdated,
 }) => {
   const [activeTab, setActiveTab] = useState<GovernanceTab>('accounts');
   const [loading, setLoading] = useState(true);
@@ -253,13 +264,11 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
   const [createRole, setCreateRole] = useState<string>('Moderator');
   const [createFormError, setCreateFormError] = useState<string | null>(null);
 
-  const [roleEditAccount, setRoleEditAccount] = useState<AdminAccountSummary | null>(null);
-  const [roleEditNextRole, setRoleEditNextRole] = useState<string>('Moderator');
-
-  const [resetPwdAccount, setResetPwdAccount] = useState<AdminAccountSummary | null>(null);
-  const [resetPwdValue, setResetPwdValue] = useState('');
-  const [resetPwdConfirm, setResetPwdConfirm] = useState('');
-  const [resetPwdError, setResetPwdError] = useState<string | null>(null);
+  const [detailAccount, setDetailAccount] = useState<AdminAccountSummary | null>(null);
+  const [detailRole, setDetailRole] = useState<string>('Moderator');
+  const [detailPassword, setDetailPassword] = useState('');
+  const [detailPasswordConfirm, setDetailPasswordConfirm] = useState('');
+  const [detailPasswordError, setDetailPasswordError] = useState<string | null>(null);
 
   // Tab 2: RBAC Matrix state
   const [selectedRoleId, setSelectedRoleId] = useState<string>(DEFAULT_ROLE_DEFINITIONS[0].id);
@@ -291,8 +300,9 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
   const [loginDateFrom, setLoginDateFrom] = useState('');
   const [loginDateTo, setLoginDateTo] = useState('');
 
-  // Shared SensitiveActionModal flow
-  const [pendingAction, setPendingAction] = useState<PendingSensitiveGovernanceAction | null>(null);
+  // Action execution & simple Yes/No confirmation state
+  const [actionBusy, setActionBusy] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
   const loadSecuritySnapshot = useCallback(async () => {
     setLoading(true);
@@ -304,8 +314,22 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
         fetchLoginHistory(),
       ]);
 
-      setAccounts(accountsRes.items);
-      const nextRoles = rolesRes.items.length > 0 ? rolesRes.items : DEFAULT_ROLE_DEFINITIONS;
+      // Never display internal machine "Server" accounts (e.g. gameserver) in Staff Accounts
+      const staffOnlyAccounts = accountsRes.items.filter(
+        (acc) => String(acc.role || '').trim().toLowerCase() !== 'server'
+      );
+      setAccounts(staffOnlyAccounts);
+
+      const rawRoles = rolesRes.items.length > 0 ? rolesRes.items : DEFAULT_ROLE_DEFINITIONS;
+      const nextRoles = rawRoles
+        .filter((r) => r.name.trim().toLowerCase() !== 'server')
+        .map((r) => {
+          const isAdminRole = r.name.trim().toLowerCase() === 'admin';
+          const normalizedPerms = isAdminRole
+            ? Array.from(new Set([...r.permissions, ...ADMIN_EXCLUSIVE_PERMISSIONS]))
+            : r.permissions.filter((p) => !isAdminExclusivePermission(p));
+          return { ...r, permissions: normalizedPerms };
+        });
       setRoles(nextRoles);
       setAuditLogs(auditsRes.items);
       setLoginHistory(loginsRes.items);
@@ -343,13 +367,14 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
         ...roles.map((r) => r.name),
         ...DEFAULT_ROLE_DEFINITIONS.map((r) => r.name),
       ])
-    );
+    ).filter((name) => name.trim().toLowerCase() !== 'server');
     return names.map((name) => ({ value: name, label: name }));
   }, [roles]);
 
   const filteredAccounts = useMemo<AdminAccountRow[]>(() => {
     const q = accountQuery.trim().toLowerCase();
     return accounts
+      .filter((acc) => String(acc.role || '').trim().toLowerCase() !== 'server')
       .filter((acc) => {
         if (accountStatusFilter !== 'ALL' && acc.status !== accountStatusFilter) {
           return false;
@@ -370,8 +395,8 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
     [roles, selectedRoleId]
   );
 
-  const isSelectedRoleSovereignAdmin = useMemo(
-    () => selectedRole.isSystemDefault === true && selectedRole.name.trim().toLowerCase() === 'admin',
+  const isSelectedRoleAdmin = useMemo(
+    () => selectedRole.name.trim().toLowerCase() === 'admin',
     [selectedRole]
   );
 
@@ -423,13 +448,28 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
         if (!q) return true;
         return (
           entry.username.toLowerCase().includes(q) ||
-          (entry.ipAddress && entry.ipAddress.toLowerCase().includes(q)) ||
           (entry.resolvedRole && entry.resolvedRole.toLowerCase().includes(q)) ||
           (entry.reason && entry.reason.toLowerCase().includes(q))
         );
       })
       .map((entry) => ({ ...entry }));
   }, [loginHistory, loginQuery, loginStatus, loginDateFrom, loginDateTo]);
+
+  const activeDetailAccount = useMemo(
+    () =>
+      detailAccount
+        ? accounts.find((acc) => acc.id === detailAccount.id) ?? detailAccount
+        : null,
+    [accounts, detailAccount]
+  );
+
+  const openAccountDetails = useCallback((account: AdminAccountSummary) => {
+    setDetailAccount(account);
+    setDetailRole(String(account.role));
+    setDetailPassword('');
+    setDetailPasswordConfirm('');
+    setDetailPasswordError(null);
+  }, []);
 
   const summaryStats = useMemo(() => {
     const activeAccounts = accounts.filter((a) => a.status === 'ACTIVE').length;
@@ -455,7 +495,8 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
   };
 
   const toggleDraftPermission = (permKey: AdminPermissionKey, checked: boolean) => {
-    if (isSelectedRoleSovereignAdmin) return;
+    // Security & Governance permissions are strictly locked to Admin only
+    if (isAdminExclusivePermission(permKey)) return;
     setDraftPermissions((prev) => {
       if (checked) {
         return prev.includes(permKey) ? prev : [...prev, permKey];
@@ -464,7 +505,26 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
     });
   };
 
-  const handleCreateAccountSubmit = (e: React.FormEvent) => {
+  const runSecurityAction = useCallback(
+    async (action: () => Promise<void>, errorTitle: string) => {
+      if (actionBusy) return;
+      setActionBusy(true);
+      try {
+        await action();
+      } catch (err) {
+        setFeedback({
+          status: 'error',
+          title: errorTitle,
+          detail: err instanceof Error ? err.message : 'Operation failed.',
+        });
+      } finally {
+        setActionBusy(false);
+      }
+    },
+    [actionBusy]
+  );
+
+  const handleCreateAccountSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedUser = createUsername.trim();
     if (trimmedUser.length < 3) {
@@ -472,7 +532,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       return;
     }
     if (createPassword.length < 8) {
-      setCreateFormError('Temporary password must be at least 8 characters.');
+      setCreateFormError('Password must be at least 8 characters.');
       return;
     }
 
@@ -484,92 +544,96 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
     };
 
     setCreateFormError(null);
-    setIsCreateAccountOpen(false);
-    setPendingAction({
-      title: 'Authorize New Counsel Staff Account',
-      description:
-        'Creates a privileged staff operator account with access to the High Counsel Admin Portal.',
-      targetLabel: 'New Operator',
-      targetSummary: `${payload.username} • Role: ${payload.role}`,
-      severity: 'CRITICAL',
-      actionLabel: 'Provision Staff Account',
-      requireKeyword: 'CREATE',
-      execute: async (rationale: string) => {
-        await createAdminAccount(payload, rationale);
-        setCreateUsername('');
-        setCreateEmail('');
-        setCreatePassword('');
-        setFeedback({
-          status: 'success',
-          title: 'Staff Account Provisioned',
-          detail: `Operator "${payload.username}" created with role ${payload.role}.`,
-        });
-        await loadSecuritySnapshot();
-      },
+    if (actionBusy) return;
+    setActionBusy(true);
+    try {
+      await createAdminAccount(payload, 'Created by Admin');
+      setIsCreateAccountOpen(false);
+      setCreateUsername('');
+      setCreateEmail('');
+      setCreatePassword('');
+      setFeedback({
+        status: 'success',
+        title: 'Account Created',
+        detail: `Account "${payload.username}" created with role ${payload.role}.`,
+      });
+      await loadSecuritySnapshot();
+    } catch (err) {
+      setCreateFormError(err instanceof Error ? err.message : 'Failed to create account.');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleAssignDetailRole = () => {
+    if (!activeDetailAccount) return;
+    const targetAccount = activeDetailAccount;
+    const nextRole = detailRole;
+    if (nextRole === String(targetAccount.role)) return;
+
+    setConfirmDialog({
+      title: 'Change Role',
+      message: 'Confirm role update for this account?',
+      details: [
+        { label: 'Account', value: targetAccount.username },
+        { label: 'Role', value: `${targetAccount.role} → ${nextRole}` },
+      ],
+      onConfirm: () =>
+        runSecurityAction(async () => {
+          await updateAdminAccountRole(targetAccount, nextRole, 'Updated by Admin');
+          setFeedback({
+            status: 'success',
+            title: 'Role Updated',
+            detail: `${targetAccount.username} assigned to ${nextRole}.`,
+          });
+          await loadSecuritySnapshot();
+        }, 'Failed to Update Role'),
     });
   };
 
-  const handleAssignRoleSubmit = (e: React.FormEvent) => {
+  const handleResetDetailPassword = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!roleEditAccount) return;
-    const targetAccount = roleEditAccount;
-    const nextRole = roleEditNextRole;
-    setRoleEditAccount(null);
-    setPendingAction({
-      title: 'Reassign Counsel Staff Role',
-      description: `Changes RBAC authority tier for ${targetAccount.username} from "${targetAccount.role}" to "${nextRole}".`,
-      targetLabel: 'Staff Operator',
-      targetSummary: `${targetAccount.username}: ${targetAccount.role} → ${nextRole}`,
-      severity: 'CRITICAL',
-      actionLabel: 'Apply Role Change',
-      requireKeyword: 'ROLE',
-      execute: async (rationale: string) => {
-        await updateAdminAccountRole(targetAccount, nextRole, rationale);
-        setFeedback({
-          status: 'success',
-          title: 'Role Updated',
-          detail: `${targetAccount.username} assigned to ${nextRole}.`,
-        });
-        await loadSecuritySnapshot();
-      },
-    });
-  };
-
-  const handleResetPasswordSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!resetPwdAccount) return;
-    if (resetPwdValue.length < 8) {
-      setResetPwdError('New password must be at least 8 characters.');
+    if (!activeDetailAccount) return;
+    if (detailPassword.length < 8) {
+      setDetailPasswordError('New password must be at least 8 characters.');
       return;
     }
-    if (resetPwdValue !== resetPwdConfirm) {
-      setResetPwdError('Password confirmation does not match.');
+    if (detailPassword !== detailPasswordConfirm) {
+      setDetailPasswordError('Passwords do not match.');
       return;
     }
 
-    const targetAccount = resetPwdAccount;
-    const nextPassword = resetPwdValue;
-    setResetPwdError(null);
-    setResetPwdAccount(null);
-    setResetPwdValue('');
-    setResetPwdConfirm('');
+    const targetAccount = activeDetailAccount;
+    const nextPassword = detailPassword;
+    setDetailPasswordError(null);
 
-    setPendingAction({
-      title: 'Force Reset Staff Credentials',
-      description: `Overwrites the login password for counsel account "${targetAccount.username}".`,
-      targetLabel: 'Target Account',
-      targetSummary: `${targetAccount.username} (${targetAccount.role})`,
-      severity: 'CRITICAL',
-      actionLabel: 'Reset Password',
-      requireKeyword: 'RESET',
-      execute: async (rationale: string) => {
-        await resetAdminAccountPassword(targetAccount, nextPassword, rationale);
-        setFeedback({
-          status: 'success',
-          title: 'Password Reset Complete',
-          detail: `Updated credentials for ${targetAccount.username}.`,
-        });
-        await loadSecuritySnapshot();
+    setConfirmDialog({
+      title: 'Reset Password',
+      message: 'Confirm password reset for this account?',
+      details: [
+        { label: 'Account', value: targetAccount.username },
+        { label: 'Role', value: String(targetAccount.role) },
+        { label: 'Effect', value: 'Overwrite password and sign out other sessions' },
+      ],
+      destructive: true,
+      onConfirm: async () => {
+        if (actionBusy) return;
+        setActionBusy(true);
+        try {
+          await resetAdminAccountPassword(targetAccount, nextPassword, 'Reset by Admin');
+          setDetailPassword('');
+          setDetailPasswordConfirm('');
+          setFeedback({
+            status: 'success',
+            title: 'Password Reset Complete',
+            detail: `Password updated for ${targetAccount.username}.`,
+          });
+          await loadSecuritySnapshot();
+        } catch (err) {
+          setDetailPasswordError(err instanceof Error ? err.message : 'Failed to reset password.');
+        } finally {
+          setActionBusy(false);
+        }
       },
     });
   };
@@ -578,78 +642,151 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
     (acc: AdminAccountSummary) => {
       const nextStatus: AdminAccountStatus = acc.status === 'LOCKED' ? 'ACTIVE' : 'LOCKED';
       const isLocking = nextStatus === 'LOCKED';
-      setPendingAction({
-        title: isLocking ? 'Lock Staff Account' : 'Unlock Staff Account',
-        description: isLocking
-          ? `Immediately suspends authentication for "${acc.username}".`
-          : `Restores login privileges for suspended operator "${acc.username}".`,
-        targetLabel: 'Target Operator',
-        targetSummary: `${acc.username} (${acc.status} → ${nextStatus})`,
-        severity: 'CRITICAL',
-        actionLabel: isLocking ? 'Lock Account' : 'Unlock Account',
-        requireKeyword: isLocking ? 'LOCK' : 'UNLOCK',
-        execute: async (rationale: string) => {
-          await toggleAdminAccountLock(acc, nextStatus, rationale);
-          setFeedback({
-            status: 'success',
-            title: isLocking ? 'Account Locked' : 'Account Unlocked',
-            detail: `${acc.username} is now ${nextStatus}.`,
-          });
-          await loadSecuritySnapshot();
-        },
+      setConfirmDialog({
+        title: isLocking ? 'Lock Account' : 'Unlock Account',
+        message: isLocking
+          ? 'Confirm locking this account?'
+          : 'Confirm unlocking this account?',
+        details: [
+          { label: 'Account', value: acc.username },
+          { label: 'Role', value: String(acc.role) },
+          {
+            label: 'Status',
+            value: `${acc.status} → ${nextStatus}`,
+            tone: isLocking ? 'removed' : 'added',
+          },
+        ],
+        destructive: isLocking,
+        onConfirm: () =>
+          runSecurityAction(async () => {
+            await toggleAdminAccountLock(
+              acc,
+              nextStatus,
+              isLocking ? 'Locked by Admin' : 'Unlocked by Admin'
+            );
+            setFeedback({
+              status: 'success',
+              title: isLocking ? 'Account Locked' : 'Account Unlocked',
+              detail: `${acc.username} is now ${nextStatus}.`,
+            });
+            await loadSecuritySnapshot();
+          }, isLocking ? 'Failed to Lock Account' : 'Failed to Unlock Account'),
       });
     },
-    [loadSecuritySnapshot]
+    [loadSecuritySnapshot, runSecurityAction]
   );
 
   const requestRevokeSessions = useCallback(
     (acc: AdminAccountSummary) => {
-      setPendingAction({
-        title: 'Revoke Active JWT Sessions',
-        description: `Invalidates active bearer tokens and refresh sessions for "${acc.username}".`,
-        targetLabel: 'Target Operator',
-        targetSummary: `${acc.username} • ${acc.role}`,
-        severity: 'HIGH',
-        actionLabel: 'Revoke Sessions',
-        execute: async (rationale: string) => {
-          await revokeAdminAccountSessions(acc, rationale);
-          setFeedback({
-            status: 'success',
-            title: 'Sessions Revoked',
-            detail: `Active tokens terminated for ${acc.username}.`,
-          });
-          await loadSecuritySnapshot();
-        },
+      setConfirmDialog({
+        title: 'Sign Out Sessions',
+        message: 'Confirm signing out all active sessions for this account?',
+        details: [
+          { label: 'Account', value: acc.username },
+          { label: 'Role', value: String(acc.role) },
+          { label: 'Effect', value: 'All active login sessions will expire immediately' },
+        ],
+        onConfirm: () =>
+          runSecurityAction(async () => {
+            await revokeAdminAccountSessions(acc, 'Sessions signed out by Admin');
+            setFeedback({
+              status: 'success',
+              title: 'Sessions Signed Out',
+              detail: `All active sessions ended for ${acc.username}.`,
+            });
+            await loadSecuritySnapshot();
+          }, 'Failed to Sign Out Sessions'),
       });
     },
-    [loadSecuritySnapshot]
+    [loadSecuritySnapshot, runSecurityAction]
+  );
+
+  const requestDeleteAccount = useCallback(
+    (acc: AdminAccountSummary) => {
+      setConfirmDialog({
+        title: 'Delete Account',
+        message: 'Permanently delete this account? This cannot be undone.',
+        details: [
+          { label: 'Account', value: acc.username },
+          { label: 'Role', value: String(acc.role) },
+          { label: 'Status', value: acc.status, tone: 'removed' },
+        ],
+        destructive: true,
+        onConfirm: () =>
+          runSecurityAction(async () => {
+            await deleteAdminAccount(acc, 'Deleted by Admin');
+            setDetailAccount(null);
+            setFeedback({
+              status: 'success',
+              title: 'Account Deleted',
+              detail: `Account "${acc.username}" has been deleted.`,
+            });
+            await loadSecuritySnapshot();
+          }, 'Failed to Delete Account'),
+      });
+    },
+    [loadSecuritySnapshot, runSecurityAction]
   );
 
   const requestSaveRoleMatrix = () => {
-    if (isSelectedRoleSovereignAdmin || roleDiffCount === 0) return;
+    if (roleDiffCount === 0) return;
     const targetRole = selectedRole;
-    const permsCopy = [...draftPermissions];
-    setPendingAction({
-      title: 'Commit RBAC Permission Matrix',
-      description: `Updates ${permsCopy.length} permissions assigned to role "${targetRole.name}".`,
-      targetLabel: 'Target Role',
-      targetSummary: `${targetRole.name} (${roleDiffCount} permission change${roleDiffCount === 1 ? '' : 's'})`,
-      severity: 'CRITICAL',
-      actionLabel: 'Save Permissions',
-      requireKeyword: 'MATRIX',
-      execute: async (rationale: string) => {
-        await saveRolePermissions(targetRole, permsCopy, rationale);
-        setFeedback({
-          status: 'success',
-          title: 'RBAC Matrix Updated',
-          detail: `Saved ${permsCopy.length} permissions for role "${targetRole.name}".`,
-        });
-        await loadSecuritySnapshot();
+    const permsCopy = isSelectedRoleAdmin
+      ? Array.from(new Set([...draftPermissions, ...ADMIN_EXCLUSIVE_PERMISSIONS]))
+      : draftPermissions.filter((p) => !isAdminExclusivePermission(p));
+
+    const prevSet = new Set(targetRole.permissions);
+    const nextSet = new Set(permsCopy);
+    const labelByKey = new Map(PERMISSION_CATALOG.map((p) => [p.key, p.label]));
+    const addedLabels = permsCopy
+      .filter((key) => !prevSet.has(key))
+      .map((key) => labelByKey.get(key) ?? key);
+    const removedLabels = targetRole.permissions
+      .filter((key) => !nextSet.has(key))
+      .map((key) => labelByKey.get(key) ?? key);
+
+    const details: ConfirmDialogDetailItem[] = [
+      {
+        label: 'Role',
+        value: `${targetRole.name} (${permsCopy.length}/${PERMISSION_CATALOG.length} active)`,
       },
+      ...addedLabels.map((label) => ({
+        label: 'Enable',
+        value: label,
+        tone: 'added' as const,
+      })),
+      ...removedLabels.map((label) => ({
+        label: 'Disable',
+        value: label,
+        tone: 'removed' as const,
+      })),
+    ];
+
+    setConfirmDialog({
+      title: 'Save Permissions',
+      message: `Confirm saving ${roleDiffCount} permission change${roleDiffCount === 1 ? '' : 's'}?`,
+      details,
+      onConfirm: () =>
+        runSecurityAction(async () => {
+          await saveRolePermissions(targetRole, permsCopy, 'Permissions updated by Admin');
+          if (
+            onCurrentPermissionsUpdated &&
+            targetRole.name.trim().toLowerCase() === String(currentRole).trim().toLowerCase()
+          ) {
+            const fresh = await fetchMyEffectivePermissions();
+            onCurrentPermissionsUpdated(fresh ?? permsCopy);
+          }
+          setFeedback({
+            status: 'success',
+            title: 'Permissions Saved',
+            detail: `Saved ${permsCopy.length} permissions for role "${targetRole.name}".`,
+          });
+          await loadSecuritySnapshot();
+        }, 'Failed to Save Permissions'),
     });
   };
 
-  const handleCreateRoleSubmit = (e: React.FormEvent) => {
+  const handleCreateRoleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = newRoleName.trim();
     if (trimmedName.length < 3) {
@@ -657,37 +794,34 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       return;
     }
     if (newRolePermissions.length === 0) {
-      setNewRoleError('Select at least one permission capability for this role.');
+      setNewRoleError('Select at least one permission for this role.');
       return;
     }
     const payload = {
       name: trimmedName,
-      description: newRoleDescription.trim() || `Custom High Counsel role: ${trimmedName}`,
+      description: newRoleDescription.trim() || `Custom role: ${trimmedName}`,
       permissions: [...newRolePermissions],
     };
 
     setNewRoleError(null);
-    setIsCreateRoleOpen(false);
-    setPendingAction({
-      title: 'Create Custom RBAC Role',
-      description: `Registers a new staff authorization role "${payload.name}" with ${payload.permissions.length} capabilities.`,
-      targetLabel: 'Role Definition',
-      targetSummary: `${payload.name} (${payload.permissions.length} perms)`,
-      severity: 'CRITICAL',
-      actionLabel: 'Create Role',
-      requireKeyword: 'ROLE',
-      execute: async (rationale: string) => {
-        await createRoleDefinition(payload, rationale);
-        setNewRoleName('');
-        setNewRoleDescription('');
-        setFeedback({
-          status: 'success',
-          title: 'Custom Role Created',
-          detail: `Registered role "${payload.name}" with ${payload.permissions.length} permissions.`,
-        });
-        await loadSecuritySnapshot();
-      },
-    });
+    if (actionBusy) return;
+    setActionBusy(true);
+    try {
+      await createRoleDefinition(payload, 'Created by Admin');
+      setIsCreateRoleOpen(false);
+      setNewRoleName('');
+      setNewRoleDescription('');
+      setFeedback({
+        status: 'success',
+        title: 'Role Created',
+        detail: `Created role "${payload.name}" with ${payload.permissions.length} permissions.`,
+      });
+      await loadSecuritySnapshot();
+    } catch (err) {
+      setNewRoleError(err instanceof Error ? err.message : 'Failed to create role.');
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   const handleExportAuditCsv = () => {
@@ -704,23 +838,23 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
   };
 
   const handleClearSessionBuffers = () => {
-    setPendingAction({
-      title: 'Purge Local Browser Telemetry Buffers',
-      description:
-        'Clears the local session audit & login fallback cache stored in this browser. Server-side MongoDB/API logs remain untouched.',
-      targetLabel: 'Storage Scope',
-      targetSummary: 'Local Browser Audit & Auth Buffer',
-      severity: 'HIGH',
-      actionLabel: 'Clear Local Buffer',
-      execute: async () => {
-        clearLocalSecurityBuffers();
-        setFeedback({
-          status: 'success',
-          title: 'Local Telemetry Buffer Cleared',
-          detail: 'Browser session buffers emptied and re-synced from server telemetry.',
-        });
-        await loadSecuritySnapshot();
-      },
+    setConfirmDialog({
+      title: 'Clear Cache',
+      message: 'Confirm clearing cached data in this browser?',
+      details: [
+        { label: 'Scope', value: 'Local browser audit & login cache' },
+        { label: 'Server Logs', value: 'Not affected' },
+      ],
+      onConfirm: () =>
+        runSecurityAction(async () => {
+          clearLocalSecurityBuffers();
+          setFeedback({
+            status: 'success',
+            title: 'Local Cache Cleared',
+            detail: 'Local browser cache cleared and reloaded from server.',
+          });
+          await loadSecuritySnapshot();
+        }, 'Failed to Clear Cache'),
     });
   };
 
@@ -729,7 +863,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
     () => [
       {
         key: 'username',
-        header: 'Counsel Operator',
+        header: 'Account',
         width: proportional(2, { minWidth: 180 }),
         renderCell: (row) => {
           const isSelf = row.username.toLowerCase() === currentUsername.toLowerCase();
@@ -750,16 +884,16 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       },
       {
         key: 'role',
-        header: 'Assigned Role',
-        width: pixel(160),
+        header: 'Role',
+        width: pixel(190),
         renderCell: (row) => (
           <Badge variant={getRoleBadgeVariant(String(row.role))} label={String(row.role)} />
         ),
       },
       {
         key: 'status',
-        header: 'Account Status',
-        width: pixel(140),
+        header: 'Status',
+        width: pixel(120),
         renderCell: (row) => (
           <Badge
             variant={ACCOUNT_STATUS_BADGE_MAP[row.status] ?? 'neutral'}
@@ -769,79 +903,38 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       },
       {
         key: 'lastLoginAt',
-        header: 'Last Auth Telemetry',
-        width: proportional(1.5, { minWidth: 200 }),
+        header: 'Last Login',
+        width: proportional(1.4, { minWidth: 170 }),
         renderCell: (row) => (
-          <VStack gap={0.5}>
-            <Text size="sm" color="primary">
-              {formatDateTime(row.lastLoginAt)}
-            </Text>
-            <Text type="code" size="xsm" color="secondary">
-              {row.lastLoginIp || 'IP unavailable'}
-            </Text>
-          </VStack>
+          <Text size="sm" color={row.lastLoginAt ? 'primary' : 'secondary'}>
+            {row.lastLoginAt ? formatDateTime(row.lastLoginAt) : 'Never'}
+          </Text>
         ),
       },
       {
         key: 'actions',
-        header: 'Governance Controls',
-        width: pixel(310),
+        header: 'Actions',
+        width: pixel(120),
         align: 'end',
-        renderCell: (row) => {
-          const isSelf = row.username.toLowerCase() === currentUsername.toLowerCase();
-          const isLocked = row.status === 'LOCKED';
-          return (
-            <HStack gap={1.5} justify="end" wrap="wrap">
-              <Button
-                size="sm"
-                variant="secondary"
-                label="Role"
-                icon={<Shield className="w-3.5 h-3.5" />}
-                onClick={() => {
-                  setRoleEditAccount(row);
-                  setRoleEditNextRole(String(row.role));
-                }}
-              />
-              <Button
-                size="sm"
-                variant="secondary"
-                label="Password"
-                icon={<Key className="w-3.5 h-3.5" />}
-                onClick={() => {
-                  setResetPwdAccount(row);
-                  setResetPwdValue('');
-                  setResetPwdConfirm('');
-                  setResetPwdError(null);
-                }}
-              />
-              <IconButton
-                size="sm"
-                variant="ghost"
-                label="Revoke active JWT sessions"
-                icon={<LogOut className="w-3.5 h-3.5" />}
-                onClick={() => requestRevokeSessions(row)}
-              />
-              <Button
-                size="sm"
-                variant={isLocked ? 'primary' : 'destructive'}
-                label={isLocked ? 'Unlock' : 'Lock'}
-                icon={isLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                isDisabled={isSelf}
-                onClick={() => requestAccountLockToggle(row)}
-              />
-            </HStack>
-          );
-        },
+        renderCell: (row) => (
+          <Button
+            size="sm"
+            variant="secondary"
+            label="Details"
+            icon={<Eye className="w-3.5 h-3.5" />}
+            onClick={() => openAccountDetails(row)}
+          />
+        ),
       },
     ],
-    [currentUsername, requestAccountLockToggle, requestRevokeSessions]
+    [currentUsername, openAccountDetails]
   );
 
   const auditColumns = useMemo<TableColumn<AuditLogRow>[]>(
     () => [
       {
         key: 'timestamp',
-        header: 'Timestamp',
+        header: 'Time',
         width: pixel(175),
         renderCell: (row) => (
           <Text type="code" size="xsm" color="secondary">
@@ -851,7 +944,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       },
       {
         key: 'actorUsername',
-        header: 'Operator',
+        header: 'Account',
         width: pixel(165),
         renderCell: (row) => (
           <VStack gap={0.5}>
@@ -866,7 +959,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       },
       {
         key: 'action',
-        header: 'Action & Category',
+        header: 'Action',
         width: proportional(1.6, { minWidth: 200 }),
         renderCell: (row) => (
           <VStack gap={1}>
@@ -893,7 +986,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       },
       {
         key: 'targetLabel',
-        header: 'Target & Rationale',
+        header: 'Target & Reason',
         width: proportional(1.8, { minWidth: 190 }),
         renderCell: (row) => (
           <VStack gap={0.5}>
@@ -901,14 +994,14 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
               {row.targetLabel || row.targetId || row.targetType || '—'}
             </Text>
             <Text type="supporting" size="xsm" color="secondary">
-              {row.rationale || row.errorMessage || 'No rationale recorded'}
+              {row.rationale || row.errorMessage || '—'}
             </Text>
           </VStack>
         ),
       },
       {
         key: 'status',
-        header: 'Outcome',
+        header: 'Status',
         width: pixel(110),
         renderCell: (row) => (
           <Badge variant={row.status === 'FAILED' ? 'error' : 'success'} label={row.status} />
@@ -923,7 +1016,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
           <IconButton
             size="sm"
             variant="ghost"
-            label={`Inspect audit entry ${row.id}`}
+            label={`View details for ${row.id}`}
             icon={<Eye className="w-4 h-4" />}
             onClick={() => setInspectingAudit(row)}
           />
@@ -937,7 +1030,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
     () => [
       {
         key: 'timestamp',
-        header: 'Timestamp',
+        header: 'Time',
         width: pixel(180),
         renderCell: (row) => (
           <Text type="code" size="xsm" color="secondary">
@@ -947,50 +1040,35 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       },
       {
         key: 'username',
-        header: 'Account / Subject',
-        width: pixel(175),
+        header: 'Account',
+        width: pixel(185),
         renderCell: (row) => (
           <VStack gap={0.5}>
             <Text size="sm" weight="semibold" color="primary">
               {row.username}
             </Text>
             <Text type="supporting" size="xsm" color="secondary">
-              Role: {row.resolvedRole || row.attemptedRole || 'Unknown'}
+              {row.resolvedRole || row.attemptedRole || 'Unknown'}
             </Text>
           </VStack>
         ),
       },
       {
         key: 'status',
-        header: 'Auth Outcome',
+        header: 'Status',
         width: pixel(150),
         renderCell: (row) => (
           <Badge variant={LOGIN_STATUS_BADGE_MAP[row.status] ?? 'neutral'} label={row.status} />
         ),
       },
       {
-        key: 'ipAddress',
-        header: 'Origin & Agent',
-        width: proportional(1.5, { minWidth: 180 }),
-        renderCell: (row) => (
-          <VStack gap={0.5}>
-            <Text type="code" size="xsm" color="primary">
-              {row.ipAddress || 'Client Browser Session'}
-            </Text>
-            <Text type="supporting" size="xsm" color="secondary">
-              {row.userAgent ? `${row.userAgent.slice(0, 68)}${row.userAgent.length > 68 ? '…' : ''}` : '—'}
-            </Text>
-          </VStack>
-        ),
-      },
-      {
         key: 'reason',
-        header: 'Details / Telemetry Source',
-        width: proportional(1.4, { minWidth: 230 }),
+        header: 'Details',
+        width: proportional(1.8, { minWidth: 240 }),
         renderCell: (row) => (
           <VStack gap={1}>
             <Text size="sm" color="primary">
-              {row.reason || 'Standard counsel portal authentication event'}
+              {row.reason || 'Portal login'}
             </Text>
             <Badge
               variant={row.source === 'BACKEND_API' ? 'info' : 'yellow'}
@@ -1084,7 +1162,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
         </HStack>
       }
       title="SECURITY & GOVERNANCE"
-      subtitle="High Counsel RBAC access matrix, staff directory, immutable audit trail & authentication telemetry"
+      subtitle="Manage staff accounts, role permissions, audit logs, and login history"
       actions={
         <HStack gap={2} wrap="wrap" vAlign="center">
           <Button
@@ -1098,14 +1176,14 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
           <Button
             variant="secondary"
             size="sm"
-            label="Purge Local Buffers"
+            label="Clear Cache"
             icon={<Trash2 className="w-4 h-4" />}
             onClick={handleClearSessionBuffers}
           />
           <Button
             variant="primary"
             size="sm"
-            label="Create Staff"
+            label="New Account"
             icon={<UserPlus className="w-4 h-4" />}
             onClick={() => {
               setCreateFormError(null);
@@ -1155,7 +1233,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
           {activeTab === 'roles' && roleDiffCount > 0 && (
             <Badge
               variant="warning"
-              label={`${roleDiffCount} Unsaved RBAC Change${roleDiffCount > 1 ? 's' : ''} (${selectedRole.name})`}
+              label={`${roleDiffCount} Unsaved Change${roleDiffCount > 1 ? 's' : ''} (${selectedRole.name})`}
             />
           )}
         </div>
@@ -1173,48 +1251,38 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   <HStack gap={3} vAlign="end" wrap="wrap" className="flex-1 min-w-[260px]">
                     <div className="flex-1 min-w-[220px] max-w-md">
                       <TextInput
-                        label="Search Staff Accounts"
+                        label="Search Accounts"
                         type="search"
                         value={accountQuery}
                         onChange={setAccountQuery}
-                        placeholder="Search username, email, role, or ID..."
+                        placeholder="Search username, email, or role..."
                       />
                     </div>
                     <div className="w-44">
                       <Selector
-                        label="Status Filter"
+                        label="Status"
                         options={ACCOUNT_STATUS_OPTIONS}
                         value={accountStatusFilter}
                         onChange={(val) => setAccountStatusFilter(val as AccountStatusFilter)}
                       />
                     </div>
                   </HStack>
-
-                  <Button
-                    variant="primary"
-                    label="New Staff Account"
-                    icon={<UserPlus className="w-4 h-4" />}
-                    onClick={() => {
-                      setCreateFormError(null);
-                      setIsCreateAccountOpen(true);
-                    }}
-                  />
                 </HStack>
 
                 {filteredAccounts.length === 0 ? (
                   <EmptyState
-                    title={loading ? 'Loading Counsel Directory...' : 'No Staff Accounts Matched'}
+                    title={loading ? 'Loading accounts...' : 'No Accounts Found'}
                     description={
                       loading
-                        ? 'Fetching privileged accounts from the High Counsel security service.'
-                        : 'Try clearing the search query or create a new counsel staff account.'
+                        ? 'Loading staff accounts from the server.'
+                        : 'Try clearing your search filter or create a new account.'
                     }
                     icon={<Users className="w-8 h-8" />}
                     actions={
                       !loading ? (
                         <Button
                           variant="secondary"
-                          label="Create Staff Account"
+                          label="New Account"
                           icon={<UserPlus className="w-4 h-4" />}
                           onClick={() => setIsCreateAccountOpen(true)}
                         />
@@ -1229,7 +1297,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                       idKey="id"
                       density="balanced"
                       hasHover
-                      aria-label="Counsel Admin Accounts"
+                      aria-label="Staff Accounts"
                     />
                   </div>
                 )}
@@ -1262,6 +1330,10 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   <VStack gap={2}>
                     {roles.map((r) => {
                       const isSelected = r.id === selectedRole.id;
+                      const shortRoleSummary =
+                        DEFAULT_ROLE_DEFINITIONS.find(
+                          (d) => d.name.toLowerCase() === r.name.trim().toLowerCase()
+                        )?.description || r.description;
                       return (
                         <Card
                           key={r.id}
@@ -1272,19 +1344,21 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                             isSelected ? 'ring-2 ring-amber-500/60' : 'hover:opacity-95'
                           }`}
                         >
-                          <VStack gap={1.5}>
+                          <VStack gap={1}>
                             <HStack justify="between" vAlign="center" gap={2}>
                               <HStack gap={2} vAlign="center">
                                 <Badge variant={getRoleBadgeVariant(r.name)} label={r.name} />
                                 {r.isSystemDefault && <Badge variant="neutral" label="SYSTEM" />}
                               </HStack>
                               <Text type="code" size="xsm" color="secondary">
-                                {r.permissions.length} perms
+                                {r.permissions.length}/{PERMISSION_CATALOG.length}
                               </Text>
                             </HStack>
-                            <Text type="supporting" size="xsm" color="secondary">
-                              {r.description}
-                            </Text>
+                            {shortRoleSummary && (
+                              <Text type="supporting" size="xsm" color="secondary" maxLines={1}>
+                                {shortRoleSummary}
+                              </Text>
+                            )}
                           </VStack>
                         </Card>
                       );
@@ -1297,29 +1371,35 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   <VStack gap={4}>
                     <Card variant="muted" padding={4}>
                       <HStack justify="between" vAlign="center" gap={3} wrap="wrap">
-                        <VStack gap={1}>
-                          <HStack gap={2} vAlign="center" wrap="wrap">
-                            <Heading level={3} type="display-3">
-                              {selectedRole.name} Matrix
-                            </Heading>
-                            <Badge
-                              variant="info"
-                              label={`${draftPermissions.length}/${PERMISSION_CATALOG.length} active`}
-                            />
-                            {roleDiffCount > 0 && (
-                              <Badge variant="warning" label={`${roleDiffCount} unsaved`} />
-                            )}
-                          </HStack>
-                          <Text size="sm" color="secondary">
-                            {selectedRole.description}
-                          </Text>
-                        </VStack>
+                        <HStack gap={2} vAlign="center" wrap="wrap">
+                          <Heading level={3} type="display-3">
+                            {selectedRole.name}
+                          </Heading>
+                          <Badge
+                            variant="info"
+                            label={`${draftPermissions.length}/${PERMISSION_CATALOG.length} active`}
+                          />
+                          {roleDiffCount > 0 && (
+                            <Badge variant="warning" label={`${roleDiffCount} unsaved`} />
+                          )}
+                        </HStack>
 
                         <HStack gap={2} wrap="wrap">
                           <Button
                             size="sm"
                             variant="secondary"
-                            label="Reset Draft"
+                            label="Select All"
+                            onClick={() => {
+                              const allAllowed = PERMISSION_CATALOG.map((p) => p.key).filter(
+                                (k) => isSelectedRoleAdmin || !isAdminExclusivePermission(k)
+                              );
+                              setDraftPermissions(allAllowed);
+                            }}
+                          />
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            label="Reset"
                             icon={<RotateCcw className="w-3.5 h-3.5" />}
                             isDisabled={roleDiffCount === 0}
                             onClick={() => setDraftPermissions([...selectedRole.permissions])}
@@ -1327,61 +1407,62 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                           <Button
                             size="sm"
                             variant="primary"
-                            label="Save Matrix"
+                            label="Save"
                             icon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                            isDisabled={isSelectedRoleSovereignAdmin || roleDiffCount === 0}
+                            isDisabled={roleDiffCount === 0}
                             onClick={requestSaveRoleMatrix}
                           />
                         </HStack>
                       </HStack>
                     </Card>
 
-                    {isSelectedRoleSovereignAdmin && (
-                      <Banner
-                        status="info"
-                        title="Protected System Sovereign Role"
-                        description='The built-in "Admin" role retains unconditional access across all portal capabilities to guarantee administrative recovery.'
-                        collapsible={false}
-                      />
-                    )}
-
                     <VStack gap={3}>
                       {permissionGroups.map(([groupName, groupPerms]) => (
                         <Card key={groupName} variant="default" padding={4}>
                           <VStack gap={3}>
                             <HStack justify="between" vAlign="center">
-                              <Text weight="bold" color="primary">
-                                {groupName}
-                              </Text>
+                              <HStack gap={2} vAlign="center">
+                                <Text weight="bold" color="primary">
+                                  {groupName}
+                                </Text>
+                                {groupName === 'Security & Governance' && (
+                                  <Badge variant="error" label="ADMIN ONLY" />
+                                )}
+                              </HStack>
                               <Badge
                                 variant="neutral"
-                                label={`${groupPerms.filter((p) => draftPermissions.includes(p.key)).length}/${groupPerms.length}`}
+                                label={`${groupPerms.filter((p) => (isAdminExclusivePermission(p.key) ? isSelectedRoleAdmin : draftPermissions.includes(p.key))).length}/${groupPerms.length}`}
                               />
                             </HStack>
 
                             <Grid columns={{ minWidth: 260, max: 2, repeat: 'fit' }} gap={3}>
                               {groupPerms.map((perm) => {
-                                const isChecked =
-                                  isSelectedRoleSovereignAdmin ||
-                                  draftPermissions.includes(perm.key);
+                                const isAdminOnlyPerm = isAdminExclusivePermission(perm.key);
+                                const isChecked = isAdminOnlyPerm
+                                  ? isSelectedRoleAdmin
+                                  : draftPermissions.includes(perm.key);
                                 return (
                                   <Card key={perm.key} variant="muted" padding={3}>
-                                    <HStack justify="between" vAlign="start" gap={2}>
-                                      <CheckboxInput
-                                        label={perm.label}
-                                        description={`${perm.key} — ${perm.description}`}
-                                        value={isChecked}
-                                        isDisabled={isSelectedRoleSovereignAdmin}
-                                        disabledMessage="Built-in sovereign Admin role permissions cannot be revoked."
-                                        onChange={(checked) =>
-                                          toggleDraftPermission(perm.key, checked)
-                                        }
-                                      />
-                                      <Badge
-                                        variant={SEVERITY_BADGE_MAP[perm.risk]}
-                                        label={perm.risk}
-                                      />
-                                    </HStack>
+                                    <div className="flex items-start justify-between gap-2.5">
+                                      <div className="min-w-0 flex-1">
+                                        <CheckboxInput
+                                          label={perm.label}
+                                          description={perm.description}
+                                          value={isChecked}
+                                          isDisabled={isAdminOnlyPerm}
+                                          disabledMessage="Admin only"
+                                          onChange={(checked) =>
+                                            toggleDraftPermission(perm.key, checked)
+                                          }
+                                        />
+                                      </div>
+                                      <div className="shrink-0 whitespace-nowrap pt-0.5">
+                                        <Badge
+                                          variant={SEVERITY_BADGE_MAP[perm.risk]}
+                                          label={perm.risk}
+                                        />
+                                      </div>
+                                    </div>
                                   </Card>
                                 );
                               })}
@@ -1402,11 +1483,11 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
               <VStack gap={4}>
                 <Grid columns={{ minWidth: 170, max: 6, repeat: 'fit' }} gap={2}>
                   <TextInput
-                    label="Search Audit Trail"
+                    label="Search Audit Log"
                     type="search"
                     value={auditQuery}
                     onChange={setAuditQuery}
-                    placeholder="Action, actor, target..."
+                    placeholder="Action, account, target..."
                   />
                   <Selector
                     label="Category"
@@ -1421,7 +1502,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                     onChange={(val) => setAuditSeverity(val as AuditSeverityFilter)}
                   />
                   <Selector
-                    label="Outcome"
+                    label="Status"
                     options={AUDIT_STATUS_OPTIONS}
                     value={auditStatus}
                     onChange={(val) => setAuditStatus(val as AuditStatusFilter)}
@@ -1526,14 +1607,14 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
               <VStack gap={4}>
                 <Grid columns={{ minWidth: 190, max: 4, repeat: 'fit' }} gap={3}>
                   <TextInput
-                    label="Search Auth Subjects"
+                    label="Search Login History"
                     type="search"
                     value={loginQuery}
                     onChange={setLoginQuery}
-                    placeholder="Username, IP address, reason..."
+                    placeholder="Username, role, or details..."
                   />
                   <Selector
-                    label="Auth Outcome"
+                    label="Status"
                     options={LOGIN_STATUS_OPTIONS}
                     value={loginStatus}
                     onChange={(val) => setLoginStatus(val as LoginStatusFilter)}
@@ -1576,7 +1657,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
 
                 <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
                   <Text size="sm" color="secondary">
-                    Showing {filteredLogins.length} of {loginHistory.length} authentication events
+                    Showing {filteredLogins.length} of {loginHistory.length} login events
                   </Text>
                   {(loginQuery || loginStatus !== 'ALL' || loginDateFrom || loginDateTo) && (
                     <Button
@@ -1595,8 +1676,8 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
 
                 {filteredLogins.length === 0 ? (
                   <EmptyState
-                    title="No Authentication Records Found"
-                    description="Authentication events from logins, rejected player attempts, logouts, and expired JWT sessions appear here."
+                    title="No Login Records Found"
+                    description="Login, logout, and failed sign-in events will appear here."
                     icon={<KeyRound className="w-8 h-8" />}
                   />
                 ) : (
@@ -1607,7 +1688,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                       idKey="id"
                       density="compact"
                       hasHover
-                      aria-label="Authentication Telemetry"
+                      aria-label="Login History"
                     />
                   </div>
                 )}
@@ -1633,8 +1714,8 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
         <form onSubmit={handleCreateAccountSubmit} className="flex flex-col flex-1 min-h-0 gap-3">
           <div className="shrink-0">
             <DialogHeader
-              title="Create Counsel Staff Account"
-              subtitle="Provision a new backend administrator, moderator, or support operator."
+              title="Create Account"
+              subtitle="Add a new staff account."
               startContent={<UserPlus className="w-5 h-5 text-amber-500" />}
               onOpenChange={(open) => {
                 if (!open) setIsCreateAccountOpen(false);
@@ -1654,21 +1735,21 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
               )}
 
               <TextInput
-                label="Operator Username"
+                label="Username"
                 value={createUsername}
                 onChange={setCreateUsername}
-                placeholder="e.g. counsel_mod_01"
+                placeholder="e.g. mod_01"
                 isRequired
               />
               <TextInput
-                label="Staff Email (optional)"
+                label="Email (optional)"
                 type="email"
                 value={createEmail}
                 onChange={setCreateEmail}
                 placeholder="staff@pactkeeper.gg"
               />
               <TextInput
-                label="Temporary Password"
+                label="Password"
                 type="password"
                 value={createPassword}
                 onChange={setCreatePassword}
@@ -1676,7 +1757,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                 isRequired
               />
               <Selector
-                label="Initial RBAC Role"
+                label="Role"
                 options={availableRoleOptions}
                 value={createRole}
                 onChange={(val) => setCreateRole(String(val))}
@@ -1694,133 +1775,265 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
               <Button
                 type="submit"
                 variant="primary"
-                label="Continue to Authorization"
+                label="Create Account"
               />
             </HStack>
           </div>
         </form>
       </Dialog>
 
-      {/* DIALOG: Change Account Role */}
+      {/* DIALOG: Account Details (Read / Update Role / Reset Password / Lock / Sign Out / Delete) */}
       <Dialog
-        isOpen={roleEditAccount !== null}
-        onOpenChange={(open) => {
-          if (!open) setRoleEditAccount(null);
-        }}
-        purpose="form"
-        width={440}
-        maxHeight="90dvh"
-      >
-        <form onSubmit={handleAssignRoleSubmit} className="flex flex-col flex-1 min-h-0 gap-3">
-          <div className="shrink-0">
-            <DialogHeader
-              title="Reassign Operator Role"
-              subtitle={roleEditAccount ? `Account: ${roleEditAccount.username}` : undefined}
-              startContent={<Shield className="w-5 h-5 text-amber-500" />}
-              onOpenChange={(open) => {
-                if (!open) setRoleEditAccount(null);
-              }}
-            />
-          </div>
-
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-            <VStack gap={3}>
-              <Selector
-                label="Target RBAC Role"
-                options={availableRoleOptions}
-                value={roleEditNextRole}
-                onChange={(val) => setRoleEditNextRole(String(val))}
-              />
-            </VStack>
-          </div>
-
-          <div className="shrink-0 pt-3 border-t border-[var(--color-border-subtle)]">
-            <HStack justify="end" gap={2} wrap="wrap">
-              <Button
-                variant="secondary"
-                label="Cancel"
-                onClick={() => setRoleEditAccount(null)}
-              />
-              <Button
-                type="submit"
-                variant="primary"
-                label="Continue to Authorization"
-              />
-            </HStack>
-          </div>
-        </form>
-      </Dialog>
-
-      {/* DIALOG: Reset Account Password */}
-      <Dialog
-        isOpen={resetPwdAccount !== null}
+        isOpen={activeDetailAccount !== null}
         onOpenChange={(open) => {
           if (!open) {
-            setResetPwdAccount(null);
-            setResetPwdError(null);
+            setDetailAccount(null);
+            setDetailPassword('');
+            setDetailPasswordConfirm('');
+            setDetailPasswordError(null);
           }
         }}
         purpose="form"
-        width={460}
-        maxHeight="90dvh"
+        width={560}
+        maxHeight="88dvh"
       >
-        <form onSubmit={handleResetPasswordSubmit} className="flex flex-col flex-1 min-h-0 gap-3">
-          <div className="shrink-0">
-            <DialogHeader
-              title="Reset Staff Password"
-              subtitle={resetPwdAccount ? `Operator: ${resetPwdAccount.username}` : undefined}
-              startContent={<Key className="w-5 h-5 text-amber-500" />}
-              onOpenChange={(open) => {
-                if (!open) setResetPwdAccount(null);
-              }}
-            />
-          </div>
+        {activeDetailAccount && (() => {
+          const isSelf =
+            activeDetailAccount.username.toLowerCase() === currentUsername.toLowerCase();
+          const isLocked = activeDetailAccount.status === 'LOCKED';
+          const roleChanged = detailRole !== String(activeDetailAccount.role);
 
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-            <VStack gap={3}>
-              {resetPwdError && (
-                <Banner
-                  status="error"
-                  title="Invalid Password"
-                  description={resetPwdError}
-                  collapsible={false}
+          return (
+            <div className="flex flex-col flex-1 min-h-0 gap-3">
+              <div className="shrink-0">
+                <DialogHeader
+                  title="Account Details"
+                  subtitle={activeDetailAccount.username}
+                  startContent={<Users className="w-5 h-5 text-amber-500" />}
+                  onOpenChange={(open) => {
+                    if (!open) {
+                      setDetailAccount(null);
+                      setDetailPassword('');
+                      setDetailPasswordConfirm('');
+                      setDetailPasswordError(null);
+                    }
+                  }}
                 />
-              )}
+              </div>
 
-              <TextInput
-                label="New Temporary Password"
-                type="password"
-                value={resetPwdValue}
-                onChange={setResetPwdValue}
-                placeholder="Minimum 8 characters"
-                isRequired
-              />
-              <TextInput
-                label="Confirm New Password"
-                type="password"
-                value={resetPwdConfirm}
-                onChange={setResetPwdConfirm}
-                placeholder="Repeat temporary password"
-                isRequired
-              />
-            </VStack>
-          </div>
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+                <VStack gap={3}>
+                  {/* Account Summary */}
+                  <Card variant="muted" padding={3}>
+                    <VStack gap={3}>
+                      <HStack justify="between" vAlign="center" gap={2} wrap="wrap">
+                        <HStack gap={2} vAlign="center" wrap="wrap">
+                          <Text weight="semibold" color="primary">
+                            {activeDetailAccount.username}
+                          </Text>
+                          {isSelf && <Badge variant="yellow" label="YOU" />}
+                        </HStack>
+                        <HStack gap={1.5} wrap="wrap">
+                          <Badge
+                            variant={getRoleBadgeVariant(String(activeDetailAccount.role))}
+                            label={String(activeDetailAccount.role)}
+                          />
+                          <Badge
+                            variant={
+                              ACCOUNT_STATUS_BADGE_MAP[activeDetailAccount.status] ?? 'neutral'
+                            }
+                            label={activeDetailAccount.status}
+                          />
+                        </HStack>
+                      </HStack>
 
-          <div className="shrink-0 pt-3 border-t border-[var(--color-border-subtle)]">
-            <HStack justify="end" gap={2} wrap="wrap">
-              <Button
-                variant="secondary"
-                label="Cancel"
-                onClick={() => setResetPwdAccount(null)}
-              />
-              <Button
-                type="submit"
-                variant="destructive"
-                label="Continue to Reset"
-              />
-            </HStack>
-          </div>
-        </form>
+                      <Grid columns={{ minWidth: 200, max: 2, repeat: 'fit' }} gap={2}>
+                        <VStack gap={0.5}>
+                          <Text type="supporting" size="xsm" color="secondary">
+                            Email
+                          </Text>
+                          <Text size="sm" color="primary">
+                            {activeDetailAccount.email || '—'}
+                          </Text>
+                        </VStack>
+                        <VStack gap={0.5}>
+                          <Text type="supporting" size="xsm" color="secondary">
+                            Account ID
+                          </Text>
+                          <Text type="code" size="xsm" color="primary">
+                            {activeDetailAccount.id}
+                          </Text>
+                        </VStack>
+                        <VStack gap={0.5}>
+                          <Text type="supporting" size="xsm" color="secondary">
+                            Created
+                          </Text>
+                          <Text size="sm" color="primary">
+                            {formatDateTime(activeDetailAccount.createdAt)}
+                          </Text>
+                        </VStack>
+                        <VStack gap={0.5}>
+                          <Text type="supporting" size="xsm" color="secondary">
+                            Last Login
+                          </Text>
+                          <Text size="sm" color="primary">
+                            {activeDetailAccount.lastLoginAt
+                              ? formatDateTime(activeDetailAccount.lastLoginAt)
+                              : 'Never'}
+                          </Text>
+                        </VStack>
+                      </Grid>
+                    </VStack>
+                  </Card>
+
+                  {/* Update Role */}
+                  <Card padding={3}>
+                    <VStack gap={2}>
+                      <HStack gap={1.5} vAlign="center">
+                        <Shield className="w-4 h-4 text-amber-500" />
+                        <Text size="sm" weight="semibold" color="primary">
+                          Role
+                        </Text>
+                      </HStack>
+                      <HStack gap={2} vAlign="end" wrap="wrap">
+                        <div className="flex-1 min-w-[200px]">
+                          <Selector
+                            label="Assigned Role"
+                            options={availableRoleOptions}
+                            value={detailRole}
+                            onChange={(val) => setDetailRole(String(val))}
+                            isDisabled={isSelf}
+                          />
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          label="Save Role"
+                          isDisabled={isSelf || !roleChanged}
+                          onClick={handleAssignDetailRole}
+                        />
+                      </HStack>
+                      {isSelf && (
+                        <Text type="supporting" size="xsm" color="secondary">
+                          You cannot change your own role.
+                        </Text>
+                      )}
+                    </VStack>
+                  </Card>
+
+                  {/* Reset Password */}
+                  <Card padding={3}>
+                    <form onSubmit={handleResetDetailPassword}>
+                      <VStack gap={2}>
+                        <HStack gap={1.5} vAlign="center">
+                          <Key className="w-4 h-4 text-amber-500" />
+                          <Text size="sm" weight="semibold" color="primary">
+                            Reset Password
+                          </Text>
+                        </HStack>
+                        {detailPasswordError && (
+                          <Banner
+                            status="error"
+                            title="Invalid Password"
+                            description={detailPasswordError}
+                            collapsible={false}
+                          />
+                        )}
+                        <Grid columns={{ minWidth: 200, max: 2, repeat: 'fit' }} gap={2}>
+                          <TextInput
+                            label="New Password"
+                            type="password"
+                            value={detailPassword}
+                            onChange={setDetailPassword}
+                            placeholder="Min 8 characters"
+                          />
+                          <TextInput
+                            label="Confirm Password"
+                            type="password"
+                            value={detailPasswordConfirm}
+                            onChange={setDetailPasswordConfirm}
+                            placeholder="Repeat password"
+                          />
+                        </Grid>
+                        <HStack justify="end">
+                          <Button
+                            type="submit"
+                            size="sm"
+                            variant="secondary"
+                            label="Reset Password"
+                            icon={<Key className="w-3.5 h-3.5" />}
+                            isDisabled={!detailPassword && !detailPasswordConfirm}
+                          />
+                        </HStack>
+                      </VStack>
+                    </form>
+                  </Card>
+
+                  {/* Status, Sessions & Delete */}
+                  <Card padding={3}>
+                    <VStack gap={2}>
+                      <Text size="sm" weight="semibold" color="primary">
+                        Account Actions
+                      </Text>
+                      <HStack gap={2} wrap="wrap">
+                        <Button
+                          size="sm"
+                          variant={isLocked ? 'primary' : 'secondary'}
+                          label={isLocked ? 'Unlock Account' : 'Lock Account'}
+                          icon={
+                            isLocked ? (
+                              <Unlock className="w-3.5 h-3.5" />
+                            ) : (
+                              <Lock className="w-3.5 h-3.5" />
+                            )
+                          }
+                          isDisabled={isSelf || actionBusy}
+                          onClick={() => requestAccountLockToggle(activeDetailAccount)}
+                        />
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          label="Sign Out Sessions"
+                          icon={<LogOut className="w-3.5 h-3.5" />}
+                          isDisabled={actionBusy}
+                          onClick={() => requestRevokeSessions(activeDetailAccount)}
+                        />
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          label="Delete Account"
+                          icon={<Trash2 className="w-3.5 h-3.5" />}
+                          isDisabled={isSelf || actionBusy}
+                          onClick={() => requestDeleteAccount(activeDetailAccount)}
+                        />
+                      </HStack>
+                      {isSelf && (
+                        <Text type="supporting" size="xsm" color="secondary">
+                          You cannot lock or delete your own active account.
+                        </Text>
+                      )}
+                    </VStack>
+                  </Card>
+                </VStack>
+              </div>
+
+              <div className="shrink-0 pt-3 border-t border-[var(--color-border-subtle)]">
+                <HStack justify="end" wrap="wrap">
+                  <Button
+                    variant="secondary"
+                    label="Close"
+                    onClick={() => {
+                      setDetailAccount(null);
+                      setDetailPassword('');
+                      setDetailPasswordConfirm('');
+                      setDetailPasswordError(null);
+                    }}
+                  />
+                </HStack>
+              </div>
+            </div>
+          );
+        })()}
       </Dialog>
 
       {/* DIALOG: Create Custom Role */}
@@ -1839,8 +2052,8 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
         <form onSubmit={handleCreateRoleSubmit} className="flex flex-col flex-1 min-h-0 gap-3">
           <div className="shrink-0">
             <DialogHeader
-              title="Create Custom RBAC Role"
-              subtitle="Define a named security role and initial permission capabilities."
+              title="Create Role"
+              subtitle="Create a new role and select its permissions."
               startContent={<ShieldAlert className="w-5 h-5 text-amber-500" />}
               onOpenChange={(open) => {
                 if (!open) setIsCreateRoleOpen(false);
@@ -1879,27 +2092,33 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   Select Initial Capabilities ({newRolePermissions.length} selected)
                 </Text>
                 <div className="space-y-2">
-                  {PERMISSION_CATALOG.map((perm) => (
-                    <Card key={perm.key} variant="muted" padding={2}>
-                      <HStack justify="between" vAlign="center" gap={2}>
-                        <CheckboxInput
-                          label={perm.label}
-                          description={perm.key}
-                          value={newRolePermissions.includes(perm.key)}
-                          onChange={(checked) => {
-                            setNewRolePermissions((prev) =>
-                              checked
-                                ? prev.includes(perm.key)
-                                  ? prev
-                                  : [...prev, perm.key]
-                                : prev.filter((k) => k !== perm.key)
-                            );
-                          }}
-                        />
-                        <Badge variant={SEVERITY_BADGE_MAP[perm.risk]} label={perm.risk} />
-                      </HStack>
-                    </Card>
-                  ))}
+                  {PERMISSION_CATALOG.filter((perm) => !isAdminExclusivePermission(perm.key)).map(
+                    (perm) => (
+                      <Card key={perm.key} variant="muted" padding={2}>
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="min-w-0 flex-1">
+                            <CheckboxInput
+                              label={perm.label}
+                              description={perm.description}
+                              value={newRolePermissions.includes(perm.key)}
+                              onChange={(checked) => {
+                                setNewRolePermissions((prev) =>
+                                  checked
+                                    ? prev.includes(perm.key)
+                                      ? prev
+                                      : [...prev, perm.key]
+                                    : prev.filter((k) => k !== perm.key)
+                                );
+                              }}
+                            />
+                          </div>
+                          <div className="shrink-0 whitespace-nowrap">
+                            <Badge variant={SEVERITY_BADGE_MAP[perm.risk]} label={perm.risk} />
+                          </div>
+                        </div>
+                      </Card>
+                    )
+                  )}
                 </div>
               </VStack>
             </VStack>
@@ -1915,7 +2134,8 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
               <Button
                 type="submit"
                 variant="primary"
-                label="Continue to Authorization"
+                label="Create Role"
+                isDisabled={actionBusy}
               />
             </HStack>
           </div>
@@ -1967,7 +2187,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   <Card variant="muted" padding={3}>
                     <VStack gap={0.5}>
                       <Text type="supporting" size="xsm" color="secondary">
-                        Actor
+                        Account
                       </Text>
                       <Text size="sm" weight="semibold" color="primary">
                         {inspectingAudit.actorUsername} ({inspectingAudit.actorRole})
@@ -1992,7 +2212,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   <Card variant="muted" padding={3}>
                     <VStack gap={1}>
                       <Text type="supporting" size="xsm" color="secondary">
-                        Operator Rationale
+                        Reason
                       </Text>
                       <Text size="sm" color="primary">
                         {inspectingAudit.rationale}
@@ -2004,7 +2224,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                 {inspectingAudit.errorMessage && (
                   <Banner
                     status="error"
-                    title="Failure Diagnostic"
+                    title="Error"
                     description={inspectingAudit.errorMessage}
                     collapsible={false}
                   />
@@ -2050,23 +2270,88 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
         )}
       </Dialog>
 
-      {/* Sensitive Action Authorization Modal */}
-      <SensitiveActionModal
-        isOpen={pendingAction !== null}
-        title={pendingAction?.title || 'Authorize Security Action'}
-        description={pendingAction?.description || ''}
-        targetLabel={pendingAction?.targetLabel}
-        targetSummary={pendingAction?.targetSummary}
-        severity={pendingAction?.severity || 'HIGH'}
-        actionLabel={pendingAction?.actionLabel || 'Confirm Action'}
-        requireKeyword={pendingAction?.requireKeyword}
-        onCancel={() => setPendingAction(null)}
-        onConfirm={async (rationale) => {
-          if (!pendingAction) return;
-          await pendingAction.execute(rationale);
-          setPendingAction(null);
+      {/* Simple Yes / No Confirmation Dialog */}
+      <Dialog
+        isOpen={confirmDialog !== null}
+        onOpenChange={(open) => {
+          if (!open && !actionBusy) setConfirmDialog(null);
         }}
-      />
+        purpose="info"
+        width={440}
+        maxHeight="80dvh"
+      >
+        {confirmDialog && (
+          <div className="flex flex-col flex-1 min-h-0 gap-3">
+            <div className="shrink-0">
+              <DialogHeader
+                title={confirmDialog.title}
+                onOpenChange={(open) => {
+                  if (!open && !actionBusy) setConfirmDialog(null);
+                }}
+              />
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+              <VStack gap={3}>
+                <Text size="sm" color="secondary">
+                  {confirmDialog.message}
+                </Text>
+
+                {confirmDialog.details && confirmDialog.details.length > 0 && (
+                  <Card variant="muted" padding={3}>
+                    <VStack gap={2}>
+                      {confirmDialog.details.map((item, idx) => (
+                        <div
+                          key={`${item.label}-${item.value}-${idx}`}
+                          className="flex items-start justify-between gap-3"
+                        >
+                          <div className="shrink-0">
+                            {item.tone === 'added' ? (
+                              <Badge variant="success" label={`+ ${item.label}`} />
+                            ) : item.tone === 'removed' ? (
+                              <Badge variant="error" label={`- ${item.label}`} />
+                            ) : (
+                              <Text type="supporting" size="xsm" color="secondary">
+                                {item.label}
+                              </Text>
+                            )}
+                          </div>
+                          <Text size="sm" weight="medium" color="primary" className="text-right">
+                            {item.value}
+                          </Text>
+                        </div>
+                      ))}
+                    </VStack>
+                  </Card>
+                )}
+              </VStack>
+            </div>
+
+            <div className="shrink-0 pt-3 border-t border-[var(--color-border-subtle)]">
+              <HStack justify="end" gap={2}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  label="No"
+                  isDisabled={actionBusy}
+                  onClick={() => setConfirmDialog(null)}
+                />
+                <Button
+                  size="sm"
+                  variant={confirmDialog.destructive ? 'destructive' : 'primary'}
+                  label="Yes"
+                  isDisabled={actionBusy}
+                  onClick={async () => {
+                    const action = confirmDialog.onConfirm;
+                    setConfirmDialog(null);
+                    await action();
+                  }}
+                />
+              </HStack>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </ConsolePage>
   );
 };

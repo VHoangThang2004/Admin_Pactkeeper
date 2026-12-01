@@ -182,6 +182,41 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
     }
   }, []);
 
+  const fetchFullDetailsSnapshot = useCallback(async (targetPlayer: PlayerProfile) => {
+    try {
+      const res = await adminClient.get(
+        `/player/details/${encodeURIComponent(targetPlayer.playerId)}`,
+      );
+      const data = res.data as PlayerAdminDetails;
+      const merged: PlayerAdminDetails = {
+        ...targetPlayer,
+        ...data,
+        presence: targetPlayer.presence ?? data.presence,
+        presenceDetails: targetPlayer.presenceDetails ?? data.presenceDetails,
+        activeMatch: targetPlayer.activeMatch ?? data.activeMatch,
+      };
+      return { merged, endpointMissing: false };
+    } catch (err: any) {
+      const endpointMissing = err?.response?.status === 404 || err?.response?.status === 405;
+      try {
+        const fallbackRes = await adminClient.get(
+          `/player/profile/${encodeURIComponent(targetPlayer.playerId)}`,
+        );
+        const fallbackData = fallbackRes.data as PlayerAdminDetails;
+        const merged: PlayerAdminDetails = {
+          ...targetPlayer,
+          ...fallbackData,
+          presence: targetPlayer.presence ?? fallbackData.presence,
+          presenceDetails: targetPlayer.presenceDetails ?? fallbackData.presenceDetails,
+          activeMatch: targetPlayer.activeMatch ?? fallbackData.activeMatch,
+        };
+        return { merged, endpointMissing };
+      } catch {
+        return { merged: targetPlayer as PlayerAdminDetails, endpointMissing };
+      }
+    }
+  }, []);
+
   const loadFullDetails = useCallback(
     async (targetPlayer: PlayerProfile, skipInitialLoadingState = false) => {
       if (!skipInitialLoadingState) {
@@ -189,52 +224,31 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         setDetailsEndpointMissing(false);
       }
       try {
-        const res = await adminClient.get(`/player/details/${encodeURIComponent(targetPlayer.playerId)}`);
-        const data = res.data as PlayerAdminDetails;
-        const merged: PlayerAdminDetails = {
-          ...targetPlayer,
-          ...data,
-          presence: targetPlayer.presence ?? data.presence,
-          presenceDetails: targetPlayer.presenceDetails ?? data.presenceDetails,
-          activeMatch: targetPlayer.activeMatch ?? data.activeMatch,
-        };
-        setDetails(merged);
-        syncStatsFormFromDetails(merged);
-      } catch (err: any) {
-        if (err?.response?.status === 404 || err?.response?.status === 405) {
-          setDetailsEndpointMissing(true);
-        }
-        try {
-          const fallbackRes = await adminClient.get(
-            `/player/profile/${encodeURIComponent(targetPlayer.playerId)}`,
-          );
-          const fallbackData = fallbackRes.data as PlayerAdminDetails;
-          const merged: PlayerAdminDetails = {
-            ...targetPlayer,
-            ...fallbackData,
-            presence: targetPlayer.presence ?? fallbackData.presence,
-            presenceDetails: targetPlayer.presenceDetails ?? fallbackData.presenceDetails,
-            activeMatch: targetPlayer.activeMatch ?? fallbackData.activeMatch,
-          };
-          setDetails(merged);
-          syncStatsFormFromDetails(merged);
-        } catch {
-          setDetails(targetPlayer);
-          syncStatsFormFromDetails(targetPlayer);
-        }
+        const snap = await fetchFullDetailsSnapshot(targetPlayer);
+        if (snap.endpointMissing) setDetailsEndpointMissing(true);
+        setDetails(snap.merged);
+        syncStatsFormFromDetails(snap.merged);
       } finally {
         setLoadingDetails(false);
       }
     },
-    [syncStatsFormFromDetails],
+    [fetchFullDetailsSnapshot, syncStatsFormFromDetails],
   );
 
   useEffect(() => {
     if (!player) return;
 
-    void loadFullDetails(player, true);
-
     let active = true;
+    fetchFullDetailsSnapshot(player)
+      .then((snap) => {
+        if (!active) return;
+        if (snap.endpointMissing) setDetailsEndpointMissing(true);
+        setDetails(snap.merged);
+        syncStatsFormFromDetails(snap.merged);
+      })
+      .finally(() => {
+        if (active) setLoadingDetails(false);
+      });
     Promise.allSettled([
       adminClient.get('/Match/history'),
       adminClient.get(`/Match/history/player/${encodeURIComponent(player.playerId)}?limit=50`),
@@ -314,7 +328,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
     return () => {
       active = false;
     };
-  }, [player, loadFullDetails]);
+  }, [player, fetchFullDetailsSnapshot, syncStatsFormFromDetails]);
 
   const unitMap = useMemo(() => new Map(unitDefs.map((u) => [u.uId, u])), [unitDefs]);
   const weaponMap = useMemo(() => new Map(weaponDefs.map((w) => [w.weaponId, w])), [weaponDefs]);
