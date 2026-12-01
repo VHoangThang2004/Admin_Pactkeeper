@@ -19,6 +19,44 @@ export interface ServerState {
   matchmakingBlocked: boolean;
 }
 
+export interface ServerHealthHostMetrics {
+  cpuCores: number;
+  cpuPercent: number | null;
+  ramTotalMb: number | null;
+  ramUsedMb: number | null;
+  uptimeSeconds: number | null;
+  loadAverage1m: number | null;
+}
+
+export interface ServerHealthBackendMetrics {
+  cpuPercent: number;
+  ramMb: number;
+}
+
+export interface ServerHealthDatabaseMetrics {
+  connected: boolean;
+  databaseName?: string | null;
+  pingMs?: number | null;
+  error?: string | null;
+}
+
+export interface ServerHealthMatchServer {
+  matchId: string;
+  port: number;
+  mode: string;
+  alive: boolean;
+  cpuPercent: number | null;
+  ramMb: number | null;
+}
+
+export interface ServerHealthResponse {
+  sampledAtUtc: string;
+  host: ServerHealthHostMetrics;
+  backend: ServerHealthBackendMetrics;
+  database?: ServerHealthDatabaseMetrics | null;
+  matchServers: ServerHealthMatchServer[];
+}
+
 export type PlayerPresenceState = 'Online' | 'InBattle' | 'Offline';
 
 export interface OwnedUnitRecord {
@@ -325,6 +363,19 @@ export interface MatchHistoryItem {
   winnerPlayerId?: string;
   serverIp?: string;
   serverPort?: number;
+}
+
+export interface PlayerRankedMatchHistoryItem {
+  matchId: string;
+  mode: string;
+  opponentId: string;
+  opponentName: string;
+  isWinner: boolean;
+  isDraw: boolean;
+  isForfeit: boolean;
+  scoreDelta: number;
+  hasScoreDelta: boolean;
+  completedAt: string;
 }
 
 export interface LogFileInfo {

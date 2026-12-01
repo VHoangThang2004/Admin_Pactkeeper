@@ -5,10 +5,13 @@ import {
   Clock,
   Coins,
   Copy,
+  Cpu,
   Crown,
+  Database,
   Flame,
   Gem,
   Lock,
+  MemoryStick,
   Power,
   Radio,
   RotateCcw,
@@ -34,6 +37,7 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { Link } from '@astryxdesign/core/Link';
+import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
@@ -52,7 +56,7 @@ import {
   type HubConnectionState,
   type TrackedPlayerPresence,
 } from '../services/playerPresenceService';
-import type { AdminPermissionKey, CounselRole, ServerState } from '../types';
+import type { AdminPermissionKey, CounselRole, ServerHealthResponse, ServerState } from '../types';
 import { hasPermission } from '../utils/permissions';
 import {
   getPresenceBadgeVariant,
@@ -76,11 +80,28 @@ type PresenceTableRow = TrackedPlayerPresence & Record<string, unknown>;
 
 const DASHBOARD_TAB_ORDER = ['overview', 'roster', 'controls'] as const;
 
+const formatHealthMb = (mb: number | null | undefined): string => {
+  if (mb == null || Number.isNaN(mb)) return 'N/A';
+  if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
+  return `${mb.toFixed(mb < 100 ? 1 : 0)} MB`;
+};
+
+const formatHealthUptime = (seconds: number | null | undefined): string => {
+  if (seconds == null || Number.isNaN(seconds) || seconds < 0) return 'Linux VPS only';
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  if (days > 0) return `${days}d ${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${mins}m`;
+};
+
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   role = 'Admin',
   permissions,
 }) => {
   const isTechSupport = role === 'Technical Support' || role === 'Support';
+  const canViewServerHealth = role === 'Admin' || role === 'Server' || isTechSupport;
   const canOverride = hasPermission(role, 'server.killswitch', permissions);
   const canViewPayments = hasPermission(role, 'payments.view', permissions);
   const canManageGacha = hasPermission(role, 'gacha.manage', permissions);
@@ -133,6 +154,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const [bannersCount, setBannersCount] = useState<number>(0);
   const [chaptersCount, setChaptersCount] = useState<number>(0);
   const [gatewayLive, setGatewayLive] = useState<boolean>(true);
+  const [serverHealth, setServerHealth] = useState<ServerHealthResponse | null>(null);
+  const [loadingHealth, setLoadingHealth] = useState<boolean>(false);
+  const [healthError, setHealthError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<'overview' | 'roster' | 'controls'>('overview');
   const [tabDirection, setTabDirection] = useState<'right' | 'left'>('right');
   const [rosterCollapsed, setRosterCollapsed] = useState<boolean>(false);
@@ -146,21 +170,34 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   };
 
   const loadTelemetrySnapshot = useCallback(async () => {
-    const [uRes, bRes, pRes, hRes, cRes, stateRes, unifiedData] = await Promise.allSettled([
-      adminClient.get('/UnitDefinition'),
-      canManageGacha ? adminClient.get('/gachabanner') : Promise.resolve(null),
-      canViewPayments ? adminClient.get('/topuppack/all') : Promise.resolve(null),
-      canViewPayments ? adminClient.get('/payment/history') : Promise.resolve(null),
-      adminClient.get('/ChapterConfig'),
-      adminClient.get('/admin/system-state'),
-      fetchUnifiedPlayerData(),
-    ]);
+    const [uRes, bRes, pRes, hRes, cRes, stateRes, healthRes, unifiedData] =
+      await Promise.allSettled([
+        adminClient.get('/UnitDefinition'),
+        canManageGacha ? adminClient.get('/gachabanner') : Promise.resolve(null),
+        canViewPayments ? adminClient.get('/topuppack/all') : Promise.resolve(null),
+        canViewPayments ? adminClient.get('/payment/history') : Promise.resolve(null),
+        adminClient.get('/ChapterConfig'),
+        adminClient.get('/admin/system-state'),
+        canViewServerHealth ? adminClient.get('/admin/server-health') : Promise.resolve(null),
+        fetchUnifiedPlayerData(),
+      ]);
 
     const orders =
       hRes.status === 'fulfilled' && hRes.value && Array.isArray(hRes.value.data)
         ? hRes.value.data
         : [];
     const paidOrders = orders.filter((o: any) => o.status === 'PAID');
+
+    const healthPayload =
+      healthRes.status === 'fulfilled' && healthRes.value?.data
+        ? (healthRes.value.data as ServerHealthResponse)
+        : null;
+    const healthErr =
+      canViewServerHealth && healthRes.status === 'rejected'
+        ? healthRes.reason?.response?.status === 404
+          ? 'Endpoint /api/admin/server-health is not active on this backend build.'
+          : healthRes.reason?.response?.data?.message || 'Unable to sample server health metrics.'
+        : null;
 
     return {
       activeUnitsCount:
@@ -180,9 +217,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       totalRevenue: paidOrders.reduce((sum: number, o: any) => sum + (o.amount || 0), 0),
       unified: unifiedData.status === 'fulfilled' ? unifiedData.value : null,
       systemState: stateRes.status === 'fulfilled' ? stateRes.value.data : null,
-      gatewayLive: stateRes.status === 'fulfilled' || unifiedData.status === 'fulfilled',
+      serverHealth: healthPayload,
+      healthError: healthErr,
+      gatewayLive:
+        stateRes.status === 'fulfilled' ||
+        unifiedData.status === 'fulfilled' ||
+        Boolean(healthPayload),
     };
-  }, [canManageGacha, canViewPayments]);
+  }, [canManageGacha, canViewPayments, canViewServerHealth]);
 
   const applyTelemetrySnapshot = (snapshot: Awaited<ReturnType<typeof loadTelemetrySnapshot>>) => {
     setActiveUnitsCount(snapshot.activeUnitsCount);
@@ -193,6 +235,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     setPaidOrdersCount(snapshot.paidOrdersCount);
     setTotalRevenue(snapshot.totalRevenue);
     setGatewayLive(snapshot.gatewayLive);
+    setServerHealth(snapshot.serverHealth);
+    setHealthError(snapshot.healthError);
 
     if (snapshot.unified) {
       setTrackedPlayers(snapshot.unified.trackedPlayers);
@@ -224,7 +268,26 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     setActiveMatchesCount(0);
     setTotalMatchesCount(0);
     setTrackedPlayers([]);
+    setServerHealth(null);
     setGatewayLive(false);
+  };
+
+  const refreshServerHealth = async () => {
+    if (!canViewServerHealth) return;
+    setLoadingHealth(true);
+    setHealthError(null);
+    try {
+      const res = await adminClient.get('/admin/server-health');
+      setServerHealth(res.data as ServerHealthResponse);
+    } catch (err: any) {
+      setHealthError(
+        err?.response?.status === 404
+          ? 'Endpoint /api/admin/server-health is not active on this backend build.'
+          : err?.response?.data?.message || 'Unable to sample server health metrics.'
+      );
+    } finally {
+      setLoadingHealth(false);
+    }
   };
 
   const fetchRealTelemetry = async () => {
@@ -729,6 +792,273 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     </Card>
   );
 
+  const hostRamPct =
+    serverHealth?.host?.ramUsedMb != null &&
+    serverHealth?.host?.ramTotalMb != null &&
+    serverHealth.host.ramTotalMb > 0
+      ? Math.min(100, Math.round((serverHealth.host.ramUsedMb / serverHealth.host.ramTotalMb) * 100))
+      : null;
+
+  const hostCpuPct =
+    serverHealth?.host?.cpuPercent != null
+      ? Math.min(100, Math.max(0, Math.round(serverHealth.host.cpuPercent)))
+      : null;
+
+  const dbHealth = serverHealth?.database ?? null;
+  const aliveMatchServersCount =
+    serverHealth?.matchServers?.filter((m) => m.alive).length ?? 0;
+
+  const serverHealthPanel = canViewServerHealth ? (
+    <Card padding={4}>
+      <VStack gap={3}>
+        <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
+          <HStack gap={2} vAlign="center">
+            <Icon icon={Server} size="md" color="info" />
+            <VStack gap={0.5}>
+              <Heading level={3} className="font-cinzel">
+                VPS &amp; INFRASTRUCTURE TELEMETRY
+              </Heading>
+              <Text type="supporting" size="xsm" color="secondary">
+                Live sample via /api/admin/server-health
+                {serverHealth?.sampledAtUtc
+                  ? ` • Sampled ${new Date(serverHealth.sampledAtUtc).toLocaleTimeString()}`
+                  : ''}
+              </Text>
+            </VStack>
+          </HStack>
+
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            {dbHealth ? (
+              <Badge
+                label={
+                  dbHealth.connected
+                    ? `MongoDB OK${dbHealth.pingMs != null ? ` · ${dbHealth.pingMs} ms` : ''}`
+                    : 'MongoDB Offline'
+                }
+                variant={dbHealth.connected ? 'success' : 'error'}
+              />
+            ) : serverHealth ? (
+              <Badge label="Backend Health Live" variant="info" />
+            ) : null}
+            <Button
+              variant="secondary"
+              size="sm"
+              isLoading={loadingHealth}
+              icon={<Icon icon={RotateCcw} />}
+              label="Sample Health"
+              onClick={refreshServerHealth}
+            />
+          </HStack>
+        </HStack>
+
+        {healthError && !serverHealth ? (
+          <Banner
+            status="warning"
+            title="Server Health Sampler Unavailable"
+            description={healthError}
+          />
+        ) : !serverHealth ? (
+          <Text type="supporting" size="sm" color="secondary">
+            Sampling VPS CPU/RAM, MongoDB ping, and headless NGO match processes...
+          </Text>
+        ) : (
+          <>
+            <Grid columns={{ minWidth: 185, max: 4 }} gap={2}>
+              <Card variant="muted" padding={3}>
+                <VStack gap={1.5}>
+                  <HStack justify="between" vAlign="center">
+                    <Text type="label" size="xsm" color="secondary">
+                      VPS Host CPU
+                    </Text>
+                    <Icon icon={Cpu} size="sm" color="info" />
+                  </HStack>
+                  <Text size="lg" weight="bold" type="code" hasTabularNumbers>
+                    {serverHealth.host.cpuPercent != null
+                      ? `${serverHealth.host.cpuPercent.toFixed(1)}%`
+                      : 'N/A (Non-Linux)'}
+                  </Text>
+                  {hostCpuPct != null && (
+                    <ProgressBar
+                      label="VPS Host CPU utilization"
+                      isLabelHidden
+                      value={hostCpuPct}
+                      max={100}
+                      variant={hostCpuPct >= 85 ? 'error' : hostCpuPct >= 65 ? 'warning' : 'accent'}
+                    />
+                  )}
+                  <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                    {serverHealth.host.cpuCores} vCPU • Load{' '}
+                    {serverHealth.host.loadAverage1m != null
+                      ? serverHealth.host.loadAverage1m.toFixed(2)
+                      : '—'}
+                  </Text>
+                </VStack>
+              </Card>
+
+              <Card variant="muted" padding={3}>
+                <VStack gap={1.5}>
+                  <HStack justify="between" vAlign="center">
+                    <Text type="label" size="xsm" color="secondary">
+                      VPS Host RAM
+                    </Text>
+                    <Icon icon={MemoryStick} size="sm" color="accent" />
+                  </HStack>
+                  <Text size="lg" weight="bold" type="code" hasTabularNumbers>
+                    {serverHealth.host.ramUsedMb != null && serverHealth.host.ramTotalMb != null
+                      ? `${formatHealthMb(serverHealth.host.ramUsedMb)} / ${formatHealthMb(serverHealth.host.ramTotalMb)}`
+                      : 'N/A (Non-Linux)'}
+                  </Text>
+                  {hostRamPct != null && (
+                    <ProgressBar
+                      label="VPS Host RAM utilization"
+                      isLabelHidden
+                      value={hostRamPct}
+                      max={100}
+                      variant={
+                        hostRamPct >= 85 ? 'error' : hostRamPct >= 70 ? 'warning' : 'success'
+                      }
+                    />
+                  )}
+                  <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                    Uptime: {formatHealthUptime(serverHealth.host.uptimeSeconds)}
+                  </Text>
+                </VStack>
+              </Card>
+
+              <Card variant="muted" padding={3}>
+                <VStack gap={1.5}>
+                  <HStack justify="between" vAlign="center">
+                    <Text type="label" size="xsm" color="secondary">
+                      Backend API Process
+                    </Text>
+                    <Icon icon={Activity} size="sm" color="success" />
+                  </HStack>
+                  <Text size="lg" weight="bold" type="code" hasTabularNumbers>
+                    {serverHealth.backend.cpuPercent.toFixed(1)}% CPU
+                  </Text>
+                  <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                    RAM {formatHealthMb(serverHealth.backend.ramMb)} • .NET 9 API
+                  </Text>
+                </VStack>
+              </Card>
+
+              <Card variant="muted" padding={3}>
+                <VStack gap={1.5}>
+                  <HStack justify="between" vAlign="center">
+                    <Text type="label" size="xsm" color="secondary">
+                      MongoDB Cluster
+                    </Text>
+                    <Icon
+                      icon={Database}
+                      size="sm"
+                      color={dbHealth ? (dbHealth.connected ? 'success' : 'error') : 'secondary'}
+                    />
+                  </HStack>
+                  {dbHealth ? (
+                    <>
+                      <HStack gap={1.5} vAlign="center">
+                        <StatusDot
+                          variant={dbHealth.connected ? 'success' : 'error'}
+                          isPulsing={dbHealth.connected}
+                          label={dbHealth.connected ? 'MongoDB Connected' : 'MongoDB Unreachable'}
+                        />
+                        <Text size="lg" weight="bold" type="code" hasTabularNumbers>
+                          {dbHealth.connected
+                            ? dbHealth.pingMs != null
+                              ? `${dbHealth.pingMs} ms`
+                              : 'ONLINE'
+                            : 'OFFLINE'}
+                        </Text>
+                      </HStack>
+                      <Text type="code" size="xsm" color="secondary" className="truncate">
+                        {dbHealth.connected
+                          ? dbHealth.databaseName || 'MongoDB Connected'
+                          : dbHealth.error || 'Ping failed'}
+                      </Text>
+                    </>
+                  ) : (
+                    <>
+                      <Text size="lg" weight="bold" type="code">
+                        Pending Restart
+                      </Text>
+                      <Text type="code" size="xsm" color="secondary">
+                        Update backend for DB ping
+                      </Text>
+                    </>
+                  )}
+                </VStack>
+              </Card>
+            </Grid>
+
+            <Divider />
+
+            <VStack gap={2}>
+              <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
+                <HStack gap={1.5} vAlign="center">
+                  <Icon icon={Terminal} size="sm" color="info" />
+                  <Text type="label" size="xsm" color="secondary">
+                    RUNNING NGO MATCH SERVER PROCESSES
+                  </Text>
+                </HStack>
+                <Badge
+                  label={`${aliveMatchServersCount} Alive / ${serverHealth.matchServers.length} Tracked`}
+                  variant={aliveMatchServersCount > 0 ? 'info' : 'neutral'}
+                />
+              </HStack>
+
+              {serverHealth.matchServers.length === 0 ? (
+                <Text type="supporting" size="xsm" color="secondary">
+                  No active headless NGO match server processes sampled at this moment.
+                </Text>
+              ) : (
+                <VStack gap={1.5}>
+                  {serverHealth.matchServers.map((proc) => (
+                    <HStack
+                      key={`${proc.matchId}-${proc.port}`}
+                      justify="between"
+                      vAlign="center"
+                      wrap="wrap"
+                      gap={2}
+                      className="rounded-md border border-[var(--color-border-subtle)] px-3 py-2"
+                    >
+                      <HStack gap={2} vAlign="center" wrap="wrap">
+                        <Badge label={(proc.mode || 'PVP').toUpperCase()} variant="yellow" />
+                        <Text type="code" size="xsm" weight="semibold">
+                          #{proc.matchId.slice(0, 8)}
+                        </Text>
+                        <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                          UDP :{proc.port}
+                        </Text>
+                        <Badge
+                          label={proc.alive ? 'ALIVE' : 'EXITED'}
+                          variant={proc.alive ? 'success' : 'neutral'}
+                        />
+                      </HStack>
+                      <HStack gap={2} vAlign="center" wrap="wrap">
+                        <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                          CPU {proc.cpuPercent != null ? `${proc.cpuPercent.toFixed(1)}%` : '—'} •
+                          RAM {formatHealthMb(proc.ramMb)}
+                        </Text>
+                        {(canViewLogs || canViewMatches) && (
+                          <Button
+                            href={`/matches?matchId=${encodeURIComponent(proc.matchId)}`}
+                            variant="ghost"
+                            size="sm"
+                            label="Log"
+                          />
+                        )}
+                      </HStack>
+                    </HStack>
+                  ))}
+                </VStack>
+              )}
+            </VStack>
+          </>
+        )}
+      </VStack>
+    </Card>
+  ) : null;
+
   const archivesSummaryPanel = (
     <Card padding={4}>
       <VStack gap={3}>
@@ -736,7 +1066,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <Heading level={3} className="font-cinzel">
             REALM ARCHIVES &amp; GATEWAY
           </Heading>
-          <Badge label=".NET 9 + MongoDB" variant="info" />
+          <Badge
+            label={
+              dbHealth
+                ? dbHealth.connected
+                  ? `MongoDB ${dbHealth.pingMs != null ? `${dbHealth.pingMs}ms` : 'OK'}`
+                  : 'MongoDB Offline'
+                : '.NET 9 + MongoDB'
+            }
+            variant={dbHealth ? (dbHealth.connected ? 'success' : 'error') : 'info'}
+          />
         </HStack>
 
         <Grid columns={{ minWidth: 135, max: 2 }} gap={2}>
@@ -1146,7 +1485,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             {/* Operational 2-Column Cockpit: Live Roster + Side Control Stack */}
             <ScrollReveal delayMs={60}>
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-                <div className="xl:col-span-8">{heroRosterCard}</div>
+                <div className="xl:col-span-8 flex flex-col gap-4">
+                  {serverHealthPanel}
+                  {heroRosterCard}
+                </div>
                 <div className="xl:col-span-4 flex flex-col gap-4">
                   {emergencyOverridesPanel}
                   {archivesSummaryPanel}
@@ -1168,10 +1510,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         {activeView === 'controls' && (
           <div
             key="dash-tab-controls"
-            className={`${tabDirection === 'right' ? 'pk-tab-slide-right' : 'pk-tab-slide-left'} grid grid-cols-1 lg:grid-cols-2 gap-4 items-start`}
+            className={`${tabDirection === 'right' ? 'pk-tab-slide-right' : 'pk-tab-slide-left'} flex flex-col gap-4`}
           >
-            {emergencyOverridesPanel}
-            {archivesSummaryPanel}
+            {serverHealthPanel}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              {emergencyOverridesPanel}
+              {archivesSummaryPanel}
+            </div>
           </div>
         )}
       </VStack>

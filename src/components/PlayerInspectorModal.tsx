@@ -57,6 +57,7 @@ import type {
   PlayerActionLogDto,
   PlayerAdminDetails,
   PlayerProfile,
+  PlayerRankedMatchHistoryItem,
   RewardRuleDto,
   StoryProgressRecord,
   TrinketDefinition,
@@ -104,6 +105,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
   const [loadingDetails, setLoadingDetails] = useState(Boolean(player));
 
   const [playerMatches, setPlayerMatches] = useState<MatchHistoryItem[]>([]);
+  const [rankedMatches, setRankedMatches] = useState<PlayerRankedMatchHistoryItem[]>([]);
   const [loadingMatches, setLoadingMatches] = useState(Boolean(player));
 
   const [unitDefs, setUnitDefs] = useState<UnitDefinition[]>([]);
@@ -233,17 +235,26 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
     void loadFullDetails(player, true);
 
     let active = true;
-    adminClient
-      .get('/Match/history')
-      .then((res) => {
+    Promise.allSettled([
+      adminClient.get('/Match/history'),
+      adminClient.get(`/Match/history/player/${encodeURIComponent(player.playerId)}?limit=50`),
+    ])
+      .then(([allRes, rankedRes]) => {
         if (!active) return;
-        const list = Array.isArray(res.data) ? (res.data as MatchHistoryItem[]) : [];
-        setPlayerMatches(
-          list.filter((m) => m.player1Id === player.playerId || m.player2Id === player.playerId),
-        );
-      })
-      .catch(() => {
-        if (active) setPlayerMatches([]);
+        if (allRes.status === 'fulfilled' && Array.isArray(allRes.value.data)) {
+          const list = allRes.value.data as MatchHistoryItem[];
+          setPlayerMatches(
+            list.filter((m) => m.player1Id === player.playerId || m.player2Id === player.playerId),
+          );
+        } else {
+          setPlayerMatches([]);
+        }
+
+        if (rankedRes.status === 'fulfilled' && Array.isArray(rankedRes.value.data)) {
+          setRankedMatches(rankedRes.value.data as PlayerRankedMatchHistoryItem[]);
+        } else {
+          setRankedMatches([]);
+        }
       })
       .finally(() => {
         if (active) setLoadingMatches(false);
@@ -321,6 +332,10 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
     [rewardRules],
   );
   const bannerMap = useMemo(() => new Map(banners.map((b) => [b.id, b])), [banners]);
+  const rankedMatchMap = useMemo(
+    () => new Map(rankedMatches.map((m) => [m.matchId, m])),
+    [rankedMatches],
+  );
 
   const chapterSelectOptions = useMemo<SelectorOptionData[]>(
     () =>
@@ -1043,13 +1058,98 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                     </Card>
                   )}
 
+                  {rankedMatches.length > 0 && (
+                    <Card variant="muted" padding={3}>
+                      <VStack gap={2}>
+                        <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
+                          <HStack gap={1.5} vAlign="center">
+                            <Icon icon={Trophy} size="sm" color="warning" />
+                            <Text type="label" size="xsm" color="secondary">
+                              RANKED MATCH HISTORY &amp; RATING DELTAS
+                            </Text>
+                          </HStack>
+                          <Badge label={`${rankedMatches.length} Ranked`} variant="yellow" />
+                        </HStack>
+
+                        <VStack gap={1.5}>
+                          {rankedMatches.slice(0, 10).map((rm) => {
+                            const deltaPrefix = rm.scoreDelta > 0 ? '+' : '';
+                            const outcomeLabel = rm.isDraw
+                              ? 'DRAW'
+                              : rm.isWinner
+                                ? 'WIN'
+                                : 'LOSS';
+                            const outcomeVariant = rm.isDraw
+                              ? 'info'
+                              : rm.isWinner
+                                ? 'success'
+                                : 'neutral';
+
+                            return (
+                              <HStack
+                                key={`ranked-${rm.matchId}`}
+                                justify="between"
+                                vAlign="center"
+                                wrap="wrap"
+                                gap={2}
+                                className="rounded-md border border-[var(--color-border-subtle)] px-2.5 py-1.5"
+                              >
+                                <HStack gap={2} vAlign="center" wrap="wrap">
+                                  <Badge label="RANKED" variant="yellow" />
+                                  <Text type="code" size="xsm">
+                                    #{rm.matchId.slice(0, 8)}
+                                  </Text>
+                                  <Text size="xsm" weight="semibold">
+                                    vs {rm.opponentName || `#${rm.opponentId.slice(-6).toUpperCase()}`}
+                                  </Text>
+                                  {rm.completedAt && (
+                                    <Text type="code" size="xsm" color="secondary">
+                                      {new Date(rm.completedAt).toLocaleString()}
+                                    </Text>
+                                  )}
+                                </HStack>
+                                <HStack gap={1.5} vAlign="center" wrap="wrap">
+                                  <Badge label={outcomeLabel} variant={outcomeVariant} />
+                                  {rm.isForfeit && <Badge label="FORFEIT" variant="warning" />}
+                                  {rm.hasScoreDelta && (
+                                    <Badge
+                                      label={`${deltaPrefix}${rm.scoreDelta} RP`}
+                                      variant={
+                                        rm.scoreDelta > 0
+                                          ? 'success'
+                                          : rm.scoreDelta < 0
+                                            ? 'error'
+                                            : 'neutral'
+                                      }
+                                    />
+                                  )}
+                                  {canInspectLogs && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      label="Log"
+                                      onClick={() => {
+                                        onClose();
+                                        navigate(`/matches?matchId=${encodeURIComponent(rm.matchId)}`);
+                                      }}
+                                    />
+                                  )}
+                                </HStack>
+                              </HStack>
+                            );
+                          })}
+                        </VStack>
+                      </VStack>
+                    </Card>
+                  )}
+
                   <Card variant="muted" padding={3}>
                     <VStack gap={2}>
                       <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
                         <HStack gap={1.5} vAlign="center">
                           <Icon icon={Swords} size="sm" color="accent" />
                           <Text type="label" size="xsm" color="secondary">
-                            RECENT MATCH ACTIVITY
+                            RECENT MATCH ACTIVITY (ALL MODES)
                           </Text>
                         </HStack>
                         <Badge
@@ -1070,18 +1170,22 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                         <VStack gap={1.5}>
                           {playerMatches.slice(0, 8).map((m, idx) => {
                             const mId = m.matchId || m.id || `match-${idx}`;
+                            const rankedDetail = rankedMatchMap.get(mId);
                             const opponentId =
                               m.player1Id === activeDetails.playerId ? m.player2Id : m.player1Id;
-                            const opponentLabel = !opponentId
-                              ? 'Unknown'
-                              : isAiOrVirtualPlayerId(opponentId)
-                                ? 'AI Opponent'
-                                : `#${opponentId.slice(-6).toUpperCase()}`;
+                            const opponentLabel = rankedDetail?.opponentName
+                              ? rankedDetail.opponentName
+                              : !opponentId
+                                ? 'Unknown'
+                                : isAiOrVirtualPlayerId(opponentId)
+                                  ? 'AI Opponent'
+                                  : `#${opponentId.slice(-6).toUpperCase()}`;
                             const statusStr = String(m.status || 'Completed');
-                            const isWinner =
-                              Boolean(m.winnerPlayerId) &&
-                              m.winnerPlayerId === activeDetails.playerId;
-                            const hasWinner = Boolean(m.winnerPlayerId);
+                            const isWinner = rankedDetail
+                              ? rankedDetail.isWinner
+                              : Boolean(m.winnerPlayerId) &&
+                                m.winnerPlayerId === activeDetails.playerId;
+                            const hasWinner = Boolean(rankedDetail) || Boolean(m.winnerPlayerId);
 
                             return (
                               <HStack
@@ -1104,14 +1208,31 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                     vs {opponentLabel}
                                   </Text>
                                 </HStack>
-                                <HStack gap={1.5} vAlign="center">
-                                  {hasWinner ? (
+                                <HStack gap={1.5} vAlign="center" wrap="wrap">
+                                  {rankedDetail?.isDraw ? (
+                                    <Badge label="DRAW" variant="info" />
+                                  ) : hasWinner ? (
                                     <Badge
                                       label={isWinner ? 'WIN' : 'LOSS'}
                                       variant={isWinner ? 'success' : 'neutral'}
                                     />
                                   ) : (
                                     <Badge label={statusStr} variant="info" />
+                                  )}
+                                  {rankedDetail?.isForfeit && (
+                                    <Badge label="FORFEIT" variant="warning" />
+                                  )}
+                                  {rankedDetail?.hasScoreDelta && (
+                                    <Badge
+                                      label={`${rankedDetail.scoreDelta > 0 ? '+' : ''}${rankedDetail.scoreDelta} RP`}
+                                      variant={
+                                        rankedDetail.scoreDelta > 0
+                                          ? 'success'
+                                          : rankedDetail.scoreDelta < 0
+                                            ? 'error'
+                                            : 'neutral'
+                                      }
+                                    />
                                   )}
                                   {canInspectLogs && (
                                     <Button
