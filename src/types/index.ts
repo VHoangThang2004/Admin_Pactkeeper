@@ -384,6 +384,14 @@ export interface LogFileInfo {
   fileSizeBytes: number;
   lastModifiedUtc: string;
   createdAtUtc: string;
+  mode?: string | null;
+  status?: string | null;
+  player1Id?: string | null;
+  player2Id?: string | null;
+  player1Name?: string | null;
+  player2Name?: string | null;
+  serverIp?: string | null;
+  serverPort?: number | null;
 }
 
 export type AdminPermissionKey =
