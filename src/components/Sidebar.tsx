@@ -27,7 +27,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { AdminPermissionKey } from '../types';
-import { hasAnyPermission } from '../utils/permissions';
+import { hasAnyPermission, hasPermission } from '../utils/permissions';
 
 interface SidebarProps {
   role: string;
@@ -111,7 +111,7 @@ const NAV_ITEMS: NavItemDef[] = [
     path: '/payments',
     label: 'PayOS & Top-Up Vault',
     icon: CreditCard,
-    permissions: ['payments.view'],
+    permissions: ['payments.view', 'payments.troubleshoot'],
     group: 'liveops',
   },
   {
@@ -142,8 +142,13 @@ function getRoleBadgeVariant(role: string): 'yellow' | 'cyan' | 'purple' | 'blue
 export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout }) => {
   const location = useLocation();
 
+  const canFullPayments = hasPermission(role, 'payments.view', permissions);
   const visibleItems = NAV_ITEMS.filter((item) =>
     hasAnyPermission(role, item.permissions, permissions)
+  ).map((item) =>
+    item.path === '/payments' && !canFullPayments
+      ? { ...item, label: 'Payment Diagnostics', group: 'operations' as const }
+      : item
   );
   const opItems = visibleItems.filter((item) => item.group === 'operations');
   const liveOpsItems = visibleItems.filter((item) => item.group === 'liveops');

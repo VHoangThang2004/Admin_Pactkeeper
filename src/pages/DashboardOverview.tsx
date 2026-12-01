@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertOctagon,
   BookOpen,
   Clock,
   Coins,
@@ -49,6 +50,7 @@ import { adminClient } from '../api/adminClient';
 import { ConsolePage } from '../components/ConsolePage';
 import { ScrollReveal } from '../components/ui/ScrollReveal';
 import { SensitiveActionModal } from '../components/SensitiveActionModal';
+import { TechnicalDiagnosticsPanel } from '../components/TechnicalDiagnosticsPanel';
 import { recordAuditEvent } from '../services/adminSecurityService';
 import {
   fetchUnifiedPlayerData,
@@ -78,7 +80,8 @@ type PresenceFilter = 'ALL' | 'ONLINE' | 'BATTLE' | 'OFFLINE';
 
 type PresenceTableRow = TrackedPlayerPresence & Record<string, unknown>;
 
-const DASHBOARD_TAB_ORDER = ['overview', 'roster', 'controls'] as const;
+const DASHBOARD_TAB_ORDER = ['overview', 'roster', 'controls', 'diagnostics'] as const;
+type DashboardTab = (typeof DASHBOARD_TAB_ORDER)[number];
 
 const formatHealthMb = (mb: number | null | undefined): string => {
   if (mb == null || Number.isNaN(mb)) return 'N/A';
@@ -157,12 +160,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const [serverHealth, setServerHealth] = useState<ServerHealthResponse | null>(null);
   const [loadingHealth, setLoadingHealth] = useState<boolean>(false);
   const [healthError, setHealthError] = useState<string | null>(null);
-  const [activeView, setActiveView] = useState<'overview' | 'roster' | 'controls'>('overview');
+  const [activeView, setActiveView] = useState<DashboardTab>('overview');
   const [tabDirection, setTabDirection] = useState<'right' | 'left'>('right');
   const [rosterCollapsed, setRosterCollapsed] = useState<boolean>(false);
 
   const handleTabChange = (nextVal: string) => {
-    const next = nextVal as 'overview' | 'roster' | 'controls';
+    const next = nextVal as DashboardTab;
     const prevIdx = DASHBOARD_TAB_ORDER.indexOf(activeView);
     const nextIdx = DASHBOARD_TAB_ORDER.indexOf(next);
     setTabDirection(nextIdx >= prevIdx ? 'right' : 'left');
@@ -805,6 +808,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       : null;
 
   const dbHealth = serverHealth?.database ?? null;
+  const apiHealth = serverHealth?.api ?? null;
   const aliveMatchServersCount =
     serverHealth?.matchServers?.filter((m) => m.alive).length ?? 0;
 
@@ -991,6 +995,49 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </Grid>
 
             <Divider />
+
+            {apiHealth && (
+              <>
+                <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
+                  <HStack gap={2} vAlign="center" wrap="wrap">
+                    <HStack gap={1.5} vAlign="center">
+                      <Icon icon={Activity} size="sm" color="accent" />
+                      <Text type="label" size="xsm" color="secondary">
+                        API GATEWAY STATUS
+                      </Text>
+                    </HStack>
+                    <Badge
+                      label={
+                        apiHealth.status5xxCount > 0
+                          ? `5xx: ${apiHealth.status5xxCount}`
+                          : 'No 5xx Errors'
+                      }
+                      variant={apiHealth.status5xxCount > 0 ? 'error' : 'success'}
+                    />
+                    <Badge
+                      label={`Error Rate ${apiHealth.errorRatePercent.toFixed(1)}%`}
+                      variant={
+                        apiHealth.errorRatePercent >= 10
+                          ? 'warning'
+                          : 'neutral'
+                      }
+                    />
+                    <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                      Avg {apiHealth.avgLatencyMs.toFixed(1)}ms • P95{' '}
+                      {apiHealth.p95LatencyMs.toFixed(1)}ms •{' '}
+                      {apiHealth.totalRequests.toLocaleString()} reqs
+                    </Text>
+                  </HStack>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label="Open Diagnostics →"
+                    onClick={() => handleTabChange('diagnostics')}
+                  />
+                </HStack>
+                <Divider />
+              </>
+            )}
 
             <VStack gap={2}>
               <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
@@ -1253,6 +1300,18 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               ) : undefined
             }
           />
+          {canViewServerHealth && (
+            <Tab
+              value="diagnostics"
+              label="Technical Diagnostics"
+              icon={<Icon icon={AlertOctagon} />}
+              endContent={
+                apiHealth && apiHealth.errorsLast5Min > 0 ? (
+                  <Badge label={`${apiHealth.errorsLast5Min} ERR`} variant="error" />
+                ) : undefined
+              }
+            />
+          )}
         </TabList>
       }
       banner={
@@ -1517,6 +1576,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               {emergencyOverridesPanel}
               {archivesSummaryPanel}
             </div>
+          </div>
+        )}
+
+        {activeView === 'diagnostics' && canViewServerHealth && (
+          <div
+            key="dash-tab-diagnostics"
+            className={tabDirection === 'right' ? 'pk-tab-slide-right' : 'pk-tab-slide-left'}
+          >
+            <TechnicalDiagnosticsPanel />
           </div>
         )}
       </VStack>

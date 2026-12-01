@@ -9,6 +9,7 @@ import {
   FolderOpen,
   PanelLeftClose,
   PanelLeftOpen,
+  Power,
   Radio,
   RefreshCw,
   Search,
@@ -79,6 +80,8 @@ interface MatchLogInspectorProps {
   externalLogFiles?: LogFileInfo[];
   onRefreshDirectory?: () => Promise<void> | void;
   canInspectLogs?: boolean;
+  canForceStop?: boolean;
+  onRequestForceStop?: (matchId: string, summary: string) => void;
 }
 
 const isMatchStatusLive = (status: string | number | null | undefined): boolean => {
@@ -118,6 +121,54 @@ const resolveParticipantName = (
   return fallbackLabel || '';
 };
 
+interface InferredLogHint {
+  mode: string;
+  sceneLabel?: string;
+  port?: number;
+  player1Id?: string;
+  player2Id?: string;
+}
+
+const inferHintFromRawLog = (rawText: string): InferredLogHint | null => {
+  if (!rawText) return null;
+  const snippet = rawText.slice(0, 65536);
+
+  let mode = '';
+  const modeMatch = snippet.match(/(?:-mode\s+|mode\s*[=:]\s*)(story|ranked|friendly|pvp)\b/i);
+  if (modeMatch) {
+    mode = modeMatch[1].toUpperCase();
+  } else if (/StoryEncounterRegistry|MD_PVE_|PlotSequencer/i.test(snippet)) {
+    mode = 'STORY';
+  }
+
+  const portMatch = snippet.match(/(?:-port\s+|port\s*[=:]\s*)(\d{4,5})\b/i);
+  const port = portMatch ? Number(portMatch[1]) : undefined;
+
+  let sceneLabel: string | undefined;
+  const csArgs = snippet.match(/-chapterId\s+(\d+)\s+-sceneId\s+(\d+)/i);
+  if (csArgs) {
+    sceneLabel = `C${csArgs[1]}·S${csArgs[2]}`;
+  } else {
+    const csName = snippet.match(/\bC(\d+)_?S(\d+)(?:_Server|\b)/i);
+    if (csName) {
+      sceneLabel = `C${csName[1]}·S${csName[2]}`;
+    }
+  }
+
+  const playerMatches = Array.from(snippet.matchAll(/player(?:Id|_id)\s*[=:]\s*([a-fA-F0-9]{24})\b/gi))
+    .map((m) => m[1])
+    .filter((v, idx, arr) => arr.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === idx);
+
+  if (!mode && !port && playerMatches.length === 0) return null;
+  return {
+    mode,
+    sceneLabel,
+    port,
+    player1Id: playerMatches[0],
+    player2Id: playerMatches[1],
+  };
+};
+
 export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
   initialMatchId = '',
   onSelectMatch,
@@ -127,6 +178,8 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
   externalLogFiles,
   onRefreshDirectory,
   canInspectLogs = true,
+  canForceStop = false,
+  onRequestForceStop,
 }) => {
   const [selectedMatchId, setSelectedMatchId] = useState<string>(initialMatchId);
   const [prevInitialMatchId, setPrevInitialMatchId] = useState<string>(initialMatchId);
@@ -147,6 +200,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
   const [copied, setCopied] = useState<boolean>(false);
   const [copiedGuid, setCopiedGuid] = useState<string | null>(null);
   const [autoScroll, setAutoScroll] = useState<boolean>(false);
+  const [inferredHints, setInferredHints] = useState<Record<string, InferredLogHint>>({});
 
   const terminalBodyRef = useRef<HTMLDivElement | null>(null);
   const selectedMatchIdRef = useRef<string>(selectedMatchId);
@@ -189,28 +243,32 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
       });
 
       return sorted.map((file) => {
-        const matchRec = matchesById.get(file.matchId.trim().toLowerCase());
-        const mode = String(file.mode || matchRec?.mode || '').trim().toUpperCase();
-        const status = String(file.status ?? matchRec?.status ?? '').trim();
-        const p1Id = file.player1Id || matchRec?.player1Id || '';
-        const p2Id = file.player2Id || matchRec?.player2Id || '';
+        const key = file.matchId.trim().toLowerCase();
+        const matchRec = matchesById.get(key);
+        const hint = inferredHints[key];
+        const mode = String(file.mode || matchRec?.mode || hint?.mode || '').trim().toUpperCase();
+        const status = String(file.status ?? matchRec?.status ?? (hint ? 'archived' : '')).trim();
+        const p1Id = file.player1Id || matchRec?.player1Id || hint?.player1Id || '';
+        const p2Id = file.player2Id || matchRec?.player2Id || hint?.player2Id || '';
         const p1Name = resolveParticipantName(
           file.player1Name || matchRec?.player1Name,
           p1Id,
           playerNamesMap,
+          mode === 'STORY' ? 'Story Player (Legacy Log)' : '',
         );
+        const storyAiLabel = hint?.sceneLabel ? `AI Opponent (${hint.sceneLabel})` : 'AI Opponent';
         const p2Name = resolveParticipantName(
           file.player2Name || matchRec?.player2Name,
           p2Id,
           playerNamesMap,
-          mode === 'STORY' && p1Name ? 'AI Opponent' : '',
+          mode === 'STORY' && p1Name ? storyAiLabel : '',
         );
         const hasCombatants = Boolean(p1Name || p2Name);
         const combatantsText = hasCombatants
-          ? `${p1Name || 'Player 1'} vs ${p2Name || (mode === 'STORY' ? 'AI Opponent' : 'Player 2')}`
+          ? `${p1Name || 'Player 1'} vs ${p2Name || (mode === 'STORY' ? storyAiLabel : 'Player 2')}`
           : 'Unlinked Server Log';
         const ip = file.serverIp || matchRec?.serverIp || '';
-        const port = file.serverPort ?? matchRec?.serverPort;
+        const port = file.serverPort ?? matchRec?.serverPort ?? hint?.port;
         const serverHost = ip ? `${ip}:${port || 7777}` : port ? `VPS:${port}` : '';
 
         return {
@@ -272,7 +330,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
         hasLogFile: false,
       };
     });
-  }, [availableLogFiles, matches, matchesById, playerNamesMap, canInspectLogs]);
+  }, [availableLogFiles, matches, matchesById, playerNamesMap, canInspectLogs, inferredHints]);
 
   const selectedEntry = useMemo(() => {
     if (!selectedMatchId) return null;
@@ -370,6 +428,11 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
         const data = await fetchMatchLogs(matchIdToLoad);
         setLogData(data);
         setErrorMessage(null);
+        const hint = inferHintFromRawLog(data.rawText);
+        if (hint) {
+          const key = matchIdToLoad.trim().toLowerCase();
+          setInferredHints((prev) => (prev[key] ? prev : { ...prev, [key]: hint }));
+        }
       } catch (err: any) {
         if (!silent) {
           setLogData(null);
@@ -397,6 +460,11 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
         if (!active) return;
         setLogData(data);
         setErrorMessage(null);
+        const hint = inferHintFromRawLog(data.rawText);
+        if (hint) {
+          const key = selectedMatchId.trim().toLowerCase();
+          setInferredHints((prev) => (prev[key] ? prev : { ...prev, [key]: hint }));
+        }
       })
       .catch((err: any) => {
         if (!active) return;
@@ -883,7 +951,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                     )}
                   </HStack>
 
-                  <HStack gap={1} vAlign="center">
+                  <HStack gap={1.5} vAlign="center" wrap="wrap">
                     <Text type="code" size="xsm" color="secondary">
                       ID: {selectedEntry.matchId}
                     </Text>
@@ -895,6 +963,21 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                       icon={<Icon icon={copiedGuid === selectedEntry.matchId ? Check : Copy} />}
                       onClick={(e) => handleCopyGuid(selectedEntry.matchId, e)}
                     />
+                    {selectedEntry.isLive && canForceStop && onRequestForceStop && (
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        icon={<Icon icon={Power} />}
+                        label="Force Stop"
+                        tooltip="Force terminate this single live match instance"
+                        onClick={() =>
+                          onRequestForceStop(
+                            selectedEntry.matchId,
+                            `${selectedEntry.mode || 'MATCH'} • ${selectedEntry.combatantsText}${selectedEntry.serverHost ? ` (${selectedEntry.serverHost})` : ''}`,
+                          )
+                        }
+                      />
+                    )}
                   </HStack>
                 </HStack>
               </>

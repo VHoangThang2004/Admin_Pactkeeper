@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import { Activity, RefreshCw, Swords } from 'lucide-react';
 import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
@@ -10,6 +11,9 @@ import { adminClient } from '../api/adminClient';
 import { fetchAvailableLogFiles } from '../api/matchLogApi';
 import { ConsolePage } from '../components/ConsolePage';
 import { MatchLogInspector } from '../components/MatchLogInspector';
+import { SensitiveActionModal } from '../components/SensitiveActionModal';
+import { recordAuditEvent } from '../services/adminSecurityService';
+import { forceStopSingleMatch } from '../services/technicalDiagnosticsService';
 import type { AdminPermissionKey, CounselRole, LogFileInfo, MatchHistoryItem } from '../types';
 import { hasPermission } from '../utils/permissions';
 import { isAiOrVirtualPlayerId } from '../utils/presence';
@@ -24,6 +28,7 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
   permissions,
 }) => {
   const canInspectLogs = hasPermission(role, 'matches.logs', permissions);
+  const canForceStop = hasPermission(role, 'server.killswitch', permissions);
   const [searchParams] = useSearchParams();
   const queryMatchId = searchParams.get('matchId') || '';
   const [prevQueryMatchId, setPrevQueryMatchId] = useState<string>(queryMatchId);
@@ -45,6 +50,15 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
   const [logFiles, setLogFiles] = useState<LogFileInfo[]>([]);
   const [playerNamesMap, setPlayerNamesMap] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState<boolean>(true);
+  const [pendingForceStop, setPendingForceStop] = useState<{
+    matchId: string;
+    summary: string;
+  } | null>(null);
+  const [forceStopLoading, setForceStopLoading] = useState<boolean>(false);
+  const [forceStopError, setForceStopError] = useState<string | null>(null);
+  const [bannerMsg, setBannerMsg] = useState<{ status: 'success' | 'error'; text: string } | null>(
+    null,
+  );
 
   const loadMatchTelemetry = useCallback(async () => {
     const [matchRes, logFilesData, playerRes] = await Promise.allSettled([
@@ -147,6 +161,40 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
     });
   }, [matches]);
 
+  const executeForceStopMatch = async (rationale: string) => {
+    if (!pendingForceStop) return;
+    setForceStopLoading(true);
+    setForceStopError(null);
+    try {
+      const res = await forceStopSingleMatch(pendingForceStop.matchId, rationale);
+      await recordAuditEvent({
+        action: 'MATCH_FORCE_STOPPED',
+        category: 'SERVER',
+        severity: 'CRITICAL',
+        targetType: 'MatchSession',
+        targetId: pendingForceStop.matchId,
+        targetLabel: pendingForceStop.summary,
+        rationale,
+        afterState: { status: 'cancelled', serverPort: res.serverPort },
+      });
+      setBannerMsg({
+        status: 'success',
+        text: res.message || `Force-stopped match #${pendingForceStop.matchId.slice(0, 8)}.`,
+      });
+      setPendingForceStop(null);
+      await fetchAllData();
+    } catch (err: any) {
+      const errMsg =
+        err?.response?.status === 404
+          ? err?.response?.data?.message ||
+            'Active match not found (already ended or backend not restarted yet).'
+          : err?.response?.data?.message || 'Failed to force-stop the selected match.';
+      setForceStopError(errMsg);
+    } finally {
+      setForceStopLoading(false);
+    }
+  };
+
   return (
     <ConsolePage
       fillBody
@@ -197,6 +245,17 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
           />
         </HStack>
       }
+      banner={
+        bannerMsg ? (
+          <Banner
+            status={bannerMsg.status}
+            title={bannerMsg.status === 'success' ? 'Match Action Complete' : 'Action Failed'}
+            description={bannerMsg.text}
+            isDismissable
+            onDismiss={() => setBannerMsg(null)}
+          />
+        ) : undefined
+      }
     >
       <div className="flex-1 min-h-0 flex flex-col">
         <MatchLogInspector
@@ -207,9 +266,34 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
           externalLogFiles={logFiles}
           onRefreshDirectory={fetchAllData}
           canInspectLogs={canInspectLogs}
+          canForceStop={canForceStop}
+          onRequestForceStop={(matchId, summary) => {
+            setForceStopError(null);
+            setPendingForceStop({ matchId, summary });
+          }}
           fillHeight
         />
       </div>
+
+      <SensitiveActionModal
+        isOpen={pendingForceStop !== null}
+        title="Force Stop Active Match"
+        description="Terminates this single Unity NGO match server process, releases its UDP port, archives the session as cancelled, and frees both players from queue."
+        severity="CRITICAL"
+        actionLabel="Force Stop Match"
+        targetSummary={
+          pendingForceStop
+            ? `#${pendingForceStop.matchId.slice(0, 8)} • ${pendingForceStop.summary}`
+            : undefined
+        }
+        loading={forceStopLoading}
+        error={forceStopError}
+        onCancel={() => {
+          setPendingForceStop(null);
+          setForceStopError(null);
+        }}
+        onConfirm={executeForceStopMatch}
+      />
     </ConsolePage>
   );
 };
