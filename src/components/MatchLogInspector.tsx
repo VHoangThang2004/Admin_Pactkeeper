@@ -9,6 +9,7 @@ import {
   FolderOpen,
   PanelLeftClose,
   PanelLeftOpen,
+  Power,
   Radio,
   RefreshCw,
   Search,
@@ -79,6 +80,8 @@ interface MatchLogInspectorProps {
   externalLogFiles?: LogFileInfo[];
   onRefreshDirectory?: () => Promise<void> | void;
   canInspectLogs?: boolean;
+  canForceStop?: boolean;
+  onRequestForceStop?: (matchId: string, summary: string) => void;
 }
 
 const isMatchStatusLive = (status: string | number | null | undefined): boolean => {
@@ -175,6 +178,8 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
   externalLogFiles,
   onRefreshDirectory,
   canInspectLogs = true,
+  canForceStop = false,
+  onRequestForceStop,
 }) => {
   const [selectedMatchId, setSelectedMatchId] = useState<string>(initialMatchId);
   const [prevInitialMatchId, setPrevInitialMatchId] = useState<string>(initialMatchId);
@@ -946,7 +951,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                     )}
                   </HStack>
 
-                  <HStack gap={1} vAlign="center">
+                  <HStack gap={1.5} vAlign="center" wrap="wrap">
                     <Text type="code" size="xsm" color="secondary">
                       ID: {selectedEntry.matchId}
                     </Text>
@@ -958,6 +963,21 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                       icon={<Icon icon={copiedGuid === selectedEntry.matchId ? Check : Copy} />}
                       onClick={(e) => handleCopyGuid(selectedEntry.matchId, e)}
                     />
+                    {selectedEntry.isLive && canForceStop && onRequestForceStop && (
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        icon={<Icon icon={Power} />}
+                        label="Force Stop"
+                        tooltip="Force terminate this single live match instance"
+                        onClick={() =>
+                          onRequestForceStop(
+                            selectedEntry.matchId,
+                            `${selectedEntry.mode || 'MATCH'} • ${selectedEntry.combatantsText}${selectedEntry.serverHost ? ` (${selectedEntry.serverHost})` : ''}`,
+                          )
+                        }
+                      />
+                    )}
                   </HStack>
                 </HStack>
               </>

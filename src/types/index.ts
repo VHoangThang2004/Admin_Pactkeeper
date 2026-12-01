@@ -49,12 +49,88 @@ export interface ServerHealthMatchServer {
   ramMb: number | null;
 }
 
+export interface ServerHealthApiRouteMetric {
+  route: string;
+  totalRequests: number;
+  error4xxCount: number;
+  error5xxCount: number;
+  errorRatePercent: number;
+  avgLatencyMs: number;
+  maxLatencyMs: number;
+}
+
+export interface ServerHealthApiMetrics {
+  uptimeSeconds: number;
+  totalRequests: number;
+  status2xxCount: number;
+  status4xxCount: number;
+  status5xxCount: number;
+  errorRatePercent: number;
+  serverErrorRatePercent: number;
+  avgLatencyMs: number;
+  p95LatencyMs: number;
+  recentWindowCount: number;
+  errorsLast5Min: number;
+  topRoutes: ServerHealthApiRouteMetric[];
+}
+
 export interface ServerHealthResponse {
   sampledAtUtc: string;
   host: ServerHealthHostMetrics;
   backend: ServerHealthBackendMetrics;
   database?: ServerHealthDatabaseMetrics | null;
+  api?: ServerHealthApiMetrics | null;
   matchServers: ServerHealthMatchServer[];
+}
+
+export type TechnicalDiagnosticCategory =
+  | 'LOGIN_ERROR'
+  | 'MATCHMAKING_ERROR'
+  | 'PAYMENT_ERROR'
+  | 'SYSTEM_ERROR';
+
+export type TechnicalDiagnosticSeverity = 'WARN' | 'ERROR' | 'CRITICAL';
+
+export interface TechnicalDiagnosticEvent {
+  id: string;
+  timestampUtc: string;
+  category: TechnicalDiagnosticCategory;
+  severity: TechnicalDiagnosticSeverity;
+  source: string;
+  message: string;
+  playerId?: string | null;
+  username?: string | null;
+  matchId?: string | null;
+  orderCode?: number | null;
+  requestPath?: string | null;
+  statusCode?: number | null;
+  ipAddress?: string | null;
+  details?: string | null;
+}
+
+export interface TechnicalDiagnosticsSummary {
+  hoursWindow: number;
+  totalEvents: number;
+  loginErrorsCount: number;
+  matchmakingErrorsCount: number;
+  paymentErrorsCount: number;
+  systemErrorsCount: number;
+  criticalCount: number;
+  api: ServerHealthApiMetrics;
+}
+
+export interface TechnicalPaymentOrder {
+  id: string;
+  orderCode: number;
+  gemsAmount: number;
+  status: 'PAID' | 'PENDING' | 'CANCELLED';
+  createdAt: string;
+  confirmedAt?: string | null;
+  playerId: string;
+  topUpPackId: string;
+  ageMinutes: number;
+  isExpiredWindow: boolean;
+  hasCheckoutUrl: boolean;
 }
 
 export type PlayerPresenceState = 'Online' | 'InBattle' | 'Offline';
@@ -411,6 +487,7 @@ export type AdminPermissionKey =
   | 'content.manage'
   | 'payments.view'
   | 'payments.manage'
+  | 'payments.troubleshoot'
   | 'support.chat'
   | 'security.accounts'
   | 'security.roles'

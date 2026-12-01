@@ -135,6 +135,13 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     risk: 'HIGH',
   },
   {
+    key: 'payments.troubleshoot',
+    label: 'Troubleshoot PayOS Orders (Technical)',
+    group: 'PayOS Finance',
+    description: 'Inspect stuck/pending/cancelled PayOS orders and run technical Re-Sync or Cancel without exposing VND revenue.',
+    risk: 'MEDIUM',
+  },
+  {
     key: 'support.chat',
     label: 'Operate Player Support Desk',
     group: 'Player Support',
@@ -201,6 +208,7 @@ export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
       'server.killswitch',
       'matches.view',
       'matches.logs',
+      'payments.troubleshoot',
       'support.chat',
     ],
     isSystemDefault: true,
@@ -259,7 +267,7 @@ const LANDING_ROUTE_ORDER: Array<{ path: string; permissions: AdminPermissionKey
   { path: '/support', permissions: ['support.chat'] },
   { path: '/gacha', permissions: ['gacha.manage'] },
   { path: '/content', permissions: ['content.manage'] },
-  { path: '/payments', permissions: ['payments.view'] },
+  { path: '/payments', permissions: ['payments.view', 'payments.troubleshoot'] },
   { path: '/security', permissions: ['security.accounts', 'security.roles', 'security.audit'] },
 ];
 

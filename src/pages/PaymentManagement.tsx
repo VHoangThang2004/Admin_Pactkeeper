@@ -60,6 +60,7 @@ import { adminClient } from '../api/adminClient';
 import { ConsolePage } from '../components/ConsolePage';
 import { GemArt } from '../components/GemArt';
 import { SensitiveActionModal } from '../components/SensitiveActionModal';
+import { TechnicalPaymentDiagnostics } from '../components/TechnicalPaymentDiagnostics';
 import { WEB_TOPUP_URL } from '../constants/links';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { recordAuditEvent } from '../services/adminSecurityService';
@@ -299,6 +300,17 @@ interface PaymentManagementProps {
 }
 
 export const PaymentManagement: React.FC<PaymentManagementProps> = ({
+  role = 'Admin',
+  permissions,
+}) => {
+  const canViewPayments = hasPermission(role, 'payments.view', permissions);
+  if (!canViewPayments) {
+    return <TechnicalPaymentDiagnostics />;
+  }
+  return <FullPaymentManagement role={role} permissions={permissions} />;
+};
+
+const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
   role = 'Admin',
   permissions,
 }) => {
@@ -609,7 +621,7 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
       const status = err?.response?.status;
       setPackModalError(
         editingPack && (status === 404 || status === 405)
-          ? 'Backend endpoint PUT /api/topuppack/{id} is not implemented yet on the server. Availability toggles work via PATCH; full field edits require adding PUT /api/topuppack/{id} on Backend.'
+          ? 'PUT /api/topuppack/{id} was rejected by the running backend. Restart Backend_Pactkeeper if running an older build.'
           : err.response?.data?.message ||
               (editingPack
                 ? 'Failed to update Top-Up Pack via PUT /api/topuppack/{id}.'

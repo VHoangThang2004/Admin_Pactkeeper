@@ -223,11 +223,11 @@ export const App: React.FC = () => {
             element={canAccess('content.manage') ? <ContentManagement /> : <Navigate to={defaultLandingPath} replace />}
           />
 
-          {/* PayOS Financial Ledger: Admin Only (or custom-granted roles) */}
+          {/* PayOS Financial Ledger (Admin) & Technical Order Diagnostics (Technical Support) */}
           <Route
             path="/payments"
             element={
-              canAccess('payments.view') ? (
+              canAccess('payments.view') || canAccess('payments.troubleshoot') ? (
                 <PaymentManagement role={role} permissions={permissions} />
               ) : (
                 <Navigate to={defaultLandingPath} replace />
