@@ -456,6 +456,46 @@ export async function revokeAdminAccountSessions(
   }
 }
 
+export async function deleteAdminAccount(
+  account: AdminAccountSummary,
+  rationale: string
+): Promise<void> {
+  try {
+    await adminClient.delete(`/admin/accounts/${encodeURIComponent(account.id)}`, {
+      params: rationale ? { rationale } : undefined,
+    });
+    await recordAuditEvent({
+      action: 'ADMIN_ACCOUNT_DELETED',
+      category: 'SECURITY',
+      severity: 'CRITICAL',
+      targetType: 'AdminAccount',
+      targetId: account.id,
+      targetLabel: account.username,
+      rationale,
+      beforeState: { username: account.username, role: account.role, status: account.status },
+      status: 'SUCCESS',
+    });
+  } catch (err) {
+    const reason = extractSecurityApiError(
+      err,
+      'Failed to delete account.',
+      `DELETE /api/admin/accounts/${account.id}`
+    );
+    await recordAuditEvent({
+      action: 'ADMIN_ACCOUNT_DELETE_FAILED',
+      category: 'SECURITY',
+      severity: 'HIGH',
+      targetType: 'AdminAccount',
+      targetId: account.id,
+      targetLabel: account.username,
+      rationale,
+      status: 'FAILED',
+      errorMessage: reason,
+    });
+    throw new Error(reason);
+  }
+}
+
 export async function fetchRoleDefinitions(): Promise<ApiCollectionResult<RoleDefinition>> {
   try {
     const res = await adminClient.get('/admin/roles');
