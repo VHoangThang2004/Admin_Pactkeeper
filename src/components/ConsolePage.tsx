@@ -81,7 +81,7 @@ export const ConsolePage: React.FC<ConsolePageProps> = ({
                   <Button
                     variant={showGuide ? 'primary' : 'secondary'}
                     size="sm"
-                    label={showGuide ? 'Hide Guide' : 'How Function Works'}
+                    label={showGuide ? 'Hide Guide' : 'Guide'}
                     icon={<Icon icon={BookOpen} />}
                     onClick={() => setShowGuide((prev) => !prev)}
                   />

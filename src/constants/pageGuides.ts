@@ -16,211 +16,211 @@ export interface PageGuideDefinition {
 
 export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
   '/': {
-    heading: 'How Dashboard Overview Works',
-    tag: 'COMMAND OPERATIONS',
+    heading: 'Dashboard Guide',
+    tag: 'OPERATIONS',
     tagVariant: 'yellow',
     steps: [
       {
-        badge: 'STEP 1 · SNAPSHOT',
+        badge: 'STEP 1 · OVERVIEW',
         badgeVariant: 'neutral',
-        title: 'Monitor Live Realm Pulse',
+        title: 'Monitor Key Metrics',
         description:
-          'View real-time CCU, active match counts, PayOS treasury summary, and a compact Infrastructure & Game Ports health pulse.',
+          'Check online players, active matches, PayOS revenue summary, and server health at a glance.',
       },
       {
-        badge: 'STEP 2 · ROSTER',
+        badge: 'STEP 2 · PLAYERS',
         badgeVariant: 'cyan',
-        title: 'Track Active Hero Presence',
+        title: 'View Active Players',
         description:
-          'Filter live Online, In-Battle, and Offline players in real time and jump directly to match logs or player accounts.',
+          'Filter Online, In-Battle, and Offline players in real time and jump straight to player profiles or match logs.',
       },
       {
-        badge: 'STEP 3 · INFRA OPS',
+        badge: 'STEP 3 · INFRASTRUCTURE',
         badgeVariant: 'info',
-        title: 'Escalate to Infrastructure & Ops',
+        title: 'Open Infrastructure Controls',
         description:
-          'Open Infrastructure & Ops from the sidebar or pulse card to check server health, lock/unlock Game Ports, toggle emergency controls, or review technical incidents.',
+          'Use the Infrastructure panel to check server health, lock or unlock game ports, toggle access gates, or review error logs.',
       },
       {
-        badge: 'STEP 4 · QUICK NAV',
+        badge: 'STEP 4 · SHORTCUTS',
         badgeVariant: 'purple',
-        title: 'Jump Anywhere with Ctrl+K',
+        title: 'Navigate with Ctrl+K',
         description:
-          'Press Ctrl+K to open the Command Palette and switch instantly between Operations, LiveOps, and Security modules.',
+          'Press Ctrl+K anywhere to search pages, toggle theme or table density, or jump to quick actions.',
       },
     ],
   },
   '/infrastructure': {
-    heading: 'How Infrastructure & Ops Works',
-    tag: 'INFRASTRUCTURE & TROUBLESHOOTING',
+    heading: 'Infrastructure Guide',
+    tag: 'INFRASTRUCTURE',
     tagVariant: 'info',
     steps: [
       {
         badge: 'STEP 1 · HEALTH & PORTS',
         badgeVariant: 'info',
-        title: 'Check Server, Database & Game Ports',
+        title: 'Check Server Health & Game Ports',
         description:
-          'Monitor server CPU/RAM, database latency, and every Game Port. Lock or unlock ports for new matches, spot externally occupied ports, or Force Stop stuck sessions.',
+          'Monitor server CPU/RAM, database latency, and every game port. Lock or unlock ports for new matches, spot externally occupied ports, or Force Stop stuck matches.',
       },
       {
-        badge: 'STEP 2 · EMERGENCY GATES',
+        badge: 'STEP 2 · ACCESS GATES',
         badgeVariant: 'error',
         title: 'Emergency Access Controls',
         description:
-          'Instantly block new player logins, pause matchmaking queues, or Force Stop all active matches when handling urgent live incidents.',
+          'Instantly block new player logins, pause matchmaking queues, or Force Stop all active matches during urgent incidents.',
       },
       {
-        badge: 'STEP 3 · SYSTEM CONFIG',
+        badge: 'STEP 3 · CONFIG',
         badgeVariant: 'yellow',
         title: 'Maintenance & Feature Toggles',
         description:
-          'Configure the Maintenance Mode banner (automatically updates Login & Queue gates) and live game feature toggles synced to players.',
+          'Configure the Maintenance Mode notice (automatically updates Login and Queue gates) and live feature toggles.',
       },
       {
         badge: 'STEP 4 · DIAGNOSTICS',
         badgeVariant: 'purple',
-        title: 'Review Technical Incidents',
+        title: 'Review Error Logs',
         description:
-          'Check service response times and filter 24h Login, Matchmaking, PayOS, and Server error logs with one-click CSV export.',
+          'Check service response times and filter 24h Login, Matchmaking, PayOS, and Server errors with CSV export.',
       },
     ],
   },
   '/players': {
-    heading: 'How Player Management Works',
-    tag: 'DIRECTORY & SANCTIONS',
+    heading: 'Players Guide',
+    tag: 'ACCOUNTS',
     tagVariant: 'cyan',
     steps: [
       {
         badge: 'STEP 1 · SEARCH',
         badgeVariant: 'neutral',
-        title: 'Find & Filter Players',
+        title: 'Find Player Accounts',
         description:
-          'Search by Username, Player ID, or status (Online / Offline / Banned) to locate any traveler account in the unified directory.',
+          'Search by username, Player ID, or account status (Online, Offline, Banned) to locate any player.',
       },
       {
-        badge: 'STEP 2 · INSPECT',
+        badge: 'STEP 2 · PROFILE',
         badgeVariant: 'cyan',
-        title: 'Inspect Full Profile',
+        title: 'Inspect Full Account Details',
         description:
-          'Open the Player Inspector to check wallet balances (Gold/Gems), rank rating, owned Units/Weapons/Trinkets, and recent matches.',
+          'Open a player profile to view Gold/Gems balances, rank stats, owned Heroes/Weapons/Trinkets, story progress, and match history.',
       },
       {
-        badge: 'STEP 3 · TREASURY',
+        badge: 'STEP 3 · BALANCES',
         badgeVariant: 'yellow',
         title: 'Adjust Gold & Gems',
         description:
-          'With Economy & Stats editing permission, credit or deduct currency for compensation or bug recovery with a mandatory audit rationale.',
+          'Credit or deduct currency for player compensation or support fixes with a required audit reason.',
       },
       {
-        badge: 'STEP 4 · SANCTIONS',
+        badge: 'STEP 4 · MODERATION',
         badgeVariant: 'error',
-        title: 'Enforce Ban / Unban',
+        title: 'Ban or Unban Accounts',
         description:
-          'Suspend or restore accounts with a documented violation reason. All sanctions are tracked in Security Audit Log.',
+          'Temporarily or permanently ban accounts with a documented reason, or lift an existing ban. All actions are audit logged.',
       },
     ],
   },
   '/matches': {
-    heading: 'How Match Supervision Works',
-    tag: 'LIVEOPS & DIAGNOSTICS',
+    heading: 'Matches Guide',
+    tag: 'OPERATIONS',
     tagVariant: 'blue',
     steps: [
       {
-        badge: 'STEP 1 · SESSIONS',
+        badge: 'STEP 1 · DIRECTORY',
         badgeVariant: 'neutral',
         title: 'Browse Live & Past Matches',
         description:
-          'Filter PvP, Ranked, and Friendly match sessions by status (LIVE, COMPLETED, CANCELLED), mode, or Match ID.',
+          'Filter PvP, Ranked, Friendly, and Story matches by game mode, player name, date, or Match ID.',
       },
       {
         badge: 'STEP 2 · SERVER LOGS',
         badgeVariant: 'purple',
-        title: 'Inspect Dedicated Server Logs',
+        title: 'Inspect Match Logs',
         description:
-          'Open server battle logs, filter by WARN or ERROR, and diagnose crashes or match issues in real time.',
+          'Read live or archived match server logs, filter by WARN or ERROR, and investigate disconnects or bugs.',
       },
       {
         badge: 'STEP 3 · EXPORT',
         badgeVariant: 'cyan',
         title: 'Copy or Download Logs',
         description:
-          'Copy Match IDs or download full log files locally before older logs are archived.',
+          'Copy Match IDs or download log files locally before older logs are archived.',
       },
       {
-        badge: 'STEP 4 · CROSS-CHECK',
+        badge: 'STEP 4 · ACTIONS',
         badgeVariant: 'yellow',
-        title: 'Verify Combat Results',
+        title: 'Stop Stuck Matches',
         description:
-          'Inspect per-match rosters, duration, and completion status — completed PvP and Ranked matches also feed Balance Analytics.',
+          'Use Force Stop on an active match if a session hangs so the game port and both players are freed immediately.',
       },
     ],
   },
   '/support': {
-    heading: 'How Live Support Desk Works',
-    tag: 'REAL-TIME SUPPORT',
+    heading: 'Support Guide',
+    tag: 'SUPPORT',
     tagVariant: 'cyan',
     steps: [
       {
-        badge: 'STEP 1 · QUEUE',
+        badge: 'STEP 1 · TICKETS',
         badgeVariant: 'neutral',
-        title: 'Pick Incoming Player Tickets',
+        title: 'Select a Player Ticket',
         description:
-          'Incoming support conversations arrive in real time. Select a player thread from the left queue to respond.',
+          'Incoming player support messages appear in real time. Select a player from the list on the left to open the chat.',
       },
       {
         badge: 'STEP 2 · REPLY',
         badgeVariant: 'cyan',
-        title: 'Chat & Share Attachments',
+        title: 'Chat & Send Images',
         description:
-          'Reply in real time and attach screenshots or evidence images to resolve billing, account, or gameplay inquiries.',
+          'Reply directly or use quick reply templates, and attach screenshots to help resolve account, billing, or match issues.',
       },
       {
-        badge: 'STEP 3 · INVESTIGATE',
+        badge: 'STEP 3 · VERIFY',
         badgeVariant: 'yellow',
-        title: 'Verify Account Details',
+        title: 'Cross-Check Records',
         description:
-          'Cross-check player inventory, match logs, or PayOS receipts in Player Management / PayOS Vault before issuing compensation.',
+          'Check player inventory in Players, logs in Matches, or receipts in Payments & Top-Up before issuing compensation.',
       },
       {
         badge: 'STEP 4 · RESOLVE',
         badgeVariant: 'success',
         title: 'Close & Document',
         description:
-          'Confirm the player issue is resolved and ensure any currency adjustment or unban carries a clear ticket rationale.',
+          'Confirm the issue is resolved and include the ticket context whenever adjusting balances or lifting a ban.',
       },
     ],
   },
   '/balance': {
-    heading: 'How Balance Analytics & Releases Works',
-    tag: 'END-TO-END LIVEOPS LOOP',
+    heading: 'Balance & Versions Guide',
+    tag: 'GAME MANAGEMENT',
     tagVariant: 'purple',
     steps: [
       {
-        badge: 'STEP 1 · TELEMETRY',
+        badge: 'STEP 1 · METRICS',
         badgeVariant: 'neutral',
-        title: 'Review Match Stats Manually',
+        title: 'Review Match Winrates',
         description:
-          'Inspect Winrate, Pickrate & Avg Damage from completed PvP/Ranked matches. Outliers (≥60% or ≤40%) are flagged automatically.',
+          'Check winrate, pickrate, and average damage across Units, Weapons, Trinkets, and Skills. Outliers (≥60% or ≤40%) are highlighted automatically.',
       },
       {
-        badge: 'STEP 2A · LIVE TUNING',
+        badge: 'STEP 2A · LIVE STATS',
         badgeVariant: 'cyan',
-        title: 'Hotfix in Game Content Codex',
+        title: 'Adjust Stats in Game Content',
         description:
-          'For Unit, Weapon, or Trinket stats, click "Edit Stats". Changes take effect in the next match with no game update required.',
+          'Click "Edit Stats" on any Unit, Weapon, or Trinket to tune balance numbers. Updates apply to the next match without a game update.',
       },
       {
-        badge: 'STEP 2B · NEW RELEASE',
+        badge: 'STEP 2B · RELEASE',
         badgeVariant: 'yellow',
-        title: 'Publish New Game Version',
+        title: 'Publish a New Game Version',
         description:
-          'For skill or gameplay logic changes, release the updated game build and publish the latest version and download link in Tab 2.',
+          'After releasing a new game build, update the latest version, minimum supported version, download link, and patch notes in Tab 2.',
       },
     ],
   },
   '/rewards': {
-    heading: 'How Quests & Rewards Work',
-    tag: 'LIVEOPS · QUESTS',
+    heading: 'Quests & Rewards Guide',
+    tag: 'GAME MANAGEMENT',
     tagVariant: 'purple',
     steps: [
       {
@@ -228,209 +228,209 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
         badgeVariant: 'neutral',
         title: 'Choose Player Activity',
         description:
-          'Link each quest to a live game activity: PvP/Ranked matches, Story chapters, Gacha summons, Top-Ups, or In-Game Shop purchases.',
+          'Link each quest to a game action: PvP/Ranked matches, Story chapters, Gacha pulls, Top-Ups, or Shop purchases.',
       },
       {
         badge: 'STEP 2 · GOAL',
         badgeVariant: 'purple',
-        title: 'Set Requirements & Goal',
+        title: 'Set Conditions & Target',
         description:
-          'Add optional criteria (e.g. Match Outcome is Victory, Surviving Heroes at least 3) and choose how many times or total units players must reach.',
+          'Add optional conditions (such as Victory or surviving Heroes) and set the count players must reach to complete the quest.',
       },
       {
         badge: 'STEP 3 · TEST',
         badgeVariant: 'cyan',
         title: 'Preview in Rule Tester',
         description:
-          'Use the Rule Tester tab with quick scenarios to confirm your quest triggers and calculates progress as expected before promoting it.',
+          'Use the Rule Tester tab to verify your quest triggers and calculates progress as expected before enabling it.',
       },
       {
-        badge: 'STEP 4 · CLAIM',
+        badge: 'STEP 4 · REWARD',
         badgeVariant: 'success',
         title: 'Players Claim Rewards',
         description:
-          'When players reach the target goal, the quest is marked Ready to Claim. Gems, Heroes, Weapons, or Trinkets are granted upon claim.',
+          'Once a player reaches the target, the quest becomes claimable and grants Gems, Heroes, Weapons, or Trinkets.',
+      },
+    ],
+  },
+  '/events': {
+    heading: 'Events Guide',
+    tag: 'GAME MANAGEMENT',
+    tagVariant: 'cyan',
+    steps: [
+      {
+        badge: 'STEP 1 · STATUS',
+        badgeVariant: 'neutral',
+        title: 'Monitor Active Events',
+        description:
+          'View status, cycle numbers, and remaining time for Login 7 Days, X2 First Top-Up, Ascension Rewards, and Visit Website.',
+      },
+      {
+        badge: 'STEP 2 · CYCLES',
+        badgeVariant: 'yellow',
+        title: 'Start New Event Cycles',
+        description:
+          'Re-activate Login 7 Days or X2 First Top-Up with a custom duration. Enable Reset Progress so all players can join the new cycle.',
+      },
+      {
+        badge: 'STEP 3 · X2 BONUS',
+        badgeVariant: 'success',
+        title: 'Top-Up Bonus Sync',
+        description:
+          'Toggling X2 First Top-Up updates bonus Gems immediately in-game and on the Web Top-Up Store.',
+      },
+      {
+        badge: 'STEP 4 · AUDIT',
+        badgeVariant: 'purple',
+        title: 'Audit Logging',
+        description:
+          'Every event activation, cycle reset, and deactivation is recorded in Security & Access audit logs.',
       },
     ],
   },
   '/shops': {
-    heading: 'How In-Game Shops Work',
-    tag: 'LIVEOPS · GEM STORE',
+    heading: 'Shops Guide',
+    tag: 'GAME MANAGEMENT',
     tagVariant: 'cyan',
     steps: [
       {
-        badge: 'STEP 1 · STOREFRONT',
+        badge: 'STEP 1 · SCHEDULE',
         badgeVariant: 'neutral',
         title: 'Create Permanent or Event Shops',
         description:
-          'Configure shop name, display order, and optional campaign start/end dates or daily UTC open hours (even overnight windows).',
+          'Set the shop name, display order, campaign start/end dates, and optional daily open hours.',
       },
       {
-        badge: 'STEP 2 · CATALOG',
+        badge: 'STEP 2 · ITEMS',
         badgeVariant: 'purple',
-        title: 'Stock Heroes, Gear & Gems',
+        title: 'Add Heroes, Gear & Gems',
         description:
-          'Add Units (with Starting Class), Weapons, Trinkets, or Gem packs priced in Gems. Set each item as Unlimited or capped per reset cycle.',
+          'Stock Units, Weapons, Trinkets, or Gem packs priced in Gems, with unlimited or capped purchase quantities.',
       },
       {
-        badge: 'STEP 3 · RESET CYCLE',
+        badge: 'STEP 3 · LIMITS',
         badgeVariant: 'yellow',
-        title: 'Control Purchase Limits',
+        title: 'Configure Reset Cycles',
         description:
-          'Choose Lifetime, Daily (00:00 UTC), or Weekly (Monday UTC) quota resets. Editing an existing shop preserves players’ purchase counters.',
+          'Choose Lifetime, Daily (00:00 UTC), or Weekly (Monday UTC) purchase resets. Editing a shop preserves player purchase history.',
       },
       {
         badge: 'STEP 4 · PUBLISH',
         badgeVariant: 'success',
-        title: 'Open or Pause Safely',
+        title: 'Open or Pause Shops',
         description:
-          'New shops can be saved as Paused drafts or opened immediately. Duplicate hero/gear purchases automatically grant compensation Gems.',
+          'Save new shops as Paused drafts or open them immediately. Duplicate Hero or gear purchases grant compensation Gems.',
       },
     ],
   },
   '/gacha': {
-    heading: 'How Gacha & Banners Works',
-    tag: 'LIVEOPS ECONOMY',
+    heading: 'Gacha Banners Guide',
+    tag: 'GAME MANAGEMENT',
     tagVariant: 'purple',
     steps: [
       {
-        badge: 'STEP 1 · BANNERS',
+        badge: 'STEP 1 · BANNER',
         badgeVariant: 'neutral',
-        title: 'Configure Summon Banners',
+        title: 'Create & Schedule Banners',
         description:
-          'Create or edit gacha banners with featured Units/Weapons/Trinkets, banner currency cost, and active schedule windows.',
+          'Configure gacha banner title, schedule window, pull options, and featured Heroes or equipment.',
       },
       {
         badge: 'STEP 2 · RATES & PITY',
         badgeVariant: 'yellow',
-        title: 'Tune Drop Rates & Pity',
+        title: 'Set Drop Weights & Pity',
         description:
-          'Set drop probabilities and guaranteed featured pity thresholds so summon economies remain fair and predictable.',
+          'Configure item weights and hard pity thresholds to control summon probabilities.',
       },
       {
-        badge: 'STEP 3 · TOGGLE LIVE',
+        badge: 'STEP 3 · PUBLISH',
         badgeVariant: 'cyan',
-        title: 'Activate or Pause Windows',
+        title: 'Activate or Pause Live',
         description:
-          'Enable or hide banners immediately without restarting the game server. Active banners sync directly to clients.',
+          'Enable or hide banners immediately without restarting the server.',
       },
       {
         badge: 'STEP 4 · AUDIT',
         badgeVariant: 'error',
         title: 'Protected Changes',
         description:
-          'Deleting or altering live banners triggers confirmation guards and records full before/after snapshots in Audit Log.',
+          'Deleting or modifying live banners requires confirmation and logs before/after changes.',
       },
     ],
   },
   '/content': {
-    heading: 'How Game Content Codex Works',
-    tag: 'GAME CONTENT CATALOG',
+    heading: 'Game Content Guide',
+    tag: 'GAME MANAGEMENT',
     tagVariant: 'cyan',
     steps: [
       {
-        badge: 'STEP 1 · SELECT TAB',
+        badge: 'STEP 1 · CATALOG',
         badgeVariant: 'neutral',
-        title: 'Choose Item Category',
+        title: 'Select Item Category',
         description:
-          'Switch between Units, Weapons, Trinkets, Chapters, Classes, and Skills, or jump directly here from Balance Analytics ("Edit Stats").',
+          'Switch between Heroes, Chapters, Weapons, Trinkets, Classes, and Skills, or jump here from Balance & Versions.',
       },
       {
-        badge: 'STEP 2 · EDIT STATS',
+        badge: 'STEP 2 · STATS',
         badgeVariant: 'cyan',
-        title: 'Tune Combat Parameters',
+        title: 'Edit Combat Stats',
         description:
-          'Edit Unit grade stats (HP, Speed, SP, Damage) or Weapon and Trinket stat modifiers directly from the portal.',
+          'Update Hero grade stats (HP, Speed, SP, Damage) or Weapon and Trinket stat modifiers directly.',
       },
       {
         badge: 'STEP 3 · LIVE APPLY',
         badgeVariant: 'success',
-        title: 'Instant Next-Match Effect',
+        title: 'Immediate Next-Match Effect',
         description:
-          'Stat edits for Units, Weapons, and Trinkets take effect in the next match without requiring players to update the game.',
+          'Stat edits for Heroes, Weapons, and Trinkets apply to the next match with no game update required.',
       },
       {
-        badge: 'STEP 4 · SAFE DELETE',
+        badge: 'STEP 4 · DELETE',
         badgeVariant: 'error',
         title: 'Guarded Deletions',
         description:
-          'Destructive removals require explicit confirmation and rationale, and are recorded in Security & RBAC Audit Log.',
-      },
-    ],
-  },
-  '/events': {
-    heading: 'How Live Events Control Works',
-    tag: 'LIVEOPS & CAMPAIGNS',
-    tagVariant: 'cyan',
-    steps: [
-      {
-        badge: 'STEP 1 · MONITOR',
-        badgeVariant: 'neutral',
-        title: 'Inspect All 4 Default Events',
-        description:
-          'View live status, cycle numbers, and remaining countdowns for Login 7 Days, X2 First Top-Up, Ascension Rewards, and Visit Website.',
-      },
-      {
-        badge: 'STEP 2 · RE-ACTIVATE',
-        badgeVariant: 'yellow',
-        title: 'Launch New Timed Cycles',
-        description:
-          'Re-activate Login 7 Days or X2 First Top-Up with a custom duration. Keep Reset Progress enabled so all players can participate again.',
-      },
-      {
-        badge: 'STEP 3 · X2 BONUS',
-        badgeVariant: 'success',
-        title: 'In-Game & Web Top-Up Sync',
-        description:
-          'Turning X2 First Top-Up on or off immediately updates top-up bonuses in-game and on the Web Top-Up Portal.',
-      },
-      {
-        badge: 'STEP 4 · AUDIT',
-        badgeVariant: 'purple',
-        title: 'Governance & Audit Trail',
-        description:
-          'All event activations, cycle resets, and deactivations are recorded in Security & RBAC Audit Log.',
+          'Deleting items requires confirmation and a reason, and is recorded in the Audit Log.',
       },
     ],
   },
   '/payments': {
-    heading: 'How PayOS & Top-Up Vault Works',
-    tag: 'FINANCE & STOREFRONT',
+    heading: 'Payments & Top-Up Guide',
+    tag: 'FINANCE',
     tagVariant: 'yellow',
     steps: [
       {
-        badge: 'STEP 1 · REVENUE',
+        badge: 'STEP 1 · ANALYTICS',
         badgeVariant: 'neutral',
-        title: 'Monitor VND Revenue KPIs',
+        title: 'Track VND Revenue',
         description:
-          'Review gross revenue, paid vs pending PayOS orders, and daily top-up trends across the storefront.',
+          'Review gross revenue, paid vs pending PayOS orders, and daily sales trends by date range.',
       },
       {
-        badge: 'STEP 2 · LEDGER',
+        badge: 'STEP 2 · ORDERS',
         badgeVariant: 'cyan',
-        title: 'Filter & Export Receipts',
+        title: 'Search & Export Orders',
         description:
-          'Search orders by Order Code, Player ID, or status and export CSV ledgers for financial reconciliation.',
+          'Filter orders by order number, Player ID, or status, verify receipts, and export CSV reports.',
       },
       {
         badge: 'STEP 3 · PACKS',
         badgeVariant: 'yellow',
-        title: 'Manage Crystal Packs',
+        title: 'Manage Top-Up Packs',
         description:
-          'With Top-Up Pack management permission, toggle storefront crystal packs and bundles on or off on the Web Top-Up Portal.',
+          'Create, edit, or toggle availability of Gem packages and bundles on the Web Top-Up Store.',
       },
       {
-        badge: 'STEP 4 · VERIFY',
+        badge: 'STEP 4 · SUPPORT',
         badgeVariant: 'success',
-        title: 'Resolve Payment Tickets',
+        title: 'Verify Payment Tickets',
         description:
-          'Cross-check order status here before crediting Gems in Player Management when assisting a player on Live Support.',
+          'Sync pending PayOS orders or verify receipts before adjusting player Gem balances.',
       },
     ],
   },
   '/security': {
-    heading: 'How Security & RBAC Works',
-    tag: 'GOVERNANCE & AUDIT',
+    heading: 'Security & Access Guide',
+    tag: 'SECURITY',
     tagVariant: 'error',
     steps: [
       {
@@ -438,28 +438,28 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
         badgeVariant: 'neutral',
         title: 'Manage Staff Accounts',
         description:
-          'Create Counsel Admin accounts, assign roles, lock/unlock compromised staff, reset passwords, or revoke active sessions.',
+          'Create admin, moderator, and support accounts, assign roles, lock or unlock accounts, and reset passwords.',
       },
       {
-        badge: 'STEP 2 · ROLE MATRIX',
+        badge: 'STEP 2 · PERMISSIONS',
         badgeVariant: 'purple',
         title: 'Configure Role Permissions',
         description:
-          'Assign module permissions per staff role (Admin, Moderator, Technical Support) so each team only sees what they need.',
+          'Control which pages and actions each staff role can access. Security & Access remains Admin-only.',
       },
       {
         badge: 'STEP 3 · AUDIT LOG',
         badgeVariant: 'yellow',
-        title: 'Inspect Sensitive Actions',
+        title: 'Review Action History',
         description:
-          'Review every critical action (bans, currency edits, game version publishes, content changes) with before/after details and CSV export.',
+          'Inspect critical changes (bans, balance edits, version publishes, content updates) with before/after details and CSV export.',
       },
       {
-        badge: 'STEP 4 · LOGIN TRAIL',
+        badge: 'STEP 4 · LOGIN LOGS',
         badgeVariant: 'cyan',
-        title: 'Track Authentication Events',
+        title: 'Monitor Sign-In Activity',
         description:
-          'Monitor successful logins, failed attempts, and denied player access in Login History to spot suspicious activity early.',
+          'Review successful logins, failed attempts, and blocked access attempts in Login History.',
       },
     ],
   },

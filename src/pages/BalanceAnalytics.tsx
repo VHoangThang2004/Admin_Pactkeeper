@@ -589,7 +589,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
 
   return (
     <ConsolePage
-      badge="LIVEOPS BALANCE & RELEASES"
+      badge="BALANCE & VERSIONS"
       badgeVariant="purple"
       meta={
         <HStack gap={2} vAlign="center">
@@ -600,12 +600,12 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
           <Text type="code" size="sm" color="secondary">
             {telemetry
               ? `Updated ${formatTimestamp(telemetry.generatedAt)}`
-              : 'Live Match Balance & Game Releases'}
+              : 'Match Balance & Game Versions'}
           </Text>
         </HStack>
       }
-      title="Balance Analytics & Releases"
-      subtitle="Review match performance across Units, Weapons, Trinkets & Skills, tune stats in Game Content Codex, or publish new Game Versions."
+      title="Balance & Versions"
+      subtitle="Review match winrates across Units, Weapons, Trinkets, and Skills, adjust stats, or publish new game versions."
       actions={
         <HStack gap={2} vAlign="center" wrap="wrap">
           {canManageContent && (

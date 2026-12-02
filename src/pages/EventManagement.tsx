@@ -552,7 +552,7 @@ export const EventManagement: React.FC<EventManagementProps> = ({ role, permissi
 
               {ev.eventKey === 'x2_first_topup' && canViewPayments && (
                 <Button
-                  label="PayOS Vault"
+                  label="Payments"
                   variant="ghost"
                   size="sm"
                   icon={<Icon icon={CreditCard} size="sm" />}
@@ -603,8 +603,8 @@ export const EventManagement: React.FC<EventManagementProps> = ({ role, permissi
   return (
     <ConsolePage
       icon={<Icon icon={CalendarClock} size="md" color="accent" />}
-      title="Live Events Control"
-      subtitle="Monitor all 4 in-game events, control availability, and re-activate Login 7 Days or X2 First Top-Up rounds across the game and Web Top-Up Portal."
+      title="Events"
+      subtitle="Manage in-game events, toggle availability, and start new Login 7 Days or X2 First Top-Up cycles."
       actions={
         <Button
           label={refreshing ? 'Refreshing...' : 'Refresh Events'}

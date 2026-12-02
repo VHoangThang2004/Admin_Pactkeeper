@@ -915,7 +915,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                           )}
                         />
                         <Badge
-                          label={activeDetails.isBanned ? 'BANNED SANCTION' : 'STANDING: NORMAL'}
+                          label={activeDetails.isBanned ? 'BANNED' : 'ACTIVE'}
                           variant={activeDetails.isBanned ? 'red' : 'green'}
                         />
                       </HStack>
@@ -981,7 +981,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                     <Card variant="muted" padding={3}>
                       <VStack gap={1}>
                         <Text type="label" size="xsm" color="secondary">
-                          TREASURY BALANCES
+                          BALANCES &amp; CURRENCY
                         </Text>
                         <HStack gap={3} vAlign="center" wrap="wrap">
                           <HStack gap={1} vAlign="center">
@@ -1793,7 +1793,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                     <Banner
                       status="info"
                       title="Read-Only Inspection"
-                      description="Editing player progression, currencies, and ranked stats requires Administrator / treasury.adjust privilege."
+                      description="Editing player progression, currencies, and ranked stats requires Economy & Stats permission."
                     />
                   )}
 

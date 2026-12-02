@@ -280,7 +280,7 @@ function getBannerScheduleMeta(banner: GachaBanner, referenceTime: number) {
     return {
       status,
       progressPct: banner.isActive ? 100 : 0,
-      scheduleSummary: banner.isActive ? 'Permanent Pool • No Expiry' : 'Deactivated by Counsel',
+      scheduleSummary: banner.isActive ? 'Permanent • No Expiry' : 'Deactivated',
     };
   }
 
@@ -308,7 +308,7 @@ function getBannerScheduleMeta(banner: GachaBanner, referenceTime: number) {
 
   let scheduleSummary = 'Schedule window active';
   if (status === 'INACTIVE') {
-    scheduleSummary = 'Deactivated by Counsel';
+    scheduleSummary = 'Deactivated';
   } else if (status === 'UPCOMING' && hasStart) {
     const hoursLeft = Math.max(1, Math.ceil((startMs - referenceTime) / (1000 * 60 * 60)));
     scheduleSummary =
@@ -1245,14 +1245,14 @@ export const GachaManagement: React.FC = () => {
 
   return (
     <ConsolePage
-      badge="GACHA RECRUITMENT"
+      badge="GACHA BANNERS"
       badgeVariant="purple"
       icon={<Icon icon={Sparkles} size="lg" color="accent" />}
       meta={
         <HStack gap={2} vAlign="center" wrap="wrap">
           <StatusDot
             variant="success"
-            label="Active live summon pools"
+            label="Active gacha banners"
             isPulsing={statusCounts.LIVE > 0}
           />
           <Badge label={`${statusCounts.LIVE} Live`} variant="success" />
@@ -1260,12 +1260,12 @@ export const GachaManagement: React.FC = () => {
           <Badge label={`${statusCounts.EXPIRED} Expired`} variant="warning" />
           <Badge label={`${statusCounts.INACTIVE} Inactive`} variant="neutral" />
           <Text type="code" size="xsm" color="secondary">
-            Pity &amp; Pool Builder • {banners.length} Total Pools
+            {banners.length} Total Banners
           </Text>
         </HStack>
       }
-      title="SUMMON BANNERS & WISH ROTATIONS"
-      subtitle="Configure hero invocations, reward pools, drop weights, pull pricing, pity thresholds, and live telemetry."
+      title="Gacha Banners"
+      subtitle="Manage gacha banners, reward pools, drop rates, pull costs, and pity settings."
       actions={
         <HStack gap={2} vAlign="center">
           <Button
@@ -1354,7 +1354,7 @@ export const GachaManagement: React.FC = () => {
             }
             description={
               banners.length === 0
-                ? 'Create a new limited or permanent summoning pool to let travelers pull for heroes and equipment.'
+                ? 'Create a limited or permanent gacha banner for players to summon Heroes and equipment.'
                 : 'Adjust the status filter or clear your search query to inspect other banner rotations.'
             }
             actions={

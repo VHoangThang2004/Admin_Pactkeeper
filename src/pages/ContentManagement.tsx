@@ -1919,22 +1919,22 @@ export const ContentManagement: React.FC = () => {
 
   return (
     <ConsolePage
-      badge="GAME CONTENT CODEX"
+      badge="GAME CONTENT"
       badgeVariant="yellow"
       icon={<Sword className="w-6 h-6 text-amber-500" />}
       meta={
         <Text type="code" size="xsm" color="secondary">
-          6 Core Game Catalogs
+          6 Game Catalogs
         </Text>
       }
-      title="GAME CONTENT CODEX & ARMORY"
+      title="Game Content"
       subtitle="Create, edit, and organize Heroes, Chapters, Weapons, Trinkets, Classes, and Skills."
       actions={
         <HStack gap={2} vAlign="center">
           <Button
             variant="secondary"
             size="sm"
-            label={loading ? 'Syncing...' : 'Sync Archives'}
+            label={loading ? 'Refreshing...' : 'Refresh'}
             icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
             onClick={() => void fetchContent()}
             isDisabled={loading}
@@ -2014,7 +2014,7 @@ export const ContentManagement: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 flex-1">
               <TextInput
-                label="Filter current archive tab"
+                label="Filter current catalog"
                 isLabelHidden
                 size="sm"
                 value={searchTerm}

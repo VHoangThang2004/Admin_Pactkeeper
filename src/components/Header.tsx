@@ -60,7 +60,7 @@ function getRoleMeta(role: string): {
   if (normalized.includes('finance')) {
     return { label: 'FINANCE', variant: 'blue' };
   }
-  return { label: 'HIGH COUNSEL', variant: 'yellow' };
+  return { label: 'ADMIN', variant: 'yellow' };
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -104,8 +104,8 @@ export const Header: React.FC<HeaderProps> = ({
   const accountMenuItems: DropdownMenuOption[] = [
     {
       id: 'change-password',
-      label: 'Change Own Passcode',
-      description: 'Rotate your counsel credentials',
+      label: 'Change Password',
+      description: 'Update your account password',
       icon: KeyRound,
       onClick: () => setIsPasswordModalOpen(true),
     },
@@ -113,8 +113,8 @@ export const Header: React.FC<HeaderProps> = ({
       ? [
           {
             id: 'security-center',
-            label: 'Security & Audit Center',
-            description: 'Accounts, RBAC & audit trail',
+            label: 'Security & Access',
+            description: 'Accounts, roles & audit logs',
             icon: ShieldAlert,
             onClick: () => navigate('/security'),
           } satisfies DropdownMenuOption,

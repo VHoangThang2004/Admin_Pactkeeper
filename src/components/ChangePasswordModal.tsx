@@ -63,26 +63,26 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
     setSuccessMsg(null);
 
     if (!currentPassword) {
-      setError('Current passcode is required.');
+      setError('Current password is required.');
       return;
     }
     if (!hasMinLen || !hasMixedCase || !hasDigit) {
-      setError('New passcode must be at least 8 characters and include upper, lower, and a digit.');
+      setError('New password must be at least 8 characters and include uppercase, lowercase, and a number.');
       return;
     }
     if (!differsFromCurrent) {
-      setError('New passcode must differ from your current passcode.');
+      setError('New password must be different from your current password.');
       return;
     }
     if (!matchesConfirm) {
-      setError('Passcode confirmation does not match.');
+      setError('Password confirmation does not match.');
       return;
     }
 
     setSubmitting(true);
     try {
       const result = await changeOwnPassword({ currentPassword, newPassword });
-      setSuccessMsg(result.message || 'Passcode updated and recorded to Security Audit.');
+      setSuccessMsg(result.message || 'Password updated successfully.');
       onSuccess?.();
       setCurrentPassword('');
       setNewPassword('');
@@ -92,7 +92,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       const msg =
         errObj?.response?.data?.message ||
         errObj?.message ||
-        'Unable to change passcode right now.';
+        'Unable to change password right now.';
       setError(msg);
     } finally {
       setSubmitting(false);
@@ -112,7 +112,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 gap-3">
         <div className="shrink-0">
           <DialogHeader
-            title="Change Own Passcode"
+            title="Change Password"
             subtitle={`${username} (${role})`}
             startContent={<KeyRound className="w-5 h-5 text-[var(--color-icon-accent)]" />}
             onOpenChange={(open) => {
@@ -124,42 +124,42 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
         <div className="flex-1 min-h-0 overflow-y-auto pr-1">
           <VStack gap={3}>
             {error && (
-              <Banner status="error" title="Passcode validation error" description={error} collapsible={false} />
+              <Banner status="error" title="Validation Error" description={error} collapsible={false} />
             )}
 
             {successMsg && (
-              <Banner status="success" title="Passcode updated" description={successMsg} collapsible={false} />
+              <Banner status="success" title="Password Updated" description={successMsg} collapsible={false} />
             )}
 
             <TextInput
-              label="Current Passcode"
+              label="Current Password"
               type={showPasswords ? 'text' : 'password'}
               value={currentPassword}
               onChange={(val) => setCurrentPassword(val)}
-              placeholder="Enter current passcode"
+              placeholder="Enter current password"
               isRequired
             />
 
             <TextInput
-              label="New Passcode"
+              label="New Password"
               type={showPasswords ? 'text' : 'password'}
               value={newPassword}
               onChange={(val) => setNewPassword(val)}
-              placeholder="At least 8 chars, mixed case + digit"
+              placeholder="At least 8 characters, mixed case + number"
               isRequired
             />
 
             <TextInput
-              label="Confirm New Passcode"
+              label="Confirm New Password"
               type={showPasswords ? 'text' : 'password'}
               value={confirmPassword}
               onChange={(val) => setConfirmPassword(val)}
-              placeholder="Re-enter new passcode"
+              placeholder="Re-enter new password"
               isRequired
             />
 
             <CheckboxInput
-              label="Reveal passcodes while typing"
+              label="Show passwords while typing"
               value={showPasswords}
               onChange={(checked) => setShowPasswords(checked)}
               size="sm"
@@ -209,7 +209,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
             <Button
               type="submit"
               variant="primary"
-              label="Update Passcode"
+              label="Update Password"
               icon={<Icon icon={KeyRound} />}
               isLoading={submitting}
             />

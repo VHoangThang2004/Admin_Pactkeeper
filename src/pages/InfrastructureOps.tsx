@@ -332,11 +332,11 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
 
   return (
     <ConsolePage
-      badge="COMMAND OPERATIONS"
+      badge="OPERATIONS"
       badgeVariant="info"
       icon={<Icon icon={Server} size="md" color="info" />}
-      title="INFRASTRUCTURE & TECHNICAL OPS"
-      subtitle="Monitor server & database health, manage Game Port availability, control emergency gates, and review technical incidents."
+      title="Infrastructure"
+      subtitle="Monitor server health, manage game ports, control access gates, and review error logs."
       meta={
         <HStack gap={2} vAlign="center" wrap="wrap">
           <HStack gap={1} vAlign="center">
@@ -386,7 +386,7 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
             size="md"
             isLoading={loading}
             icon={<Icon icon={RotateCcw} />}
-            label="Refresh Telemetry"
+            label="Refresh"
             onClick={refreshAll}
           />
         </HStack>

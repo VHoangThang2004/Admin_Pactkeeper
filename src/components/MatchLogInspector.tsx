@@ -116,7 +116,7 @@ const resolveParticipantName = (
   if (playerId) {
     const mapped = playerNamesMap?.get(playerId);
     if (mapped) return mapped;
-    return `Traveler #${playerId.slice(-4).toUpperCase()}`;
+    return `Player #${playerId.slice(-4).toUpperCase()}`;
   }
   return fallbackLabel || '';
 };
@@ -1026,7 +1026,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
               <Banner
                 status="info"
                 title="Dedicated Server Log Stream Restricted"
-                description="Your current role can inspect match combatants and details. Viewing server logs requires View Server Logs permission."
+                description="Your current role can view match players and details. Viewing server logs requires View Server Logs permission."
               />
               {selectedEntry ? (
                 <Card variant="muted" padding={4}>
@@ -1071,7 +1071,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
               ) : (
                 <EmptyState
                   title="Select a match from the directory"
-                  description="Pick any battle on the left to inspect combatants, mode, and server assignment."
+                  description="Select any match on the left to view players, game mode, and server assignment."
                 />
               )}
             </VStack>

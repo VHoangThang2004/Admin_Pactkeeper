@@ -82,26 +82,26 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'nav-dashboard',
         path: '/',
-        label: 'Dashboard Overview',
-        description: 'Live telemetry, concurrency, PayOS summary & hero presence roster',
+        label: 'Dashboard',
+        description: 'Online players, revenue summary, server status, and quick links',
         icon: LayoutDashboard,
         perms: ['dashboard.view'],
-        keywords: 'home overview ccu telemetry roster',
+        keywords: 'home overview ccu online players revenue',
       },
       {
         id: 'nav-infrastructure',
         path: '/infrastructure',
-        label: 'Infrastructure & Ops',
-        description: 'Server & database health, Game Port locks, emergency controls, config & diagnostics',
+        label: 'Infrastructure',
+        description: 'Server health, game ports, emergency controls, system config, and error logs',
         icon: Server,
         perms: ['dashboard.view', 'server.killswitch', 'system.config'],
-        keywords: 'infrastructure server health game ports lock unlock killswitch maintenance config diagnostics errors',
+        keywords: 'infrastructure server health game ports lock unlock maintenance config diagnostics errors',
       },
       {
         id: 'nav-players',
         path: '/players',
-        label: 'Player Management',
-        description: 'Inspect traveler profiles, currencies, story progress & sanctions',
+        label: 'Players',
+        description: 'Search accounts, edit Gold/Gems, inspect progress, and manage bans',
         icon: Users,
         perms: ['players.view'],
         keywords: 'users accounts ban gems gold profile',
@@ -109,8 +109,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'nav-matches',
         path: '/matches',
-        label: 'Match Supervision',
-        description: 'Active PvP sessions, match directory & dedicated server logs',
+        label: 'Matches',
+        description: 'View active and past matches and inspect match server logs',
         icon: Swords,
         perms: ['matches.view'],
         keywords: 'battle pvp logs terminal combat matches',
@@ -118,26 +118,26 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'nav-support',
         path: '/support',
-        label: 'Live Support Desk',
-        description: 'Real-time player support chat & ticket replies',
+        label: 'Support',
+        description: 'Reply to live player support messages and tickets',
         icon: LifeBuoy,
         perms: ['support.chat'],
-        keywords: 'chat helpdesk ticket missive',
+        keywords: 'chat helpdesk ticket support messages',
       },
       {
         id: 'nav-balance',
         path: '/balance',
-        label: 'Balance & Releases',
-        description: 'Combat telemetry, balance outliers & game version releases',
+        label: 'Balance & Versions',
+        description: 'Review winrates, balance outliers, and publish game versions',
         icon: Scale,
         perms: ['balance.view', 'balance.manage'],
-        keywords: 'balance telemetry winrate pickrate patch version release',
+        keywords: 'balance winrate pickrate patch version release',
       },
       {
         id: 'nav-rewards',
         path: '/rewards',
         label: 'Quests & Rewards',
-        description: 'Manage live quests, milestones, reward grants & rule tester',
+        description: 'Manage quests, milestones, reward rules, and rule tester',
         icon: Award,
         perms: ['rewards.view', 'rewards.manage'],
         keywords: 'quests rewards milestones achievements rules tester claim',
@@ -145,8 +145,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'nav-events',
         path: '/events',
-        label: 'Live Events',
-        description: 'Manage Login 7 Days, X2 First Top-Up, Ascension & Website events',
+        label: 'Events',
+        description: 'Manage Login 7 Days, X2 First Top-Up, Ascension, and Website events',
         icon: CalendarClock,
         perms: ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
         keywords: 'events login 7 days x2 first topup bonus ascension visit cycle reactivate',
@@ -154,8 +154,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'nav-shops',
         path: '/shops',
-        label: 'In-Game Shops',
-        description: 'Manage Gem storefronts, event shops, daily hours & item purchase limits',
+        label: 'Shops',
+        description: 'Manage in-game Gem shops, schedules, and item purchase limits',
         icon: Store,
         perms: ['shops.manage'],
         keywords: 'shop store event gem catalog items daily weekly limit',
@@ -163,38 +163,38 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'nav-gacha',
         path: '/gacha',
-        label: 'Gacha & Banners',
-        description: 'Summon rotations, rate-up pools & drop-rate probability audits',
+        label: 'Gacha Banners',
+        description: 'Configure gacha banners, drop rates, pity, and schedules',
         icon: Sparkles,
         perms: ['gacha.manage'],
-        keywords: 'summon pool banner pity rates',
+        keywords: 'gacha banner pool pity rates',
       },
       {
         id: 'nav-content',
         path: '/content',
-        label: 'Game Content Codex',
-        description: 'Chapters, Hero Units, Weapons, Trinkets, Classes & Skills',
+        label: 'Game Content',
+        description: 'Manage Heroes, Chapters, Weapons, Trinkets, Classes, and Skills',
         icon: Database,
         perms: ['content.manage'],
-        keywords: 'cms units chapters weapons skills trinkets',
+        keywords: 'content units chapters weapons skills trinkets',
       },
       {
         id: 'nav-payments',
         path: '/payments',
-        label: 'PayOS & Top-Up Vault',
-        description: 'Settlement ledger, revenue analytics & storefront pack catalog',
+        label: 'Payments & Top-Up',
+        description: 'Track PayOS orders, revenue analytics, and top-up packs',
         icon: CreditCard,
         perms: ['payments.view'],
-        keywords: 'revenue orders topup packs payos treasury',
+        keywords: 'revenue orders topup packs payos payments',
       },
       {
         id: 'nav-security',
         path: '/security',
-        label: 'Security & RBAC',
-        description: 'Admin accounts, role permissions matrix, audit log & login history',
+        label: 'Security & Access',
+        description: 'Manage staff accounts, role permissions, audit logs, and login history',
         icon: ShieldAlert,
         perms: ['security.accounts', 'security.roles', 'security.audit'],
-        keywords: 'rbac roles audit trail login history admin',
+        keywords: 'roles permissions audit log login history staff admin',
       },
     ];
 
@@ -217,12 +217,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     const quickActions: CommandItem[] = [
       {
         id: 'act-theme',
-        label: mode === 'dark' ? 'Switch to Light Mode (Parchment)' : 'Switch to Dark Mode (Obsidian Gold)',
-        description: 'Toggle High Counsel visual theme immediately',
+        label: mode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+        description: 'Toggle light and dark theme',
         group: 'Quick Actions',
         icon: mode === 'dark' ? Sun : Moon,
         badge: 'Theme',
-        keywords: 'theme dark light mode parchment obsidian',
+        keywords: 'theme dark light mode',
         action: () => {
           toggleMode();
           onClose();
@@ -233,12 +233,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         label:
           density === 'compact'
             ? 'Switch Table Density to Comfortable'
-            : 'Switch Table Density to Compact (High-Density)',
-        description: 'Adjust row height and table compactness across all data consoles',
+            : 'Switch Table Density to Compact',
+        description: 'Adjust row spacing across all tables',
         group: 'Quick Actions',
         icon: density === 'compact' ? Rows2 : Rows3,
         badge: density === 'compact' ? 'Compact' : 'Comfortable',
-        keywords: 'density compact comfortable table rows zoom',
+        keywords: 'density compact comfortable table rows',
         action: () => {
           toggleDensity();
           onClose();
@@ -247,13 +247,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'act-ambient-fx',
         label: ambientFx
-          ? 'Disable Workspace Ambient FX (Clean Mode)'
-          : 'Enable Citadel Ambient FX (Embers & Sweep)',
-        description: 'Toggle floating golden embers and route light sweep inside the workspace',
+          ? 'Disable Background Animations'
+          : 'Enable Background Animations',
+        description: 'Toggle subtle background effects in the portal',
         group: 'Quick Actions',
         icon: Sparkles,
         badge: ambientFx ? 'FX: ON' : 'FX: OFF',
-        keywords: 'fx embers particles animation atmosphere motion',
+        keywords: 'fx animation background effects motion',
         action: () => {
           toggleAmbientFx();
           onClose();
@@ -261,12 +261,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: 'act-password',
-        label: 'Change Own Passcode',
-        description: 'Rotate your current counselor credentials',
+        label: 'Change Password',
+        description: 'Update your account password',
         group: 'Quick Actions',
         icon: KeyRound,
         badge: 'Security',
-        keywords: 'password passcode credentials security',
+        keywords: 'password credentials security',
         action: () => {
           onClose();
           onOpenChangePassword();
@@ -274,12 +274,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: 'act-topup-portal',
-        label: 'Open Player Web Top-Up Portal',
-        description: 'Launch live Web Top-Up storefront in a new tab',
+        label: 'Open Web Top-Up Store',
+        description: 'Open the player Web Top-Up page in a new tab',
         group: 'Quick Actions',
         icon: ExternalLink,
         badge: 'External',
-        keywords: 'web topup storefront external',
+        keywords: 'web topup store external',
         action: () => {
           window.open(WEB_TOPUP_URL, '_blank', 'noopener,noreferrer');
           onClose();
@@ -358,7 +358,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="High Counsel Command Palette"
+      aria-label="Admin Portal Command Palette"
       onClick={handleClose}
       className="fixed inset-0 z-[9999] flex items-start justify-center bg-black/65 backdrop-blur-md pt-[10dvh] px-4"
     >
@@ -427,7 +427,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
         <div className="flex items-center justify-between border-t border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-background-muted)_45%,transparent)] px-4 py-2 text-xs text-[var(--color-text-secondary)]">
           <span>↑↓ Navigate • Enter Open • / Focus Search</span>
-          <span className="font-mono">PactKeeper Workbench</span>
+          <span className="font-mono">PactKeeper Admin</span>
         </div>
       </div>
     </div>,

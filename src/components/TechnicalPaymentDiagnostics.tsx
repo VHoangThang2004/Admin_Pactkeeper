@@ -338,7 +338,7 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
       badgeVariant="info"
       icon={<Icon icon={CreditCard} size="md" color="info" />}
       title="PAYMENT ORDER DIAGNOSTICS"
-      subtitle="Investigate stuck PENDING/CANCELLED PayOS orders, run gateway reconciliation, and clear expired checkout sessions without exposing VND business revenue."
+      subtitle="Inspect stuck PENDING or CANCELLED PayOS orders, re-sync payment status, and cancel expired checkout links."
       meta={
         <HStack gap={2} vAlign="center" wrap="wrap">
           <Badge label="NON-FINANCIAL VIEW • VND HIDDEN" variant="info" />

@@ -168,7 +168,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
       if (roleLower === 'player') {
         const denyMsg =
-          'Access Denied! Account holds a standard Player role. High Counsel privilege is required.';
+          'Access Denied. Standard player accounts cannot sign in to the Admin Portal.';
         recordLoginAttempt({
           username: attemptedUsername,
           attemptedRole: selectedRole,
@@ -194,7 +194,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
       if (!token) {
         const noTokenMsg =
-          'Authentication succeeded but no authorization token was returned by the Gateway.';
+          'Sign-in succeeded, but the server did not return a session token.';
         recordLoginAttempt({
           username: attemptedUsername,
           attemptedRole: selectedRole,
@@ -212,7 +212,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
       const serverRole = normalizeCounselRole(rawRoleString);
       if (!serverRole && explicitPermissions.length === 0) {
         const unauthorizedMsg =
-          'Access Denied! Account role does not hold High Counsel portal permissions.';
+          'Access Denied. Your account does not have Admin Portal permissions.';
         recordLoginAttempt({
           username: resolvedUser,
           attemptedRole: selectedRole,
@@ -268,13 +268,13 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         if (status === 401 || status === 400) {
           failureMsg =
             apiMessage ||
-            `Invalid credentials for ${selectedRole}! Please verify your username and passcode.`;
+            `Invalid credentials for ${selectedRole}. Please check your username and password.`;
         } else if (status === 403) {
-          failureMsg = apiMessage || 'Access Denied! Account lacks High Counsel authorization.';
+          failureMsg = apiMessage || 'Access Denied. Your account is not authorized for this portal.';
         } else if (status === 500) {
-          failureMsg = 'Internal Server Error on Realm Gateway (500). Please try again shortly.';
+          failureMsg = 'Server error occurred. Please try again shortly.';
         } else {
-          failureMsg = apiMessage || `Authentication failed with status code ${status}.`;
+          failureMsg = apiMessage || `Sign-in failed (status ${status}).`;
         }
       }
       recordLoginAttempt({
@@ -332,7 +332,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                   className="pk-brand-logo-login"
                 />
                 <Heading level={1} type="display-2" className="font-cinzel pk-gold-text text-center">
-                  Pactkeeper Game Management
+                  PactKeeper Admin Portal
                 </Heading>
               </VStack>
             </div>

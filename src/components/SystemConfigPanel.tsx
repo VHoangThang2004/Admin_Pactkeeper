@@ -50,7 +50,7 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
 
   // Editable draft fields
   const [maintenanceMode, setMaintenanceMode] = useState<boolean>(false);
-  const [maintenanceTitle, setMaintenanceTitle] = useState<string>('Scheduled Realm Maintenance');
+  const [maintenanceTitle, setMaintenanceTitle] = useState<string>('Scheduled Server Maintenance');
   const [maintenanceMessage, setMaintenanceMessage] = useState<string>(
     'Pactkeeper servers are undergoing maintenance. Please check back shortly.',
   );
@@ -70,7 +70,7 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
   const hydrateDraft = useCallback((cfg: SystemConfig) => {
     setConfig(cfg);
     setMaintenanceMode(Boolean(cfg.maintenanceMode));
-    setMaintenanceTitle(cfg.maintenanceTitle || 'Scheduled Realm Maintenance');
+    setMaintenanceTitle(cfg.maintenanceTitle || 'Scheduled Server Maintenance');
     setMaintenanceMessage(cfg.maintenanceMessage || '');
     setEstimatedEndLocal(toLocalDatetimeInput(cfg.maintenanceEstimatedEndUtc));
     setMaxQueueSeconds(cfg.matchmakingMaxQueueSeconds ?? 120);
@@ -167,10 +167,10 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
             <Icon icon={Wrench} size="md" color="accent" />
             <VStack gap={0.5}>
               <Heading level={3} className="font-cinzel">
-                GLOBAL SYSTEM CONFIGURATION
+                SYSTEM CONFIGURATION
               </Heading>
               <Text type="supporting" size="xsm" color="secondary">
-                Persisted realm maintenance banner, matchmaking limits &amp; feature flags
+                Maintenance notice, matchmaking limits, and live feature toggles
                 {config?.updatedAt
                   ? ` • Updated ${new Date(config.updatedAt).toLocaleString()} by ${config.updatedBy}`
                   : ''}
@@ -180,7 +180,7 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
 
           <HStack gap={2} vAlign="center" wrap="wrap">
             <Badge
-              label={maintenanceMode ? 'MAINTENANCE ON' : 'REALM OPEN'}
+              label={maintenanceMode ? 'MAINTENANCE ON' : 'SERVER OPEN'}
               variant={maintenanceMode ? 'error' : 'success'}
             />
             {!canEdit && <Badge label="READ ONLY" variant="neutral" />}
@@ -362,7 +362,7 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
                   onChange={setEnableGachaSummons}
                 />
                 <Switch
-                  label="Enable Top-Up Storefront"
+                  label="Enable Top-Up Store"
                   value={enableTopUpStore}
                   isDisabled={!canEdit}
                   onChange={setEnableTopUpStore}

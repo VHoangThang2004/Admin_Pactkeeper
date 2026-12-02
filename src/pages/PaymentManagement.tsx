@@ -491,7 +491,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
         ),
       );
       showNotice(
-        `${pack.name} is now ${nextState ? 'available on storefront' : 'hidden from storefront'}.`,
+        `${pack.name} is now ${nextState ? 'visible in the store' : 'hidden from the store'}.`,
       );
     } catch {
       showNotice(`Failed to update availability for ${pack.name}.`, 'error');
@@ -1088,7 +1088,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
         {notice && (
           <Banner
             status={notice.status}
-            title={notice.status === 'error' ? 'Treasury Alert' : 'PayOS Ledger Notice'}
+            title={notice.status === 'error' ? 'Payment Error' : 'Payment Notice'}
             description={notice.text}
             isDismissable
             onDismiss={() => setNotice(null)}
@@ -1108,13 +1108,13 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
 
   return (
     <ConsolePage
-      badge="PAYOS GATEWAY & TREASURY"
+      badge="PAYMENTS & TOP-UP"
       badgeVariant="purple"
       icon={<Icon icon={CreditCard} size="lg" color="accent" />}
       meta={
         <HStack gap={2} vAlign="center" wrap="wrap">
           <Text type="code" size="xsm" color="secondary">
-            VND Settlement &amp; Crystal Catalog
+            PayOS Orders &amp; Top-Up Packs
           </Text>
           <Badge
             label={loading ? 'Orders: ...' : `${kpis.paidCount} Paid / ${dateScopedOrders.length}`}
@@ -1126,12 +1126,12 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
           />
         </HStack>
       }
-      title="PAYMENT & TOP-UP ADMINISTRATION"
-      subtitle="Monitor VND order settlement, revenue trajectories, and storefront crystal availability."
+      title="Payments & Top-Up"
+      subtitle="Track PayOS orders, VND revenue analytics, and top-up pack availability."
       actions={
         <HStack gap={2} vAlign="center" wrap="wrap">
           <Button
-            label="Open Storefront"
+            label="Web Top-Up Store"
             variant="secondary"
             size="sm"
             icon={<ExternalLink size={14} />}
@@ -1148,7 +1148,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
             onClick={handleExportCsv}
           />
           <Button
-            label={refreshing ? 'Syncing...' : 'Refresh Telemetry'}
+            label={refreshing ? 'Refreshing...' : 'Refresh'}
             variant="primary"
             size="sm"
             icon={<RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />}
@@ -1173,13 +1173,13 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               />
               <Tab
                 value="ledger"
-                label="PayOS Ledger"
+                label="Orders"
                 icon={<Icon icon={Receipt} />}
                 endContent={<Badge label={filteredOrders.length} variant="info" />}
               />
               <Tab
                 value="catalog"
-                label="Crystal Storefront"
+                label="Top-Up Packs"
                 icon={<Icon icon={Package} />}
                 endContent={<Badge label={packs.length} variant="yellow" />}
               />
@@ -1397,7 +1397,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               <VStack gap={1.5}>
                 <HStack justify="between" vAlign="center">
                   <Text type="label" size="xsm" color="secondary">
-                    Storefront Catalog
+                    Top-Up Packs
                   </Text>
                   <Icon icon={Package} size="md" color="accent" />
                 </HStack>
@@ -1643,7 +1643,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               <EmptyState
                 isCompact
                 icon={<Package size={24} />}
-                title="Synchronizing Storefront Packs..."
+                title="Loading Top-Up Packs..."
                 description="Fetching top-up crystal denominations and bundle manifests."
               />
             ) : filteredPacks.length === 0 ? (
@@ -1651,7 +1651,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
                 isCompact
                 icon={<Package size={24} />}
                 title="No Top-Up Packs in Category"
-                description="Switch categories to inspect other storefront denominations."
+                description="Switch categories to view other top-up packs."
               />
             ) : (
               <Grid columns={{ minWidth: 270, max: 3 }} gap={4} className="pk-kpi-strip">
@@ -2047,8 +2047,8 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               </div>
 
               <CheckboxInput
-                label="Available on Storefront (Active)"
-                description="Uncheck to keep this package saved in the catalog as Hidden."
+                label="Available in Store (Active)"
+                description="Uncheck to hide this package from the store."
                 value={packIsAvailable}
                 onChange={setPackIsAvailable}
               />

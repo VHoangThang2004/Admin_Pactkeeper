@@ -339,7 +339,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const presenceColumns: TableColumn<PresenceTableRow>[] = [
     {
       key: 'hero',
-      header: 'Hero & Account',
+      header: 'Player',
       width: proportional(2, { minWidth: 230 }),
       renderCell: (player) => (
         <VStack gap={0.5}>
@@ -377,7 +377,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     },
     {
       key: 'status',
-      header: 'Presence Status',
+      header: 'Status',
       width: pixel(175),
       renderCell: (player) => (
         <HStack gap={2} vAlign="center" wrap="wrap">
@@ -401,7 +401,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     },
     {
       key: 'location',
-      header: 'Active Realm Location',
+      header: 'Activity',
       width: proportional(2, { minWidth: 220 }),
       renderCell: (player) => (
         <Text type="code" size="xsm" color="secondary">
@@ -411,7 +411,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     },
     {
       key: 'telemetry',
-      header: 'Last Telemetry',
+      header: 'Last Active',
       width: pixel(155),
       align: 'end',
       renderCell: (player) => {
@@ -446,7 +446,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <HStack gap={2} vAlign="center">
             <Icon icon={Radio} size="md" color="success" />
             <VStack gap={0.5}>
-              <Heading level={3}>Real-Time Hero Presence Roster</Heading>
+              <Heading level={3}>Active Players</Heading>
               <Text type="supporting" size="sm" color="secondary">
                 Live player status synced from the game lobby
               </Text>
@@ -457,12 +457,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             {!rosterCollapsed && (
               <>
                 <TextInput
-                  label="Search Hero or Reference"
+                  label="Search player or ID"
                   isLabelHidden
                   value={searchQuery}
                   onChange={setSearchQuery}
                   startIcon={Search}
-                  placeholder="Search Hero or Ref..."
+                  placeholder="Search player or ID..."
                   hasClear
                   size="sm"
                   width={200}
@@ -500,14 +500,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             {validTrackedPlayers.length === 0 ? (
               <EmptyState
                 icon={<Icon icon={Users} size="lg" color="accent" />}
-                title="No active player sessions currently detected"
-                description="Gateway telemetry is listening for hero logins in real-time."
+                title="No active players online"
+                description="Online player sessions will appear here automatically."
               />
             ) : filteredPlayers.length === 0 ? (
               <EmptyState
                 icon={<Icon icon={Search} size="lg" color="secondary" />}
-                title="No heroes match the active filter"
-                description="Adjust the search query or switch presence state filter."
+                title="No players match the current filter"
+                description="Try clearing the search query or switching the status filter."
                 actions={
                   <Button
                     label="Reset Filter"
@@ -543,13 +543,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
             <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
               <Text type="code" size="sm" color="secondary" hasTabularNumbers>
-                Showing {filteredPlayers.length} of {validTrackedPlayers.length} Heroes across Realm
+                Showing {filteredPlayers.length} of {validTrackedPlayers.length} players
               </Text>
               {canViewPlayers && (
                 <Link href="/players">
                   <HStack gap={1} vAlign="center">
                     <Text weight="semibold" size="sm" color="accent">
-                      Manage in Accounts
+                      View All Players
                     </Text>
                     <Text size="sm" color="accent">
                       →
@@ -572,10 +572,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <Icon icon={Server} size="md" color="info" />
             <VStack gap={0.5}>
               <Heading level={3} className="font-cinzel">
-                INFRASTRUCTURE &amp; OPS PULSE
+                INFRASTRUCTURE STATUS
               </Heading>
               <Text type="supporting" size="xsm" color="secondary">
-                Server health, Game Ports &amp; emergency gates
+                Server health, game ports, and access controls
               </Text>
             </VStack>
           </HStack>
@@ -716,9 +716,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       <VStack gap={3}>
         <HStack justify="between" vAlign="center">
           <Heading level={3} className="font-cinzel">
-            REALM ARCHIVES &amp; HUB
+            GAME DATA SUMMARY
           </Heading>
-          <Badge label="Live Services" variant="info" />
+          <Badge label="Live" variant="info" />
         </HStack>
 
         <Grid columns={{ minWidth: 135, max: 2 }} gap={2}>
@@ -736,12 +736,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               {canManageContent ? (
                 <Link href="/content">
                   <Text size="xsm" color="accent">
-                    Open Codex →
+                    Open Content →
                   </Text>
                 </Link>
               ) : (
                 <Text type="code" size="xsm" color="secondary">
-                  Unit Codex
+                  Hero Catalog
                 </Text>
               )}
             </VStack>
@@ -751,7 +751,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <VStack gap={0.5}>
               <HStack justify="between" vAlign="center">
                 <Text type="label" size="xsm" color="secondary">
-                  Gacha Pools
+                  Gacha Banners
                 </Text>
                 <Icon icon={Gem} size="sm" color="accent" />
               </HStack>
@@ -784,7 +784,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 {chaptersCount}
               </Text>
               <Text type="code" size="xsm" color="secondary">
-                PvE Story
+                Story Mode
               </Text>
             </VStack>
           </Card>
@@ -793,7 +793,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <VStack gap={0.5}>
               <HStack justify="between" vAlign="center">
                 <Text type="label" size="xsm" color="secondary">
-                  Lobby Hub
+                  Lobby Service
                 </Text>
                 <Icon icon={Server} size="sm" color="info" />
               </HStack>
@@ -801,7 +801,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <StatusDot
                   variant={hubState === 'connected' ? 'success' : 'warning'}
                   isPulsing={hubState === 'connected'}
-                  label={hubState === 'connected' ? 'Hub Connected' : 'Polling Fallback'}
+                  label={hubState === 'connected' ? 'Connected' : 'Polling'}
                 />
                 <Text size="sm" weight="bold" type="code">
                   {hubState === 'connected' ? 'LIVE' : 'POLL'}
@@ -810,12 +810,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               {canViewSupport ? (
                 <Link href="/support">
                   <Text type="code" size="xsm" color="accent">
-                    Support Desk →
+                    Open Support →
                   </Text>
                 </Link>
               ) : (
                 <Text type="code" size="xsm" color="secondary">
-                  Lobby Service
+                  Live Sync
                 </Text>
               )}
             </VStack>
@@ -827,14 +827,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   return (
     <ConsolePage
-      badge="TACTICAL COMMAND HQ"
+      badge="OVERVIEW"
       badgeVariant="yellow"
       icon={<Icon icon={Crown} size="md" color="accent" />}
-      title={isTechSupport ? 'REALM OPERATIONS OVERVIEW' : 'TREASURY & REALM COMMAND'}
+      title="Dashboard"
       subtitle={
         isTechSupport
-          ? 'Live player concurrency, match activity, and quick pulse into Infrastructure & Ops.'
-          : 'Executive telemetry across player concurrency, PayOS settlements, live roster, and game archives.'
+          ? 'Online players, active matches, and server health overview.'
+          : 'Online players, PayOS revenue summary, active matches, and server status.'
       }
       meta={
         <HStack gap={2} vAlign="center" wrap="wrap">
@@ -842,10 +842,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <StatusDot
               variant={gatewayLive ? 'success' : 'error'}
               isPulsing={gatewayLive}
-              label={gatewayLive ? 'Gateway Reachable' : 'Gateway Unreachable'}
+              label={gatewayLive ? 'Server Online' : 'Server Offline'}
             />
             <Text type="code" size="xsm" color="secondary">
-              {gatewayLive ? 'Gateway Live' : 'Gateway Offline'}
+              {gatewayLive ? 'Server Online' : 'Server Offline'}
             </Text>
           </HStack>
           {serverState.loginBlocked && <Badge label="LOGIN BLOCKED" variant="error" />}
@@ -860,7 +860,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               variant="secondary"
               size="md"
               icon={<Icon icon={Server} />}
-              label="Infrastructure & Ops"
+              label="Infrastructure"
             />
           )}
           <Button
@@ -868,17 +868,17 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             size="md"
             isLoading={loading}
             icon={<Icon icon={RotateCcw} />}
-            label="Sync Data"
+            label="Refresh"
             onClick={fetchRealTelemetry}
           />
         </HStack>
       }
       toolbar={
         <TabList value={activeView} onChange={handleTabChange} role="tablist">
-          <Tab value="overview" label="Command Overview" icon={<Icon icon={Activity} />} />
+          <Tab value="overview" label="Overview" icon={<Icon icon={Activity} />} />
           <Tab
             value="roster"
-            label="Live Hero Roster"
+            label="Active Players"
             icon={<Icon icon={Users} />}
             endContent={<Badge label={validTrackedPlayers.length} variant="neutral" />}
           />
@@ -913,7 +913,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <HStack justify="between" vAlign="center" wrap="wrap" gap={4}>
                   <VStack gap={1}>
                     <Text type="label" size="sm" color="secondary" weight="semibold">
-                      Realm Treasury Revenue (PayOS Ledger)
+                      Total Revenue (PayOS)
                     </Text>
                     <HStack gap={3} vAlign="center" wrap="wrap">
                       <span className="text-3xl font-bold tracking-tight pk-tabular text-[var(--color-text-primary)]">
@@ -922,16 +922,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                           VND
                         </span>
                       </span>
-                      <Badge label={`${settlementConversionPct}% Settled`} variant="success" />
+                      <Badge label={`${settlementConversionPct}% Paid`} variant="success" />
                     </HStack>
                   </VStack>
                   <HStack gap={3} vAlign="center" wrap="wrap">
                     <VStack gap={0.5} hAlign="end">
                       <Text size="sm" weight="semibold" className="pk-tabular">
-                        {paidOrdersCount} / {totalOrdersCount} Completed Receipts
+                        {paidOrdersCount} / {totalOrdersCount} Paid Orders
                       </Text>
                       <Text type="supporting" size="sm" color="secondary">
-                        {packsCount} Store Packs • PayOS Gateway Live
+                        {packsCount} Top-Up Packs • PayOS Active
                       </Text>
                     </VStack>
                     <Button
@@ -939,7 +939,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       variant="primary"
                       size="sm"
                       icon={<Icon icon={TrendingUp} />}
-                      label="Open Treasury"
+                      label="View Payments"
                     />
                   </HStack>
                 </HStack>
@@ -1093,7 +1093,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     <HStack justify="between" vAlign="start">
                       <VStack gap={0.5}>
                         <Text type="label" size="sm" color="secondary" weight="medium">
-                          Treasury Receipts
+                          Paid Orders
                         </Text>
                         <span className="text-2xl font-bold tracking-tight pk-tabular">
                           {paidOrdersCount}{' '}
@@ -1106,9 +1106,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     </HStack>
                     <HStack justify="between" vAlign="center">
                       <Text type="supporting" size="sm" color="secondary" className="pk-tabular">
-                        {totalOrdersCount} Orders
+                        {totalOrdersCount} Total Orders
                       </Text>
-                      <Button href="/payments" variant="ghost" size="sm" label="Ledger" />
+                      <Button href="/payments" variant="ghost" size="sm" label="View" />
                     </HStack>
                   </VStack>
                 </Card>

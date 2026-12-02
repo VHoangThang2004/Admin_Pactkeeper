@@ -162,7 +162,7 @@ export const LogTerminalView: React.FC<LogTerminalViewProps> = ({
         </HStack>
         <StackItem size="static">
           <Text type="code" size="xsm" color="secondary">
-            Dedicated Match Server • PactKeeper High Counsel
+            Match Server Logs • PactKeeper Admin
           </Text>
         </StackItem>
       </HStack>

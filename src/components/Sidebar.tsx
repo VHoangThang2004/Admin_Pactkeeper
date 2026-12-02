@@ -48,42 +48,42 @@ interface NavItemDef {
 const NAV_ITEMS: NavItemDef[] = [
   {
     path: '/',
-    label: 'Dashboard Overview',
+    label: 'Dashboard',
     icon: LayoutDashboard,
     permissions: ['dashboard.view'],
     group: 'operations',
   },
   {
     path: '/infrastructure',
-    label: 'Infrastructure & Ops',
+    label: 'Infrastructure',
     icon: Server,
     permissions: ['dashboard.view', 'server.killswitch', 'system.config'],
     group: 'operations',
   },
   {
     path: '/players',
-    label: 'Player Management',
+    label: 'Players',
     icon: Users,
     permissions: ['players.view'],
     group: 'operations',
   },
   {
     path: '/matches',
-    label: 'Match Supervision',
+    label: 'Matches',
     icon: Swords,
     permissions: ['matches.view'],
     group: 'operations',
   },
   {
     path: '/support',
-    label: 'Live Support Desk',
+    label: 'Support',
     icon: LifeBuoy,
     permissions: ['support.chat'],
     group: 'operations',
   },
   {
     path: '/balance',
-    label: 'Balance & Releases',
+    label: 'Balance & Versions',
     icon: Scale,
     permissions: ['balance.view', 'balance.manage'],
     group: 'liveops',
@@ -97,42 +97,42 @@ const NAV_ITEMS: NavItemDef[] = [
   },
   {
     path: '/events',
-    label: 'Live Events',
+    label: 'Events',
     icon: CalendarClock,
     permissions: ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
     group: 'liveops',
   },
   {
     path: '/shops',
-    label: 'In-Game Shops',
+    label: 'Shops',
     icon: Store,
     permissions: ['shops.manage'],
     group: 'liveops',
   },
   {
     path: '/gacha',
-    label: 'Gacha & Banners',
+    label: 'Gacha Banners',
     icon: Sparkles,
     permissions: ['gacha.manage'],
     group: 'liveops',
   },
   {
     path: '/content',
-    label: 'Game Content Codex',
+    label: 'Game Content',
     icon: Database,
     permissions: ['content.manage'],
     group: 'liveops',
   },
   {
     path: '/payments',
-    label: 'PayOS & Top-Up Vault',
+    label: 'Payments & Top-Up',
     icon: CreditCard,
     permissions: ['payments.view', 'payments.troubleshoot'],
     group: 'liveops',
   },
   {
     path: '/security',
-    label: 'Security & RBAC',
+    label: 'Security & Access',
     icon: ShieldAlert,
     permissions: ['security.accounts', 'security.roles', 'security.audit'],
     group: 'governance',
@@ -141,10 +141,10 @@ const NAV_ITEMS: NavItemDef[] = [
 
 function getRoleDeskLabel(role: string): string {
   const normalized = role.toLowerCase();
-  if (normalized.includes('mod')) return 'Moderator Desk';
-  if (normalized.includes('tech') || normalized.includes('support')) return 'Technical Support';
-  if (normalized.includes('finance') || normalized.includes('auditor')) return 'Finance Counsel';
-  return 'High Counsel';
+  if (normalized.includes('mod')) return 'Moderator';
+  if (normalized.includes('tech') || normalized.includes('support')) return 'Tech Support';
+  if (normalized.includes('finance') || normalized.includes('auditor')) return 'Finance';
+  return 'Admin';
 }
 
 function getRoleBadgeVariant(role: string): 'yellow' | 'cyan' | 'purple' | 'blue' {
@@ -189,13 +189,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout })
           <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-background-card)] px-3 py-2.5">
             <HStack gap={2} vAlign="center" justify="between">
               <HStack gap={1.5} vAlign="center">
-                <StatusDot variant="success" label="Realm cluster live" isPulsing />
+                <StatusDot variant="success" label="Game server online" isPulsing />
                 <Text type="supporting" size="sm" weight="semibold" color="primary">
-                  Cluster Live
+                  Server Online
                 </Text>
               </HStack>
               <Text type="code" size="sm" color="secondary">
-                Online
+                Live
               </Text>
             </HStack>
           </div>
@@ -212,7 +212,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout })
       }
     >
       {opItems.length > 0 && (
-        <SideNavSection title="Command Operations">
+        <SideNavSection title="Operations">
           {opItems.map((item) => (
             <SideNavItem
               key={item.path}
@@ -226,7 +226,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout })
       )}
 
       {liveOpsItems.length > 0 && (
-        <SideNavSection title="LiveOps & Economy">
+        <SideNavSection title="Game Management">
           {liveOpsItems.map((item) => (
             <SideNavItem
               key={item.path}
@@ -240,7 +240,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout })
       )}
 
       {govItems.length > 0 && (
-        <SideNavSection title="Governance">
+        <SideNavSection title="Security">
           {govItems.map((item) => (
             <SideNavItem
               key={item.path}
