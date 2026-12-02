@@ -942,7 +942,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
     {
       key: 'orderCode',
       header: 'Order Code',
-      width: proportional(1.4, { minWidth: 165 }),
+      width: proportional(1.4, { minWidth: 180 }),
       renderCell: (row) => {
         const order = row as unknown as PurchaseOrder;
         const orderCodeStr = String(order.orderCode);
@@ -971,7 +971,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
     {
       key: 'player',
       header: 'Player',
-      width: proportional(1.5, { minWidth: 190 }),
+      width: proportional(1.5, { minWidth: 200 }),
       renderCell: (row) => {
         const order = row as unknown as PurchaseOrder;
         const username = playerNames[order.playerId];
@@ -1000,7 +1000,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
     {
       key: 'pack',
       header: 'Pack',
-      width: proportional(1.3, { minWidth: 170 }),
+      width: proportional(1.3, { minWidth: 185 }),
       renderCell: (row) => {
         const order = row as unknown as PurchaseOrder;
         const pack = resolvePack(order.packId);
@@ -1021,12 +1021,12 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
     {
       key: 'amount',
       header: 'Amount (VND)',
-      width: pixel(155),
+      width: pixel(165),
       align: 'end',
       renderCell: (row) => {
         const order = row as unknown as PurchaseOrder;
         return (
-          <Text type="code" weight="bold" hasTabularNumbers>
+          <Text type="code" weight="bold" hasTabularNumbers className="whitespace-nowrap">
             {formatVnd(order.amount)}
           </Text>
         );
@@ -1035,7 +1035,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
     {
       key: 'status',
       header: 'Status',
-      width: pixel(120),
+      width: pixel(135),
       renderCell: (row) => {
         const order = row as unknown as PurchaseOrder;
         const badgeMeta = getOrderStatusBadge(order.status);
@@ -1045,11 +1045,11 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
     {
       key: 'timestamp',
       header: 'Timestamp',
-      width: pixel(175),
+      width: pixel(185),
       renderCell: (row) => {
         const order = row as unknown as PurchaseOrder;
         return (
-          <Text type="code" size="xsm" color="secondary">
+          <Text type="code" size="xsm" color="secondary" className="whitespace-nowrap">
             {formatDateTime(order.createdAt)}
           </Text>
         );
@@ -1058,7 +1058,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
     {
       key: 'actions',
       header: 'Receipt',
-      width: pixel(135),
+      width: pixel(145),
       align: 'end',
       renderCell: (row) => {
         const order = row as unknown as PurchaseOrder;
@@ -1536,20 +1536,22 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               </HStack>
 
               <div className="pk-table-scroll rounded-lg border border-[var(--color-border-subtle)]">
-                <Table
-                  columns={orderColumns}
-                  data={loading ? [] : (recentOrdersPreview as OrderTableRow[])}
-                  idKey="id"
-                  density="compact"
-                  emptyState={
-                    <EmptyState
-                      isCompact
-                      icon={<Receipt size={24} />}
-                      title={loading ? 'Synchronizing PayOS...' : 'No Recent PayOS Orders'}
-                      description="No transactions matched the active timeframe."
-                    />
-                  }
-                />
+                <div className="min-w-[1200px]">
+                  <Table
+                    columns={orderColumns}
+                    data={loading ? [] : (recentOrdersPreview as OrderTableRow[])}
+                    idKey="id"
+                    density="compact"
+                    emptyState={
+                      <EmptyState
+                        isCompact
+                        icon={<Receipt size={24} />}
+                        title={loading ? 'Synchronizing PayOS...' : 'No Recent PayOS Orders'}
+                        description="No transactions matched the active timeframe."
+                      />
+                    }
+                  />
+                </div>
               </div>
             </VStack>
           </Card>
@@ -1561,25 +1563,27 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
         <div key="payment-tab-ledger" className="pk-tab-panel">
           <Card padding={0} className="overflow-hidden">
             <div className="pk-scrollable-panel pk-sticky-table">
-              <Table
-                columns={orderColumns}
-                data={loading ? [] : (displayedOrders as OrderTableRow[])}
-                idKey="id"
-                density="balanced"
-                aria-label="PayOS Transaction Ledger"
-                emptyState={
-                  <EmptyState
-                    isCompact
-                    icon={<Receipt size={24} />}
-                    title={loading ? 'Synchronizing PayOS Transactions...' : 'No PayOS Orders Match Filters'}
-                    description={
-                      loading
-                        ? 'Fetching latest settlement receipts and player mappings.'
-                        : 'Try clearing the search query or widening the date range.'
-                    }
-                  />
-                }
-              />
+              <div className="min-w-[1200px]">
+                <Table
+                  columns={orderColumns}
+                  data={loading ? [] : (displayedOrders as OrderTableRow[])}
+                  idKey="id"
+                  density="balanced"
+                  aria-label="PayOS Transaction Ledger"
+                  emptyState={
+                    <EmptyState
+                      isCompact
+                      icon={<Receipt size={24} />}
+                      title={loading ? 'Synchronizing PayOS Transactions...' : 'No PayOS Orders Match Filters'}
+                      description={
+                        loading
+                          ? 'Fetching latest settlement receipts and player mappings.'
+                          : 'Try clearing the search query or widening the date range.'
+                      }
+                    />
+                  }
+                />
+              </div>
             </div>
             <div className="pk-scroll-footer">
               <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>

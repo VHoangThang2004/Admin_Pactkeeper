@@ -219,9 +219,9 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
       {
         key: 'route',
         header: 'Service Route',
-        width: proportional(2.5, { minWidth: 240 }),
+        width: proportional(2, { minWidth: 260 }),
         renderCell: (row) => (
-          <Text type="code" size="xsm" weight="semibold">
+          <Text type="code" size="xsm" weight="semibold" className="whitespace-nowrap">
             {row.route}
           </Text>
         ),
@@ -229,36 +229,42 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
       {
         key: 'requests',
         header: 'Requests',
-        width: pixel(100),
+        width: pixel(115),
         align: 'end',
         renderCell: (row) => (
-          <Text type="code" size="xsm" hasTabularNumbers>
+          <Text type="code" size="xsm" hasTabularNumbers className="whitespace-nowrap">
             {row.totalRequests.toLocaleString()}
           </Text>
         ),
       },
       {
-        key: 'errors',
-        header: 'Client / Server Errors',
-        width: pixel(165),
+        key: 'clientErrors',
+        header: 'Client Errors',
+        width: pixel(145),
         align: 'end',
         renderCell: (row) => (
-          <HStack gap={1} hAlign="end" vAlign="center">
-            <Badge
-              label={`Client: ${row.error4xxCount}`}
-              variant={row.error4xxCount > 0 ? 'warning' : 'neutral'}
-            />
-            <Badge
-              label={`Server: ${row.error5xxCount}`}
-              variant={row.error5xxCount > 0 ? 'error' : 'neutral'}
-            />
-          </HStack>
+          <Badge
+            label={row.error4xxCount.toLocaleString()}
+            variant={row.error4xxCount > 0 ? 'warning' : 'neutral'}
+          />
+        ),
+      },
+      {
+        key: 'serverErrors',
+        header: 'Server Errors',
+        width: pixel(150),
+        align: 'end',
+        renderCell: (row) => (
+          <Badge
+            label={row.error5xxCount.toLocaleString()}
+            variant={row.error5xxCount > 0 ? 'error' : 'neutral'}
+          />
         ),
       },
       {
         key: 'rate',
         header: 'Error %',
-        width: pixel(95),
+        width: pixel(120),
         align: 'end',
         renderCell: (row) => (
           <Badge
@@ -276,10 +282,16 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
       {
         key: 'latency',
         header: 'Avg / Max ms',
-        width: pixel(145),
+        width: pixel(210),
         align: 'end',
         renderCell: (row) => (
-          <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+          <Text
+            type="code"
+            size="xsm"
+            color="secondary"
+            hasTabularNumbers
+            className="whitespace-nowrap"
+          >
             {row.avgLatencyMs.toFixed(1)} / {row.maxLatencyMs.toFixed(0)} ms
           </Text>
         ),
@@ -323,7 +335,7 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
                 {summary?.loginErrorsCount ?? 0}
               </Text>
               <Text type="supporting" size="xsm" color="secondary">
-                Failed Steam, Google &amp; account sign-ins
+                Steam, Google &amp; account sign-ins
               </Text>
             </VStack>
           </Card>
@@ -456,15 +468,17 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
                 No server traffic recorded yet since last restart.
               </Text>
             ) : (
-              <div className="rounded-lg border border-[var(--color-border)] pk-scrollable-panel max-h-[280px]">
-                <Table
-                  data={api.topRoutes as RouteMetricRow[]}
-                  columns={routeColumns}
-                  idKey="route"
-                  density="compact"
-                  dividers="rows"
-                  hasHover
-                />
+              <div className="rounded-lg border border-[var(--color-border)] pk-scrollable-panel max-h-[320px]">
+                <div className="min-w-[1000px]">
+                  <Table
+                    data={api.topRoutes as RouteMetricRow[]}
+                    columns={routeColumns}
+                    idKey="route"
+                    density="compact"
+                    dividers="rows"
+                    hasHover
+                  />
+                </div>
               </div>
             )}
           </VStack>
@@ -531,7 +545,7 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
               onChange={(val) => setCategoryFilter(val as CategoryFilter)}
               variant="secondary"
               size="sm"
-              width={175}
+              width={215}
             />
 
             <SegmentedControl
@@ -555,7 +569,7 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
               onChange={(val) => setLimit(Number(val))}
               variant="secondary"
               size="sm"
-              width={136}
+              width={165}
             />
           </div>
 

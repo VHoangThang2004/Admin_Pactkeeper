@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Clock,
   Lock,
   Network,
   Power,
@@ -20,6 +21,8 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { Selector } from '@astryxdesign/core/Selector';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Table, pixel, proportional, type TableColumn } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -31,6 +34,14 @@ import { forceStopSingleMatch } from '../services/technicalDiagnosticsService';
 import type { GamePortInfo, ServerHealthMatchServer } from '../types';
 
 type PortFilter = 'ALL' | 'FREE' | 'IN_USE' | 'LOCKED' | 'ORPHAN';
+
+const AUTO_REFRESH_OPTIONS = [
+  { value: '0', label: 'Auto: Off' },
+  { value: '5', label: 'Auto: 5s' },
+  { value: '10', label: 'Auto: 10s' },
+  { value: '15', label: 'Auto: 15s' },
+  { value: '30', label: 'Auto: 30s' },
+];
 
 interface MergedPortRow extends GamePortInfo, Record<string, unknown> {
   process?: ServerHealthMatchServer;
@@ -45,6 +56,7 @@ interface GamePortsPanelProps {
   canForceStop: boolean;
   canViewLogs: boolean;
   onRefresh: () => void;
+  onSilentRefresh?: () => Promise<void> | void;
   onPortMutated?: () => Promise<void> | void;
 }
 
@@ -63,10 +75,12 @@ export const GamePortsPanel: React.FC<GamePortsPanelProps> = ({
   canForceStop,
   canViewLogs,
   onRefresh,
+  onSilentRefresh,
   onPortMutated,
 }) => {
   const [filter, setFilter] = useState<PortFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [autoRefreshSec, setAutoRefreshSec] = useState<number>(10);
   const [notice, setNotice] = useState<{ status: 'success' | 'error'; text: string } | null>(null);
 
   const [pendingPortToggle, setPendingPortToggle] = useState<{
@@ -82,6 +96,22 @@ export const GamePortsPanel: React.FC<GamePortsPanelProps> = ({
   } | null>(null);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (autoRefreshSec <= 0) return;
+    if (pendingPortToggle || pendingForceStop) return;
+
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      if (onSilentRefresh) {
+        void onSilentRefresh();
+      } else {
+        onRefresh();
+      }
+    }, autoRefreshSec * 1000);
+
+    return () => window.clearInterval(timer);
+  }, [autoRefreshSec, pendingPortToggle, pendingForceStop, onSilentRefresh, onRefresh]);
 
   const mergedRows = useMemo<MergedPortRow[]>(() => {
     const procByPort = new Map<number, ServerHealthMatchServer>();
@@ -200,10 +230,10 @@ export const GamePortsPanel: React.FC<GamePortsPanelProps> = ({
       {
         key: 'port',
         header: 'Game Port',
-        width: pixel(120),
+        width: pixel(125),
         renderCell: (row) => (
           <HStack gap={1.5} vAlign="center">
-            <Text type="code" size="sm" weight="bold" hasTabularNumbers>
+            <Text type="code" size="sm" weight="bold" hasTabularNumbers className="whitespace-nowrap">
               :{row.port}
             </Text>
           </HStack>
@@ -212,7 +242,7 @@ export const GamePortsPanel: React.FC<GamePortsPanelProps> = ({
       {
         key: 'lock',
         header: 'Allocation Gate',
-        width: pixel(135),
+        width: pixel(160),
         renderCell: (row) => (
           <Badge
             label={row.locked ? 'LOCKED' : 'UNLOCKED'}
@@ -373,6 +403,18 @@ export const GamePortsPanel: React.FC<GamePortsPanelProps> = ({
           </HStack>
 
           <HStack gap={2} vAlign="center" wrap="wrap">
+            {autoRefreshSec > 0 && (
+              <HStack gap={1} vAlign="center">
+                <StatusDot
+                  variant="success"
+                  isPulsing
+                  label={`Auto-refreshing every ${autoRefreshSec}s`}
+                />
+                <Text type="code" size="xsm" color="secondary">
+                  Live {autoRefreshSec}s
+                </Text>
+              </HStack>
+            )}
             <Badge
               label={`${counts.unlockedFree} Free / ${counts.total - counts.locked} Unlocked`}
               variant={counts.unlockedFree > 0 ? 'success' : 'warning'}
@@ -385,6 +427,17 @@ export const GamePortsPanel: React.FC<GamePortsPanelProps> = ({
               />
             )}
             {!canManagePorts && <Badge label="READ ONLY" variant="neutral" />}
+            <Selector
+              label="Auto-refresh interval"
+              isLabelHidden
+              startIcon={Clock}
+              options={AUTO_REFRESH_OPTIONS}
+              value={String(autoRefreshSec)}
+              onChange={(val) => setAutoRefreshSec(Number(val))}
+              variant="secondary"
+              size="sm"
+              width={148}
+            />
             <Button
               variant="secondary"
               size="sm"
@@ -547,14 +600,16 @@ export const GamePortsPanel: React.FC<GamePortsPanelProps> = ({
           />
         ) : (
           <div className="rounded-lg border border-[var(--color-border)] pk-scrollable-panel max-h-[460px]">
-            <Table
-              data={filteredRows}
-              columns={columns}
-              idKey="port"
-              density="compact"
-              dividers="rows"
-              hasHover
-            />
+            <div className="min-w-[960px]">
+              <Table
+                data={filteredRows}
+                columns={columns}
+                idKey="port"
+                density="compact"
+                dividers="rows"
+                hasHover
+              />
+            </div>
           </div>
         )}
       </VStack>

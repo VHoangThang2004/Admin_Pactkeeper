@@ -628,7 +628,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
     {
       key: 'level',
       header: 'Level & EXP',
-      width: pixel(130),
+      width: pixel(150),
       renderCell: (player) => (
         <VStack gap={1}>
           <Badge label={`LV. ${player.level}`} variant="yellow" />
@@ -641,7 +641,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
     {
       key: 'currencies',
       header: 'Currencies',
-      width: pixel(155),
+      width: pixel(170),
       renderCell: (player) => {
         const goldText = (player.gold ?? 0).toLocaleString();
         const gemsText = (player.gems ?? 0).toLocaleString();
@@ -684,7 +684,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
     {
       key: 'presence',
       header: 'Presence Status',
-      width: pixel(165),
+      width: pixel(185),
       renderCell: (player) => (
         <HStack gap={2} vAlign="center" wrap="wrap">
           <Badge
@@ -723,8 +723,8 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
     },
     {
       key: 'telemetry',
-      header: 'Last Telemetry',
-      width: pixel(155),
+      header: 'Last Active',
+      width: pixel(165),
       renderCell: (player) => {
         const formatted = formatTelemetryTimestamp(player.lastLogin);
         return (
@@ -744,8 +744,8 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
     },
     {
       key: 'standing',
-      header: 'Standing',
-      width: pixel(145),
+      header: 'Account Status',
+      width: pixel(160),
       renderCell: (player) =>
         player.isBanned ? (
           <Badge label="EXILED" variant="error" icon={<Icon icon={UserX} />} />
@@ -756,7 +756,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
     {
       key: 'actions',
       header: 'Actions',
-      width: pixel(145),
+      width: pixel(165),
       align: 'end',
       renderCell: (player) => (
         <HStack gap={2} hAlign="end" vAlign="center">
@@ -1025,14 +1025,16 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
               )
             }
           >
-            <Table
-              data={paginatedPlayers as PlayerTableRow[]}
-              columns={columns}
-              idKey="playerId"
-              density="balanced"
-              dividers="rows"
-              hasHover
-            />
+            <div className="min-w-[1460px]">
+              <Table
+                data={paginatedPlayers as PlayerTableRow[]}
+                columns={columns}
+                idKey="playerId"
+                density="balanced"
+                dividers="rows"
+                hasHover
+              />
+            </div>
           </ScrollableDataPanel>
         )}
       </VStack>

@@ -685,6 +685,7 @@
     border-bottom: 2px solid var(--color-border);
     text-align: center !important;
     vertical-align: middle !important;
+    white-space: nowrap;
     font-weight: 600;
     padding: 0.65rem 0.85rem !important;
   }

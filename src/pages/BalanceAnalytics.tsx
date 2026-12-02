@@ -445,9 +445,9 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       {
         key: 'name',
         header: 'Entity',
-        width: proportional(1.5, { minWidth: 170 }),
+        width: proportional(1.5, { minWidth: 190 }),
         renderCell: (row) => (
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 whitespace-nowrap">
             <Text size="sm" weight="semibold">
               {row.name}
             </Text>
@@ -460,7 +460,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       {
         key: 'winRate',
         header: 'Winrate',
-        width: proportional(1.6, { minWidth: 195 }),
+        width: proportional(1.6, { minWidth: 215 }),
         renderCell: (row) => {
           const badge = getWinrateBadge(row);
           const highlighted = isOutOfBalance(row);
@@ -497,9 +497,9 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       {
         key: 'pickRate',
         header: 'Pickrate / Picks',
-        width: proportional(1.15, { minWidth: 140 }),
+        width: proportional(1.15, { minWidth: 175 }),
         renderCell: (row) => (
-          <div className="flex flex-col items-start leading-tight">
+          <div className="flex flex-col items-start leading-tight whitespace-nowrap">
             <Text size="sm" weight="medium" hasTabularNumbers>
               {row.pickRate.toFixed(1)}%
             </Text>
@@ -512,9 +512,9 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       {
         key: 'avgDamage',
         header: 'Avg Damage',
-        width: proportional(0.85, { minWidth: 105 }),
+        width: proportional(0.9, { minWidth: 145 }),
         renderCell: (row) => (
-          <div className="flex flex-col items-start leading-tight">
+          <div className="flex flex-col items-start leading-tight whitespace-nowrap">
             <Text size="sm" weight="medium" hasTabularNumbers>
               {row.avgDamage.toLocaleString(undefined, { maximumFractionDigits: 1 })}
             </Text>
@@ -529,9 +529,9 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       {
         key: 'impact',
         header: 'Survival / Kills',
-        width: proportional(1.0, { minWidth: 120 }),
+        width: proportional(1.0, { minWidth: 165 }),
         renderCell: (row) => (
-          <div className="flex flex-col items-start leading-tight">
+          <div className="flex flex-col items-start leading-tight whitespace-nowrap">
             <Text size="sm" color="secondary" hasTabularNumbers>
               {typeof row.survivalRate === 'number'
                 ? `${row.survivalRate.toFixed(1)}% alive`
@@ -548,7 +548,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       {
         key: 'actions',
         header: 'Action',
-        width: pixel(135),
+        width: pixel(145),
         renderCell: (row) => {
           const isSkill = row.entityType === 'skill';
           if (isSkill) {
@@ -953,14 +953,16 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                   />
                 ) : (
                   <div className="pk-scrollable-panel pk-sticky-table rounded-lg border border-[var(--color-border-subtle)]">
-                    <Table
-                      data={filteredMetrics}
-                      columns={telemetryColumns}
-                      idKey="_rowKey"
-                      density="balanced"
-                      dividers="rows"
-                      hasHover
-                    />
+                    <div className="min-w-[1040px]">
+                      <Table
+                        data={filteredMetrics}
+                        columns={telemetryColumns}
+                        idKey="_rowKey"
+                        density="balanced"
+                        dividers="rows"
+                        hasHover
+                      />
+                    </div>
                   </div>
                 )}
               </VStack>

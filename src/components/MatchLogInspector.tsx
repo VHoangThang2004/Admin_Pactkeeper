@@ -635,7 +635,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                     onChange={(val) => setDisplayLimit(val === 'ALL' ? 'ALL' : Number(val))}
                     variant="secondary"
                     size="sm"
-                    width={136}
+                    width={155}
                   />
                   <IconButton
                     label="Rescan server log files"
@@ -691,7 +691,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                   onChange={(val) => setModeFilter(val as ModeFilter)}
                   variant="secondary"
                   size="sm"
-                  width={112}
+                  width={132}
                 />
               </div>
             </VStack>

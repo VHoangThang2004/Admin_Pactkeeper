@@ -528,14 +528,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     : 'pk-scrollable-panel pk-sticky-table max-h-[480px]'
                 }`}
               >
-                <Table
-                  data={filteredPlayers as PresenceTableRow[]}
-                  columns={presenceColumns}
-                  idKey="playerId"
-                  density="balanced"
-                  dividers="rows"
-                  hasHover
-                />
+                <div className="min-w-[820px]">
+                  <Table
+                    data={filteredPlayers as PresenceTableRow[]}
+                    columns={presenceColumns}
+                    idKey="playerId"
+                    density="balanced"
+                    dividers="rows"
+                    hasHover
+                  />
+                </div>
               </div>
             )}
 

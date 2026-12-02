@@ -864,7 +864,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'username',
         header: 'Account',
-        width: proportional(2, { minWidth: 180 }),
+        width: proportional(2, { minWidth: 200 }),
         renderCell: (row) => {
           const isSelf = row.username.toLowerCase() === currentUsername.toLowerCase();
           return (
@@ -885,7 +885,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'role',
         header: 'Role',
-        width: pixel(190),
+        width: pixel(195),
         renderCell: (row) => (
           <Badge variant={getRoleBadgeVariant(String(row.role))} label={String(row.role)} />
         ),
@@ -893,7 +893,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'status',
         header: 'Status',
-        width: pixel(120),
+        width: pixel(135),
         renderCell: (row) => (
           <Badge
             variant={ACCOUNT_STATUS_BADGE_MAP[row.status] ?? 'neutral'}
@@ -904,9 +904,9 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'lastLoginAt',
         header: 'Last Login',
-        width: proportional(1.4, { minWidth: 170 }),
+        width: proportional(1.4, { minWidth: 185 }),
         renderCell: (row) => (
-          <Text size="sm" color={row.lastLoginAt ? 'primary' : 'secondary'}>
+          <Text size="sm" color={row.lastLoginAt ? 'primary' : 'secondary'} className="whitespace-nowrap">
             {row.lastLoginAt ? formatDateTime(row.lastLoginAt) : 'Never'}
           </Text>
         ),
@@ -914,7 +914,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'actions',
         header: 'Actions',
-        width: pixel(120),
+        width: pixel(135),
         align: 'end',
         renderCell: (row) => (
           <Button
@@ -935,9 +935,9 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'timestamp',
         header: 'Time',
-        width: pixel(175),
+        width: pixel(180),
         renderCell: (row) => (
-          <Text type="code" size="xsm" color="secondary">
+          <Text type="code" size="xsm" color="secondary" className="whitespace-nowrap">
             {formatDateTime(row.timestamp)}
           </Text>
         ),
@@ -945,7 +945,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'actorUsername',
         header: 'Account',
-        width: pixel(165),
+        width: pixel(175),
         renderCell: (row) => (
           <VStack gap={0.5}>
             <Text size="sm" weight="semibold" color="primary">
@@ -960,7 +960,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'action',
         header: 'Action',
-        width: proportional(1.6, { minWidth: 200 }),
+        width: proportional(1.6, { minWidth: 220 }),
         renderCell: (row) => (
           <VStack gap={1}>
             <Text type="code" size="sm" weight="semibold" color="primary">
@@ -979,7 +979,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'severity',
         header: 'Severity',
-        width: pixel(110),
+        width: pixel(135),
         renderCell: (row) => (
           <Badge variant={SEVERITY_BADGE_MAP[row.severity] ?? 'neutral'} label={row.severity} />
         ),
@@ -987,7 +987,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'targetLabel',
         header: 'Target & Reason',
-        width: proportional(1.8, { minWidth: 190 }),
+        width: proportional(1.8, { minWidth: 220 }),
         renderCell: (row) => (
           <VStack gap={0.5}>
             <Text size="sm" weight="medium" color="primary">
@@ -1002,7 +1002,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'status',
         header: 'Status',
-        width: pixel(110),
+        width: pixel(130),
         renderCell: (row) => (
           <Badge variant={row.status === 'FAILED' ? 'error' : 'success'} label={row.status} />
         ),
@@ -1010,7 +1010,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'inspect',
         header: '',
-        width: pixel(64),
+        width: pixel(72),
         align: 'end',
         renderCell: (row) => (
           <IconButton
@@ -1031,9 +1031,9 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'timestamp',
         header: 'Time',
-        width: pixel(180),
+        width: pixel(185),
         renderCell: (row) => (
-          <Text type="code" size="xsm" color="secondary">
+          <Text type="code" size="xsm" color="secondary" className="whitespace-nowrap">
             {formatDateTime(row.timestamp)}
           </Text>
         ),
@@ -1041,7 +1041,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'username',
         header: 'Account',
-        width: pixel(185),
+        width: pixel(195),
         renderCell: (row) => (
           <VStack gap={0.5}>
             <Text size="sm" weight="semibold" color="primary">
@@ -1056,7 +1056,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'status',
         header: 'Status',
-        width: pixel(150),
+        width: pixel(165),
         renderCell: (row) => (
           <Badge variant={LOGIN_STATUS_BADGE_MAP[row.status] ?? 'neutral'} label={row.status} />
         ),
@@ -1064,7 +1064,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'reason',
         header: 'Details',
-        width: proportional(1.8, { minWidth: 240 }),
+        width: proportional(1.8, { minWidth: 260 }),
         renderCell: (row) => (
           <VStack gap={1}>
             <Text size="sm" color="primary">
@@ -1291,14 +1291,16 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   />
                 ) : (
                   <div className="pk-table-scroll rounded-lg border border-[var(--color-border-subtle)]">
-                    <Table
-                      columns={accountColumns}
-                      data={filteredAccounts}
-                      idKey="id"
-                      density="balanced"
-                      hasHover
-                      aria-label="Staff Accounts"
-                    />
+                    <div className="min-w-[860px]">
+                      <Table
+                        columns={accountColumns}
+                        data={filteredAccounts}
+                        idKey="id"
+                        density="balanced"
+                        hasHover
+                        aria-label="Staff Accounts"
+                      />
+                    </div>
                   </div>
                 )}
               </VStack>
@@ -1587,14 +1589,16 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   />
                 ) : (
                   <div className="pk-scrollable-panel pk-sticky-table rounded-lg border border-[var(--color-border-subtle)]">
-                    <Table
-                      columns={auditColumns}
-                      data={filteredAudits}
-                      idKey="id"
-                      density="compact"
-                      hasHover
-                      aria-label="Security Audit Log"
-                    />
+                    <div className="min-w-[1140px]">
+                      <Table
+                        columns={auditColumns}
+                        data={filteredAudits}
+                        idKey="id"
+                        density="compact"
+                        hasHover
+                        aria-label="Security Audit Log"
+                      />
+                    </div>
                   </div>
                 )}
               </VStack>
@@ -1682,14 +1686,16 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   />
                 ) : (
                   <div className="pk-table-scroll rounded-lg border border-[var(--color-border-subtle)]">
-                    <Table
-                      columns={loginColumns}
-                      data={filteredLogins}
-                      idKey="id"
-                      density="compact"
-                      hasHover
-                      aria-label="Login History"
-                    />
+                    <div className="min-w-[815px]">
+                      <Table
+                        columns={loginColumns}
+                        data={filteredLogins}
+                        idKey="id"
+                        density="compact"
+                        hasHover
+                        aria-label="Login History"
+                      />
+                    </div>
                   </div>
                 )}
               </VStack>

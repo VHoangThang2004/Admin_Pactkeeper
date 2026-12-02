@@ -206,6 +206,15 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
     }
   }, [applySnapshot, loadSnapshot]);
 
+  const silentRefreshAll = useCallback(async () => {
+    try {
+      const snap = await loadSnapshot();
+      applySnapshot(snap);
+    } catch {
+      setGatewayLive(false);
+    }
+  }, [applySnapshot, loadSnapshot]);
+
   useEffect(() => {
     let active = true;
     loadSnapshot()
@@ -661,6 +670,7 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
               canForceStop={canOverride}
               canViewLogs={canViewLogs}
               onRefresh={refreshAll}
+              onSilentRefresh={silentRefreshAll}
               onPortMutated={refreshAll}
             />
           </div>
