@@ -506,8 +506,8 @@ export const ShopManagement: React.FC = () => {
     setFormDisplayOrder(nextOrder);
 
     if (template === 'armory') {
-      setFormName('Citadel Armory');
-      setFormDescription('Permanent Gem storefront for core weapons and tactical trinkets.');
+      setFormName('Equipment Shop');
+      setFormDescription('Permanent Gem shop for core weapons and trinkets.');
       setFormResetPeriod('Lifetime');
       setFormDateMode('permanent');
       setFormStartDate('');
@@ -537,7 +537,7 @@ export const ShopManagement: React.FC = () => {
       const now = new Date();
       const end = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
       setFormName('Limited Event Shop');
-      setFormDescription('7-day seasonal event storefront with exclusive Hero and gear offers.');
+      setFormDescription('7-day seasonal event shop with featured Hero and gear offers.');
       setFormResetPeriod('Weekly');
       setFormDateMode('scheduled');
       setFormStartDate(toDateTimeLocalValue(now.toISOString()));
@@ -897,7 +897,7 @@ export const ShopManagement: React.FC = () => {
   return (
     <ConsolePage
       icon={<Icon icon={Store} size="sm" />}
-      title="In-Game Shops"
+      title="Shops"
       actions={
         <HStack gap={2} vAlign="center" wrap="wrap">
           <Button
@@ -987,8 +987,8 @@ export const ShopManagement: React.FC = () => {
                 title={shops.length === 0 ? 'No in-game shops configured yet' : 'No matching shops'}
                 description={
                   shops.length === 0
-                    ? 'Create your first Gem storefront from scratch or pick one of the starter templates below.'
-                    : 'Adjust your status, reset cycle, or search filter to see other storefronts.'
+                    ? 'Create your first in-game Gem shop or start from one of the templates below.'
+                    : 'Adjust your status, reset cycle, or search filter to see other shops.'
                 }
                 actions={
                   <Button
@@ -1007,7 +1007,7 @@ export const ShopManagement: React.FC = () => {
                     <VStack gap={2}>
                       <HStack justify="between" vAlign="center">
                         <Text size="sm" weight="bold">
-                          Citadel Armory
+                          Equipment Shop
                         </Text>
                         <Badge label="Permanent" variant="cyan" />
                       </HStack>
@@ -1032,7 +1032,7 @@ export const ShopManagement: React.FC = () => {
                         <Badge label="Daily Reset" variant="yellow" />
                       </HStack>
                       <Text type="supporting" size="xsm" color="secondary">
-                        Everyday storefront with purchase caps refreshing at 00:00 UTC.
+                        Daily shop with purchase limits resetting at 00:00 UTC.
                       </Text>
                       <Button
                         variant="secondary"
@@ -1275,7 +1275,7 @@ export const ShopManagement: React.FC = () => {
                     ? 'Duplicate In-Game Shop'
                     : 'Create In-Game Shop'
               }
-              subtitle="Configure storefront schedule, reset cycle, and Gem-priced catalog items"
+              subtitle="Configure shop schedule, reset cycle, and Gem-priced items"
               startContent={<Store className="w-5 h-5 text-[var(--color-accent)]" />}
               onOpenChange={(open) => {
                 if (!open && !submitting) setDialogMode(null);
@@ -1288,7 +1288,7 @@ export const ShopManagement: React.FC = () => {
                 onChange={(val) => setModalTab(val as ModalTab)}
                 role="tablist"
               >
-                <Tab value="storefront" label="Storefront & Schedule" />
+                <Tab value="storefront" label="Shop & Schedule" />
                 <Tab
                   value="items"
                   label="Shop Items"
@@ -1315,7 +1315,7 @@ export const ShopManagement: React.FC = () => {
                   <Card variant="muted" padding={3}>
                     <VStack gap={1}>
                       <Text type="label" size="xsm" color="secondary">
-                        STOREFRONT SCHEDULE SUMMARY
+                        SHOP SCHEDULE SUMMARY
                       </Text>
                       <Text size="sm" weight="medium">
                         {liveSchedulePreview}
@@ -1332,7 +1332,7 @@ export const ShopManagement: React.FC = () => {
                       <Button
                         variant="secondary"
                         size="sm"
-                        label="Citadel Armory"
+                        label="Equipment Shop"
                         onClick={() => openCreateDialog('armory')}
                       />
                       <Button
@@ -1357,7 +1357,7 @@ export const ShopManagement: React.FC = () => {
                         label="Shop Name"
                         value={formName}
                         onChange={setFormName}
-                        placeholder="e.g. Citadel Armory or Eclipse Event Shop"
+                        placeholder="e.g. Equipment Shop or Seasonal Event Shop"
                         isRequired
                       />
                     </div>

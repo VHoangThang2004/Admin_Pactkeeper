@@ -32,8 +32,25 @@ export interface SystemConfig {
   enableFriendlyMatches: boolean;
   enableGachaSummons: boolean;
   enableTopUpStore: boolean;
+  gamePortLocks?: Record<string, boolean> | null;
   updatedAt: string;
   updatedBy: string;
+}
+
+export type GamePortRuntimeStatus = 'in-use' | 'bound-by-other-process' | 'free';
+
+export interface GamePortInfo {
+  port: number;
+  locked: boolean;
+  status: GamePortRuntimeStatus;
+  matchId?: string | null;
+  mode?: string | null;
+}
+
+export interface SetGamePortLockResponse {
+  port: number;
+  locked: boolean;
+  unlockedGamePorts: number[];
 }
 
 export interface ServerHealthHostMetrics {
@@ -753,6 +770,35 @@ export interface UpsertShopPayload {
   dailyStartTime: string | null;
   dailyEndTime: string | null;
 }
+
+export type GameEventKey =
+  | 'login_7_days'
+  | 'x2_first_topup'
+  | 'ascension_rewards'
+  | 'visit_website'
+  | string;
+
+export type GameEventType = 'timed' | 'one_time' | string;
+
+export interface AdminEventConfigDto {
+  eventKey: GameEventKey;
+  title: string;
+  eventType: GameEventType;
+  isEnabled: boolean;
+  isActiveNow: boolean;
+  defaultDurationDays: number;
+  remainingSeconds: number;
+  startAtUtc: string | null;
+  endAtUtc: string | null;
+  cycleNumber: number;
+  updatedAt: string;
+}
+
+export interface ActivateEventRequestDto {
+  durationDays?: number | null;
+  resetCycle?: boolean;
+}
+
 
 
 

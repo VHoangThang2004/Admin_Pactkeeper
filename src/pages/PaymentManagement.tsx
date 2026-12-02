@@ -64,7 +64,9 @@ import { TechnicalPaymentDiagnostics } from '../components/TechnicalPaymentDiagn
 import { WEB_TOPUP_URL } from '../constants/links';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { recordAuditEvent } from '../services/adminSecurityService';
+import { fetchAdminEvents, formatEventCountdown } from '../services/gameEventService';
 import type {
+  AdminEventConfigDto,
   AdminPermissionKey,
   CounselRole,
   PurchaseOrder,
@@ -73,7 +75,7 @@ import type {
   UnitDefinition,
   WeaponDefinition,
 } from '../types';
-import { hasPermission } from '../utils/permissions';
+import { hasAnyPermission, hasPermission } from '../utils/permissions';
 
 type PackCategoryFilter = 'all' | 'gems' | 'bundles';
 type OrderStatusFilter = 'ALL' | 'PAID' | 'PENDING' | 'CANCELLED';
@@ -315,6 +317,11 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
   permissions,
 }) => {
   const canManagePacks = hasPermission(role, 'payments.manage', permissions);
+  const canViewEvents = hasAnyPermission(
+    role,
+    ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
+    permissions,
+  );
   const navigate = useNavigate();
   const { mode } = useThemeMode();
   const isDark = mode === 'dark';
@@ -322,6 +329,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
   const [activeTab, setActiveTab] = useState<TreasuryTab>('overview');
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [packs, setPacks] = useState<TopUpPackDto[]>([]);
+  const [x2Event, setX2Event] = useState<AdminEventConfigDto | null>(null);
   const [playerNames, setPlayerNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -358,6 +366,23 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
   const [selectedUnitIds, setSelectedUnitIds] = useState<number[]>([]);
   const [selectedWeaponIds, setSelectedWeaponIds] = useState<number[]>([]);
   const [selectedTrinketIds, setSelectedTrinketIds] = useState<number[]>([]);
+
+  useEffect(() => {
+    if (!canViewEvents) return;
+    let active = true;
+    fetchAdminEvents()
+      .then((list) => {
+        if (!active) return;
+        const found = list.find((ev) => ev.eventKey === 'x2_first_topup') ?? null;
+        setX2Event(found);
+      })
+      .catch(() => {
+        // Non-blocking: ignore if event endpoint is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [canViewEvents, anchorMs]);
   const [catalogUnits, setCatalogUnits] = useState<UnitDefinition[]>([]);
   const [catalogWeapons, setCatalogWeapons] = useState<WeaponDefinition[]>([]);
   const [catalogTrinkets, setCatalogTrinkets] = useState<TrinketDefinition[]>([]);
@@ -386,7 +411,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
       })
       .catch(() => {
         if (!active) return;
-        setSyncError('Failed to connect to PayOS & catalog endpoints.');
+        setSyncError('Failed to connect to PayOS and storefront services.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -466,7 +491,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
         ),
       );
       showNotice(
-        `${pack.name} is now ${nextState ? 'available on storefront' : 'hidden from storefront'}.`,
+        `${pack.name} is now ${nextState ? 'visible in the store' : 'hidden from the store'}.`,
       );
     } catch {
       showNotice(`Failed to update availability for ${pack.name}.`, 'error');
@@ -621,11 +646,11 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
       const status = err?.response?.status;
       setPackModalError(
         editingPack && (status === 404 || status === 405)
-          ? 'PUT /api/topuppack/{id} was rejected by the running backend. Restart Backend_Pactkeeper if running an older build.'
+          ? 'Updating Top-Up Packs is currently unavailable on the server.'
           : err.response?.data?.message ||
               (editingPack
-                ? 'Failed to update Top-Up Pack via PUT /api/topuppack/{id}.'
-                : 'Failed to create Top-Up Pack via POST /api/topuppack.'),
+                ? 'Failed to update Top-Up Pack.'
+                : 'Failed to create Top-Up Pack.'),
       );
     } finally {
       setSavingPack(false);
@@ -656,7 +681,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
       setPendingDeletePack(null);
     } catch (err: any) {
       setDeletePackError(
-        err.response?.data?.message || 'Failed to delete Top-Up Pack via DELETE /api/topuppack.',
+        err.response?.data?.message || 'Failed to delete Top-Up Pack.',
       );
     } finally {
       setDeletingPack(false);
@@ -1063,7 +1088,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
         {notice && (
           <Banner
             status={notice.status}
-            title={notice.status === 'error' ? 'Treasury Alert' : 'PayOS Ledger Notice'}
+            title={notice.status === 'error' ? 'Payment Error' : 'Payment Notice'}
             description={notice.text}
             isDismissable
             onDismiss={() => setNotice(null)}
@@ -1083,13 +1108,13 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
 
   return (
     <ConsolePage
-      badge="PAYOS GATEWAY & TREASURY"
+      badge="PAYMENTS & TOP-UP"
       badgeVariant="purple"
       icon={<Icon icon={CreditCard} size="lg" color="accent" />}
       meta={
         <HStack gap={2} vAlign="center" wrap="wrap">
           <Text type="code" size="xsm" color="secondary">
-            VND Settlement &amp; Crystal Catalog
+            PayOS Orders &amp; Top-Up Packs
           </Text>
           <Badge
             label={loading ? 'Orders: ...' : `${kpis.paidCount} Paid / ${dateScopedOrders.length}`}
@@ -1101,12 +1126,12 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
           />
         </HStack>
       }
-      title="PAYMENT & TOP-UP ADMINISTRATION"
-      subtitle="Monitor VND order settlement, revenue trajectories, and storefront crystal availability."
+      title="Payments & Top-Up"
+      subtitle="Track PayOS orders, VND revenue analytics, and top-up pack availability."
       actions={
         <HStack gap={2} vAlign="center" wrap="wrap">
           <Button
-            label="Open Storefront"
+            label="Web Top-Up Store"
             variant="secondary"
             size="sm"
             icon={<ExternalLink size={14} />}
@@ -1123,7 +1148,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
             onClick={handleExportCsv}
           />
           <Button
-            label={refreshing ? 'Syncing...' : 'Refresh Telemetry'}
+            label={refreshing ? 'Refreshing...' : 'Refresh'}
             variant="primary"
             size="sm"
             icon={<RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />}
@@ -1148,13 +1173,13 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               />
               <Tab
                 value="ledger"
-                label="PayOS Ledger"
+                label="Orders"
                 icon={<Icon icon={Receipt} />}
                 endContent={<Badge label={filteredOrders.length} variant="info" />}
               />
               <Tab
                 value="catalog"
-                label="Crystal Storefront"
+                label="Top-Up Packs"
                 icon={<Icon icon={Package} />}
                 endContent={<Badge label={packs.length} variant="yellow" />}
               />
@@ -1372,7 +1397,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               <VStack gap={1.5}>
                 <HStack justify="between" vAlign="center">
                   <Text type="label" size="xsm" color="secondary">
-                    Storefront Catalog
+                    Top-Up Packs
                   </Text>
                   <Icon icon={Package} size="md" color="accent" />
                 </HStack>
@@ -1573,12 +1598,52 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
       {/* TAB 3: CRYSTAL STOREFRONT CATALOG */}
       {activeTab === 'catalog' && (
         <div key="payment-tab-catalog" className="pk-tab-panel">
-          <Card padding={4}>
+          <VStack gap={3}>
+            {x2Event && (
+              <Card
+                padding={4}
+                variant="default"
+                className="border border-[var(--color-border)]"
+              >
+                <HStack justify="between" vAlign="center" wrap="wrap" gap={3}>
+                  <HStack gap={3} vAlign="center">
+                    <div className="w-10 h-10 rounded-lg pk-icon-emblem flex items-center justify-center shrink-0">
+                      <Icon icon={Gem} size="md" color="accent" />
+                    </div>
+                    <VStack gap={0.5}>
+                      <HStack gap={2} vAlign="center" wrap="wrap">
+                        <Text weight="bold" size="sm">
+                          X2 First Top-Up Event
+                        </Text>
+                        <Badge
+                          label={x2Event.isActiveNow ? 'ACTIVE NOW' : 'INACTIVE'}
+                          variant={x2Event.isActiveNow ? 'success' : 'error'}
+                        />
+                        <Badge label={`CYCLE #${x2Event.cycleNumber}`} variant="yellow" />
+                      </HStack>
+                      <Text type="supporting" size="xsm" color="secondary">
+                        {x2Event.isActiveNow
+                          ? `First completed Gem purchase grants 2× Gems (once per account this cycle) · ${formatEventCountdown(x2Event.remainingSeconds)} left.`
+                          : 'X2 First Top-Up bonus is currently turned off. Activate a new cycle in Live Events to offer double Gems again.'}
+                      </Text>
+                    </VStack>
+                  </HStack>
+                  <Button
+                    label="Manage Live Events"
+                    variant="secondary"
+                    size="sm"
+                    endContent={<ChevronRight size={14} />}
+                    onClick={() => navigate('/events')}
+                  />
+                </HStack>
+              </Card>
+            )}
+            <Card padding={4}>
             {loading ? (
               <EmptyState
                 isCompact
                 icon={<Package size={24} />}
-                title="Synchronizing Storefront Packs..."
+                title="Loading Top-Up Packs..."
                 description="Fetching top-up crystal denominations and bundle manifests."
               />
             ) : filteredPacks.length === 0 ? (
@@ -1586,7 +1651,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
                 isCompact
                 icon={<Package size={24} />}
                 title="No Top-Up Packs in Category"
-                description="Switch categories to inspect other storefront denominations."
+                description="Switch categories to view other top-up packs."
               />
             ) : (
               <Grid columns={{ minWidth: 270, max: 3 }} gap={4} className="pk-kpi-strip">
@@ -1699,7 +1764,8 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               })}
             </Grid>
           )}
-        </Card>
+          </Card>
+          </VStack>
         </div>
       )}
 
@@ -1719,7 +1785,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
             <div className="shrink-0">
               <DialogHeader
                 title={`Order #${selectedOrder.orderCode}`}
-                subtitle="PayOS Order Receipt & Webhook Audit"
+                subtitle="PayOS Order Receipt & Payment Verification"
                 endContent={
                   <Badge
                     label={selectedOrder.status}
@@ -1794,14 +1860,14 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               <VStack gap={2}>
                 <HStack justify="between" vAlign="center" gap={3}>
                   <Text type="label" size="xsm" color="secondary">
-                    Webhook Settlement
+                    Payment Verification
                   </Text>
                   {selectedOrder.status === 'PAID' ? (
                     <HStack gap={1.5} vAlign="center">
                       <Icon icon={ShieldCheck} size="sm" color="success" />
                       <Text type="code" size="xsm" weight="semibold">
                         {selectedSig
-                          ? 'PayOS Paid (Signature Recorded)'
+                          ? 'PayOS Paid (Verified Receipt)'
                           : 'PayOS Settled (Server Verified)'}
                       </Text>
                     </HStack>
@@ -1809,7 +1875,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
                     <HStack gap={1.5} vAlign="center">
                       <Icon icon={Clock} size="sm" color="warning" />
                       <Text type="code" size="xsm" weight="semibold">
-                        Awaiting PayOS Callback
+                        Awaiting PayOS Confirmation
                       </Text>
                     </HStack>
                   ) : (
@@ -1840,7 +1906,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
                           )
                         }
                         onClick={() =>
-                          handleCopy('modal-sig', selectedSig, 'webhook signature')
+                          handleCopy('modal-sig', selectedSig, 'receipt signature')
                         }
                       />
                     </StackItem>
@@ -1923,8 +1989,8 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               title={editingPack ? `EDIT TOP-UP PACK — ${editingPack.name}` : 'CREATE TOP-UP PACK'}
               subtitle={
                 editingPack
-                  ? `Modify pack pricing, crystal amount, availability, or bundle items via PUT /api/topuppack/${editingPack.id}`
-                  : 'Register a new crystal denomination or hero/equipment bundle via POST /api/topuppack'
+                  ? 'Modify pack pricing, gem amount, availability, or bundled rewards.'
+                  : 'Create a new gem package or hero/equipment bundle for the storefront.'
               }
               startContent={<Icon icon={Package} size="md" color="accent" />}
               onOpenChange={(open) => {
@@ -1981,8 +2047,8 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               </div>
 
               <CheckboxInput
-                label="Available on Storefront (Active)"
-                description="Uncheck to keep this package saved in the catalog as Hidden."
+                label="Available in Store (Active)"
+                description="Uncheck to hide this package from the store."
                 value={packIsAvailable}
                 onChange={setPackIsAvailable}
               />
@@ -2118,7 +2184,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
       <SensitiveActionModal
         isOpen={pendingDeletePack !== null}
         title={`Delete Top-Up Pack — ${pendingDeletePack?.name ?? ''}`}
-        description="Permanently removes this top-up package from the storefront catalog via DELETE /api/topuppack/{id}. Historical payment orders keep their recorded amounts."
+        description="Permanently removes this top-up package from the storefront catalog. Historical payment orders keep their recorded amounts."
         severity="CRITICAL"
         actionLabel="Delete Pack"
         targetSummary={

@@ -162,7 +162,7 @@ export const LogTerminalView: React.FC<LogTerminalViewProps> = ({
         </HStack>
         <StackItem size="static">
           <Text type="code" size="xsm" color="secondary">
-            Unity NGO Headless Engine • PactKeeper High Counsel
+            Match Server Logs • PactKeeper Admin
           </Text>
         </StackItem>
       </HStack>
@@ -183,14 +183,14 @@ export const LogTerminalView: React.FC<LogTerminalViewProps> = ({
           <VStack gap={2} hAlign="center" padding={8}>
             <Icon icon={RefreshCw} size="lg" color="accent" />
             <Text type="code" size="xsm" color="accent">
-              Fetching VPS logs via /api/Match/{selectedMatchId}/logs...
+              Loading match logs for #{selectedMatchId}...
             </Text>
           </VStack>
         ) : !selectedMatchId ? (
           <VStack gap={2} hAlign="center" padding={8}>
             <Icon icon={Terminal} size="lg" color="secondary" />
             <Text weight="semibold" size="sm">
-              Please select or enter a Match GUID.
+              Please select or enter a Match ID.
             </Text>
             <Text type="supporting" size="xsm">
               Provide a valid match identifier to inspect dedicated server log output.

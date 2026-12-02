@@ -82,7 +82,7 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
       playerRes.value.data.forEach((p: any) => {
         if (p.playerId && !isAiOrVirtualPlayerId(p.playerId)) {
           const name =
-            (p.username || '').trim() || `Traveler #${p.playerId.slice(-4).toUpperCase()}`;
+            (p.username || '').trim() || `Player #${p.playerId.slice(-4).toUpperCase()}`;
           pMap!.set(p.playerId, name);
         }
       });
@@ -186,8 +186,7 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
     } catch (err: any) {
       const errMsg =
         err?.response?.status === 404
-          ? err?.response?.data?.message ||
-            'Active match not found (already ended or backend not restarted yet).'
+          ? err?.response?.data?.message || 'Active match not found or already ended.'
           : err?.response?.data?.message || 'Failed to force-stop the selected match.';
       setForceStopError(errMsg);
     } finally {
@@ -198,15 +197,15 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
   return (
     <ConsolePage
       fillBody
-      badge="DEDICATED SERVER DIAGNOSTICS & MATCH SUPERVISION"
+      badge="MATCHES"
       badgeVariant="info"
       meta={
         <HStack gap={2} vAlign="center" wrap="wrap">
           <Text type="code" size="xsm" color="secondary">
-            Netcode NGO 7777–7800
+            Match Servers
           </Text>
           <Badge
-            label={loading ? 'Live: ...' : `${liveMatches.length} Live Battles`}
+            label={loading ? 'Live: ...' : `${liveMatches.length} Live Matches`}
             variant={liveMatches.length > 0 ? 'success' : 'neutral'}
             icon={<Icon icon={Activity} />}
           />
@@ -216,22 +215,22 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
           />
           {canInspectLogs && (
             <Badge
-              label={loading ? 'VPS Logs: ...' : `${logFiles.length} VPS Files`}
+              label={loading ? 'Logs: ...' : `${logFiles.length} Log Files`}
               variant="yellow"
             />
           )}
         </HStack>
       }
       icon={<Icon icon={Swords} size="lg" color="accent" />}
-      title="MATCH SUPERVISION & SERVER LOGS"
-      subtitle="Unified Dedicated Server Diagnostics combining live VPS battle logs with match combatants, modes, and server telemetry."
+      title="Matches"
+      subtitle="Monitor live and completed matches, inspect players, and review match server logs."
       actions={
         <HStack gap={2} vAlign="center">
           {targetMatchId && (
             <Button
               variant="ghost"
               size="sm"
-              label="Clear Target"
+              label="Clear Filter"
               onClick={() => setTargetMatchId('')}
             />
           )}
@@ -240,7 +239,7 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
             size="sm"
             isLoading={loading}
             icon={<Icon icon={RefreshCw} />}
-            label="Sync Telemetry"
+            label="Refresh"
             onClick={fetchAllData}
           />
         </HStack>
@@ -278,7 +277,7 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
       <SensitiveActionModal
         isOpen={pendingForceStop !== null}
         title="Force Stop Active Match"
-        description="Terminates this single Unity NGO match server process, releases its UDP port, archives the session as cancelled, and frees both players from queue."
+        description="Immediately stops this match server, releases its game port, marks the match as cancelled, and returns both players to the lobby."
         severity="CRITICAL"
         actionLabel="Force Stop Match"
         targetSummary={

@@ -267,17 +267,17 @@ export function getPlayerPresence(
       isRecentlyActive);
 
   if (isOnlineInLobby) {
-    let locationDescription = 'Lobby & Realm Sanctuary';
+    let locationDescription = 'In Lobby';
     if (isCurrentSessionUser) {
-      locationDescription = 'High Counsel Admin Portal';
+      locationDescription = 'Admin Portal';
     } else if (
       isOnlineExplicit ||
       realtimeStatus === 'idle' ||
       realtimeStatus === 'online'
     ) {
-      locationDescription = 'Lobby & Realm Sanctuary';
+      locationDescription = 'In Lobby';
     } else if (isRecentlyActive && lastActivityTimestamp) {
-      locationDescription = 'Lobby & Realm Explorer';
+      locationDescription = 'Recently Active';
     }
 
     return {

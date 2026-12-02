@@ -108,11 +108,11 @@ const MessageAttachment: React.FC<{ url: string; onZoom?: (url: string) => void 
 const QUICK_TRIAGE_REPLIES = [
   {
     label: 'Investigating',
-    text: 'Hello! Our High Counsel engineering team has received your ticket and is inspecting the server logs now.',
+    text: 'Hello! Our support team has received your ticket and is checking the server logs now.',
   },
   {
     label: 'Order Verified',
-    text: 'We have verified your PayOS receipt and confirmed your crystals have been credited to your realm ledger.',
+    text: 'We have verified your PayOS receipt and confirmed your Gems have been added to your account.',
   },
   {
     label: 'Restart Client',
@@ -186,7 +186,7 @@ export const LiveSupport: React.FC = () => {
           m.senderName.trim(),
       )
       ?.senderName?.trim() ||
-    (selectedPlayerId ? `Traveler #${selectedPlayerId.slice(-4).toUpperCase()}` : 'Traveler');
+    (selectedPlayerId ? `Player #${selectedPlayerId.slice(-4).toUpperCase()}` : 'Player');
 
   const loadSupportQueueData = useCallback(async () => {
     const [supportRes, matchRes] = await Promise.allSettled([
@@ -251,7 +251,7 @@ export const LiveSupport: React.FC = () => {
       setActiveMatchesMap(result.matchMap);
       setPlayers(result.mappedPlayers);
       setQueueError(
-        result.supportFailed ? 'Unable to sync support queue from backend.' : null,
+        result.supportFailed ? 'Unable to load the support queue from the server.' : null,
       );
       if (result.mappedPlayers.length > 0 && !selectedPlayerIdRef.current) {
         setSelectedPlayerId(result.mappedPlayers[0].playerId);
@@ -279,7 +279,7 @@ export const LiveSupport: React.FC = () => {
         if (active) applySupportQueue(result);
       })
       .catch(() => {
-        if (active) setQueueError('Unable to reach support queue endpoint.');
+        if (active) setQueueError('Unable to connect to the support queue.');
       });
     return () => {
       active = false;
@@ -485,21 +485,21 @@ export const LiveSupport: React.FC = () => {
   return (
     <ConsolePage
       fillBody
-      badge="LIVE SUPPORT DESK"
+      badge="SUPPORT"
       badgeVariant="info"
       icon={<Icon icon={Headphones} size="md" color="accent" />}
-      title="PLAYER SUPPORT DESK & LIVE DISPATCH"
-      subtitle="Authoritative player care, bug triage, and real-time bidirectional support messaging."
+      title="Support"
+      subtitle="View incoming player tickets and reply in real time."
       meta={
         <HStack gap={1.5} vAlign="center">
           <StatusDot
             variant={isConnected ? 'success' : 'warning'}
-            label={isConnected ? 'SignalR WebSocket live' : 'SignalR Hub standby'}
+            label={isConnected ? 'Live chat connected' : 'Live chat standby'}
           />
           <Text type="code" size="xsm" color="secondary">
-            {isConnected ? 'SignalR Live' : 'Hub Standby'}
+            {isConnected ? 'Live Connected' : 'Standby'}
           </Text>
-          <Badge label={`${players.length} Inquiries`} variant="neutral" />
+          <Badge label={`${players.length} Tickets`} variant="neutral" />
         </HStack>
       }
       actions={
@@ -565,7 +565,7 @@ export const LiveSupport: React.FC = () => {
                 label="Filter support queue"
                 isLabelHidden
                 size="sm"
-                placeholder="Search Traveler, GUID, or snippet..."
+                placeholder="Search player name, ID, or message..."
                 value={queueFilter}
                 onChange={setQueueFilter}
                 hasClear
@@ -580,8 +580,8 @@ export const LiveSupport: React.FC = () => {
                 icon={<Inbox size={26} />}
                 title={
                   players.length === 0
-                    ? 'No Active Missives'
-                    : 'No Matching Inquiries'
+                    ? 'No Active Tickets'
+                    : 'No Matching Tickets'
                 }
                 description={
                   players.length === 0
@@ -614,9 +614,9 @@ export const LiveSupport: React.FC = () => {
                 const pName = (p.playerName || p.username || '').trim();
                 const displayName = pName
                   ? pName
-                  : isSelected && activePlayerRealName && !activePlayerRealName.startsWith('Traveler')
+                  : isSelected && activePlayerRealName && !activePlayerRealName.startsWith('Player')
                     ? activePlayerRealName
-                    : `Traveler #${p.playerId.slice(-4).toUpperCase()}`;
+                    : `Player #${p.playerId.slice(-4).toUpperCase()}`;
                 const presence = resolvePlayerPresence(
                   p.playerId,
                   p.latestMessageTime || p.lastMessageAt,
@@ -721,7 +721,7 @@ export const LiveSupport: React.FC = () => {
                       </Heading>
                       <HStack gap={1.5} vAlign="center">
                         <Text type="code" size="xsm" color="secondary" maxLines={1}>
-                          GUID: {selectedPlayerId}
+                          ID: {selectedPlayerId}
                         </Text>
                         <IconButton
                           icon={
@@ -733,8 +733,8 @@ export const LiveSupport: React.FC = () => {
                           }
                           label={
                             copiedId === selectedPlayerId
-                              ? 'GUID copied'
-                              : 'Copy Player GUID'
+                              ? 'Player ID copied'
+                              : 'Copy Player ID'
                           }
                           size="sm"
                           variant="ghost"
@@ -802,7 +802,7 @@ export const LiveSupport: React.FC = () => {
                       <EmptyState
                         icon={<MessageSquare size={26} />}
                         title="No Previous Messages Exchanged"
-                        description={`Send a dispatch below to start assisting ${activePlayerRealName}.`}
+                        description={`Send a message below to reply to ${activePlayerRealName}.`}
                       />
                     </div>
                   ) : (
@@ -815,7 +815,7 @@ export const LiveSupport: React.FC = () => {
                       const stableKey =
                         m.id || `${m.sender}-${m.createdAt || ''}-${index}`;
                       const senderLabel = isAdmin
-                        ? 'High Counsel Support'
+                        ? 'Support Team'
                         : m.senderName || activePlayerRealName;
                       const timestampLabel = m.createdAt
                         ? new Date(m.createdAt).toLocaleTimeString([], {
@@ -874,7 +874,7 @@ export const LiveSupport: React.FC = () => {
                             )}
                             {!hasText && !hasAttachment && (
                               <p className="text-sm italic opacity-75 m-0">
-                                (Empty missive)
+                                (Empty message)
                               </p>
                             )}
                           </div>
@@ -906,7 +906,7 @@ export const LiveSupport: React.FC = () => {
                 >
                   {sendError && (
                     <div className="mb-2">
-                      <Banner status="error" title="Dispatch Failed" description={sendError} />
+                      <Banner status="error" title="Send Failed" description={sendError} />
                     </div>
                   )}
 
@@ -982,7 +982,7 @@ export const LiveSupport: React.FC = () => {
                       placeholder={
                         uploadingAttachment
                           ? 'Uploading attachment...'
-                          : `Compose support dispatch to ${activePlayerRealName}... (Enter to send, Ctrl+V to paste image)`
+                          : `Reply to ${activePlayerRealName}... (Enter to send, Ctrl+V to paste image)`
                       }
                     />
                     <Button
@@ -1002,8 +1002,8 @@ export const LiveSupport: React.FC = () => {
             <div className="flex-1 min-h-0 flex items-center justify-center p-6">
               <EmptyState
                 icon={<MessageSquare size={32} />}
-                title="No Traveler Selected"
-                description="Select an inquiry from the roster on the left to read and respond."
+                title="No Player Selected"
+                description="Select a ticket from the list on the left to read and reply."
               />
             </div>
           )}

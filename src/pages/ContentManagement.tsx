@@ -758,7 +758,7 @@ export const ContentManagement: React.FC = () => {
       setFeedback({
         status: 'success',
         title: 'Definition Deleted',
-        detail: `Removed "${pendingDelete.name}" from ${pendingDelete.endpoint}.`,
+        detail: `Removed "${pendingDelete.name}" from the catalog.`,
       });
       setPendingDelete(null);
       await fetchContent();
@@ -1564,7 +1564,7 @@ export const ContentManagement: React.FC = () => {
       },
       {
         key: 'classId',
-        header: 'Class Requirement (BR-04)',
+        header: 'Class Requirement',
         width: pixel(230),
         renderCell: (w) => (
           <Badge
@@ -1919,22 +1919,22 @@ export const ContentManagement: React.FC = () => {
 
   return (
     <ConsolePage
-      badge="GAME DESIGN ARCHIVES • MONGODB"
+      badge="GAME CONTENT"
       badgeVariant="yellow"
       icon={<Sword className="w-6 h-6 text-amber-500" />}
       meta={
         <Text type="code" size="xsm" color="secondary">
-          6 Core SRPG Domains • {activeTabMeta.endpoint}
+          6 Game Catalogs
         </Text>
       }
-      title="SRPG ARCHIVES & ARMORY DEFINITIONS"
-      subtitle="Live Game Content CMS: In-browser Create, Edit & Delete for Heroes, Chapters, Weapons, Trinkets, Classes & Skills."
+      title="Game Content"
+      subtitle="Create, edit, and organize Heroes, Chapters, Weapons, Trinkets, Classes, and Skills."
       actions={
         <HStack gap={2} vAlign="center">
           <Button
             variant="secondary"
             size="sm"
-            label={loading ? 'Syncing...' : 'Sync Archives'}
+            label={loading ? 'Refreshing...' : 'Refresh'}
             icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
             onClick={() => void fetchContent()}
             isDisabled={loading}
@@ -2014,7 +2014,7 @@ export const ContentManagement: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 flex-1">
               <TextInput
-                label="Filter current archive tab"
+                label="Filter current catalog"
                 isLabelHidden
                 size="sm"
                 value={searchTerm}
@@ -2060,7 +2060,7 @@ export const ContentManagement: React.FC = () => {
                 }
                 description={
                   units.length === 0
-                    ? 'Create a playable hero unit definition in MongoDB to configure classes and passive skills.'
+                    ? 'Create a playable hero unit to configure classes and passive skills.'
                     : 'Clear search or switch Starter/Gacha pool filter to inspect other hero records.'
                 }
                 icon={<Shield className="w-8 h-8" />}
@@ -2540,7 +2540,7 @@ export const ContentManagement: React.FC = () => {
                 />
                 <Grid columns={{ minWidth: 180, max: 2, repeat: 'fit' }} gap={3}>
                   <Selector
-                    label="Class Requirement (BR-04)"
+                    label="Class Requirement"
                     options={classSelectorOptions}
                     value={String(editingWeapon.classId ?? 1)}
                     onChange={(val) =>
@@ -3082,7 +3082,7 @@ export const ContentManagement: React.FC = () => {
           <div className="shrink-0">
             <DialogHeader
               title="Add Hero Definition"
-              subtitle="Registers a new playable Hero unit in MongoDB."
+              subtitle="Registers a new playable Hero in the game catalog."
               startContent={<Shield className="w-5 h-5 text-amber-500" />}
               onOpenChange={(open) => {
                 if (!open) setIsAddingUnit(false);
@@ -3151,8 +3151,8 @@ export const ContentManagement: React.FC = () => {
         <form onSubmit={handleAddWeapon} className="flex flex-col flex-1 min-h-0 gap-3">
           <div className="shrink-0">
             <DialogHeader
-              title="Add Weapon Definition (BR-04)"
-              subtitle="Configure weapon attributes and strict Class compatibility per BR-04."
+              title="Add Weapon"
+              subtitle="Configure weapon attributes and compatible character Class."
               startContent={<Sword className="w-5 h-5 text-amber-500" />}
               onOpenChange={(open) => {
                 if (!open) setIsAddingWeapon(false);
@@ -3175,7 +3175,7 @@ export const ContentManagement: React.FC = () => {
               />
               <Grid columns={{ minWidth: 170, max: 2, repeat: 'fit' }} gap={3}>
                 <Selector
-                  label="Target Class (BR-04)"
+                  label="Target Class"
                   options={classSelectorOptions}
                   value={String(newWeaponClassId)}
                   onChange={(val) => setNewWeaponClassId(Number(val))}
@@ -3528,14 +3528,12 @@ export const ContentManagement: React.FC = () => {
         title={`Delete ${pendingDelete?.name || 'Game Definition'}`}
         description={
           pendingDelete?.warning
-            ? `${pendingDelete.warning} Deleting this record from ${pendingDelete.endpoint} cannot be undone from the client portal.`
-            : `Permanently deletes this record from the ${pendingDelete?.endpoint || 'CMS'} MongoDB collection. This cannot be undone from the client portal.`
+            ? `${pendingDelete.warning} Deleting this item cannot be undone.`
+            : `Permanently deletes "${pendingDelete?.name || 'this item'}" from the game catalog. This action cannot be undone.`
         }
         severity="HIGH"
         actionLabel="Confirm Delete"
-        targetSummary={
-          pendingDelete ? `${pendingDelete.endpoint} / ${pendingDelete.id}` : undefined
-        }
+        targetSummary={pendingDelete ? pendingDelete.name : undefined}
         loading={deleteLoading}
         error={deleteError}
         onCancel={() => {

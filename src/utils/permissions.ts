@@ -9,14 +9,14 @@ export interface PermissionDescriptor {
   key: AdminPermissionKey;
   label: string;
   group:
-    | 'Command & Infrastructure'
-    | 'Players & Treasury'
-    | 'Matches & Diagnostics'
-    | 'Balance & Releases'
-    | 'Gacha & Content CMS'
-    | 'PayOS Finance'
-    | 'Player Support'
-    | 'Security & Governance';
+    | 'Server & Infrastructure'
+    | 'Players & Balances'
+    | 'Matches & Logs'
+    | 'Balance & Versions'
+    | 'Game Content & Economy'
+    | 'Payments & Top-Up'
+    | 'Support'
+    | 'Security & Access';
   description: string;
   risk: AuditLogSeverity;
 }
@@ -25,154 +25,154 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
   {
     key: 'dashboard.view',
     label: 'Dashboard & Server Health',
-    group: 'Command & Infrastructure',
-    description: 'CCU, VPS, MongoDB & diagnostics',
+    group: 'Server & Infrastructure',
+    description: 'CCU, server health, database & diagnostics',
     risk: 'LOW',
   },
   {
     key: 'server.killswitch',
     label: 'Server Killswitches',
-    group: 'Command & Infrastructure',
+    group: 'Server & Infrastructure',
     description: 'Block login, queue & force stop',
     risk: 'CRITICAL',
   },
   {
     key: 'system.config',
     label: 'System Configuration',
-    group: 'Command & Infrastructure',
+    group: 'Server & Infrastructure',
     description: 'Maintenance, limits & feature flags',
     risk: 'CRITICAL',
   },
   {
     key: 'players.view',
     label: 'View Players',
-    group: 'Players & Treasury',
+    group: 'Players & Balances',
     description: 'Profiles, story & match history',
     risk: 'LOW',
   },
   {
     key: 'players.ban',
     label: 'Ban / Unban Players',
-    group: 'Players & Treasury',
+    group: 'Players & Balances',
     description: 'Suspend or restore accounts',
     risk: 'HIGH',
   },
   {
     key: 'treasury.adjust',
     label: 'Edit Player Economy & Stats',
-    group: 'Players & Treasury',
+    group: 'Players & Balances',
     description: 'Gold, Gems, stats, units & gear',
     risk: 'CRITICAL',
   },
   {
     key: 'matches.view',
     label: 'View Matches',
-    group: 'Matches & Diagnostics',
+    group: 'Matches & Logs',
     description: 'Live & past match sessions',
     risk: 'LOW',
   },
   {
     key: 'matches.logs',
     label: 'View Server Logs',
-    group: 'Matches & Diagnostics',
-    description: 'Read & export VPS battle logs',
+    group: 'Matches & Logs',
+    description: 'Read & export match server logs',
     risk: 'MEDIUM',
   },
   {
     key: 'balance.view',
     label: 'View Balance Analytics',
-    group: 'Balance & Releases',
+    group: 'Balance & Versions',
     description: 'Winrate, pickrate & patch stats',
     risk: 'LOW',
   },
   {
     key: 'balance.manage',
     label: 'Publish Game Versions',
-    group: 'Balance & Releases',
+    group: 'Balance & Versions',
     description: 'Version, download links & notes',
     risk: 'CRITICAL',
   },
   {
     key: 'rewards.view',
     label: 'View Quests & Rewards',
-    group: 'Gacha & Content CMS',
+    group: 'Game Content & Economy',
     description: 'Browse quests & Rule Tester',
     risk: 'LOW',
   },
   {
     key: 'rewards.manage',
     label: 'Manage Quests & Rewards',
-    group: 'Gacha & Content CMS',
+    group: 'Game Content & Economy',
     description: 'Create, edit & toggle rules',
     risk: 'HIGH',
   },
   {
     key: 'shops.manage',
     label: 'Manage Gem Shops',
-    group: 'Gacha & Content CMS',
+    group: 'Game Content & Economy',
     description: 'Schedule & edit shop items',
     risk: 'HIGH',
   },
   {
     key: 'gacha.manage',
     label: 'Manage Gacha Banners',
-    group: 'Gacha & Content CMS',
-    description: 'Banners, pity & summon pools',
+    group: 'Game Content & Economy',
+    description: 'Banners, pity & reward pools',
     risk: 'HIGH',
   },
   {
     key: 'content.manage',
     label: 'Manage Game Content',
-    group: 'Gacha & Content CMS',
+    group: 'Game Content & Economy',
     description: 'Units, gear, chapters & skills',
     risk: 'HIGH',
   },
   {
     key: 'payments.view',
     label: 'View PayOS Revenue',
-    group: 'PayOS Finance',
+    group: 'Payments & Top-Up',
     description: 'VND revenue, charts & receipts',
     risk: 'MEDIUM',
   },
   {
     key: 'payments.manage',
     label: 'Manage Top-Up Packs',
-    group: 'PayOS Finance',
+    group: 'Payments & Top-Up',
     description: 'Create, edit & toggle packs',
     risk: 'HIGH',
   },
   {
     key: 'payments.troubleshoot',
     label: 'Troubleshoot PayOS Orders',
-    group: 'PayOS Finance',
+    group: 'Payments & Top-Up',
     description: 'Re-sync & cancel stuck orders',
     risk: 'MEDIUM',
   },
   {
     key: 'support.chat',
     label: 'Live Support Chat',
-    group: 'Player Support',
+    group: 'Support',
     description: 'Reply to player support tickets',
     risk: 'LOW',
   },
   {
     key: 'security.accounts',
     label: 'Manage Staff Accounts',
-    group: 'Security & Governance',
+    group: 'Security & Access',
     description: 'Create, lock & reset staff',
     risk: 'CRITICAL',
   },
   {
     key: 'security.roles',
     label: 'Manage Roles & Permissions',
-    group: 'Security & Governance',
+    group: 'Security & Access',
     description: 'Edit RBAC permission matrix',
     risk: 'CRITICAL',
   },
   {
     key: 'security.audit',
     label: 'View Audit & Login Logs',
-    group: 'Security & Governance',
+    group: 'Security & Access',
     description: 'Admin actions & login history',
     risk: 'HIGH',
   },
@@ -194,7 +194,7 @@ export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
   {
     id: 'role-admin',
     name: 'Admin',
-    description: 'Full system access & governance',
+    description: 'Full admin access & settings',
     permissions: ALL_PERMISSIONS,
     isSystemDefault: true,
     source: 'SYSTEM_DEFAULT',
@@ -202,7 +202,7 @@ export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
   {
     id: 'role-moderator',
     name: 'Moderator',
-    description: 'Players, matches & discipline',
+    description: 'Players, matches & bans',
     permissions: [
       'players.view',
       'players.ban',
@@ -280,10 +280,15 @@ export function hasAnyPermission(
 
 const LANDING_ROUTE_ORDER: Array<{ path: string; permissions: AdminPermissionKey[] }> = [
   { path: '/', permissions: ['dashboard.view'] },
+  { path: '/infrastructure', permissions: ['dashboard.view', 'server.killswitch', 'system.config'] },
   { path: '/players', permissions: ['players.view'] },
   { path: '/matches', permissions: ['matches.view'] },
   { path: '/balance', permissions: ['balance.view', 'balance.manage'] },
   { path: '/rewards', permissions: ['rewards.view', 'rewards.manage'] },
+  {
+    path: '/events',
+    permissions: ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
+  },
   { path: '/shops', permissions: ['shops.manage'] },
   { path: '/support', permissions: ['support.chat'] },
   { path: '/gacha', permissions: ['gacha.manage'] },

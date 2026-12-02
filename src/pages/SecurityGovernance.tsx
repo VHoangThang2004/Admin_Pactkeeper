@@ -121,7 +121,7 @@ const AUDIT_CATEGORY_OPTIONS: SelectorOptionData[] = [
   { value: 'AUTH', label: 'Authentication' },
   { value: 'SERVER', label: 'Server Ops' },
   { value: 'PLAYER', label: 'Players' },
-  { value: 'TREASURY', label: 'Treasury' },
+  { value: 'TREASURY', label: 'Balances' },
   { value: 'GACHA', label: 'Gacha' },
   { value: 'REWARD', label: 'Rewards & Quests' },
   { value: 'SHOP', label: 'In-Game Shops' },
@@ -1112,7 +1112,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
 
   return (
     <ConsolePage
-      badge="GOVERNANCE & RBAC COUNCIL"
+      badge="SECURITY & ACCESS"
       badgeVariant="purple"
       icon={<ShieldCheck className="w-6 h-6 text-amber-500" />}
       meta={
@@ -1161,7 +1161,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
           )}
         </HStack>
       }
-      title="SECURITY & GOVERNANCE"
+      title="Security & Access"
       subtitle="Manage staff accounts, role permissions, audit logs, and login history"
       actions={
         <HStack gap={2} wrap="wrap" vAlign="center">
@@ -1425,7 +1425,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                                 <Text weight="bold" color="primary">
                                   {groupName}
                                 </Text>
-                                {groupName === 'Security & Governance' && (
+                                {groupName === 'Security & Access' && (
                                   <Badge variant="error" label="ADMIN ONLY" />
                                 )}
                               </HStack>

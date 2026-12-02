@@ -156,7 +156,7 @@ export const SensitiveActionModal: React.FC<SensitiveActionModalProps> = ({
         <div className="shrink-0">
           <DialogHeader
             title={title}
-            subtitle={isCritical ? 'CRITICAL GOVERNANCE ACTION' : 'HIGH SENSITIVITY ACTION'}
+            subtitle={isCritical ? 'CRITICAL ACTION' : 'SENSITIVE ACTION'}
             startContent={
               isCritical ? (
                 <ShieldAlert className="w-5 h-5 text-[var(--color-icon-error)]" />
@@ -174,7 +174,7 @@ export const SensitiveActionModal: React.FC<SensitiveActionModalProps> = ({
           <VStack gap={3}>
             <Banner
               status={isCritical ? 'error' : 'warning'}
-              title={isCritical ? 'Irreversible / Realm-Wide Impact' : 'Audit Logged Operation'}
+              title={isCritical ? 'High-Impact Action' : 'Audit Logged Action'}
               description={description}
               collapsible={false}
             />

@@ -80,10 +80,10 @@ type NotificationExpiryOption = 'NEVER' | '24H' | '7D' | '30D';
 type PlayerTableRow = PlayerProfile & Record<string, unknown>;
 
 const NOTIFICATION_TYPE_OPTIONS = [
-  { value: 'Warning', label: 'Warning (Disciplinary Alert)' },
+  { value: 'Warning', label: 'Warning' },
   { value: 'Moderation', label: 'Moderation Notice' },
   { value: 'System', label: 'System Notification' },
-  { value: 'Announcement', label: 'Realm Announcement' },
+  { value: 'Announcement', label: 'Announcement' },
 ];
 
 const NOTIFICATION_EXPIRY_OPTIONS = [
@@ -116,9 +116,9 @@ const NOTIFICATION_PRESETS: Array<{
   {
     label: 'Maintenance Notice',
     type: 'System',
-    title: 'Scheduled Realm Maintenance',
+    title: 'Scheduled Server Maintenance',
     message:
-      'Realm servers will undergo brief scheduled maintenance soon. Please complete active battles beforehand.',
+      'Game servers will undergo brief scheduled maintenance soon. Please finish active matches beforehand.',
   },
 ];
 
@@ -331,9 +331,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
   const handleConfirmBan = async () => {
     if (!banTargetPlayer) return;
     if (!banReason.trim()) {
-      setModalError(
-        'Violation rationale is required to enforce an authoritative disciplinary sanction.'
-      );
+      setModalError('A reason is required to ban an account.');
       return;
     }
     setModalError(null);
@@ -356,13 +354,13 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
         afterState: { isBanned: true, duration: banDuration },
       });
       setNotification(
-        `Account sanction enforced against ${banTargetPlayer.username} (${banDuration}) for: "${banReason.trim()}".`
+        `Banned ${banTargetPlayer.username} (${banDuration}) — Reason: "${banReason.trim()}".`
       );
       setBanTargetPlayer(null);
       setBanReason('');
       fetchPlayers();
     } catch (err: any) {
-      setModalError(err.response?.data?.message || 'Failed to enforce disciplinary ban.');
+      setModalError(err.response?.data?.message || 'Failed to ban account.');
     } finally {
       setSubmitting(false);
     }
@@ -465,7 +463,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
     } catch (err: any) {
       setNotifyError(
         err.response?.data?.message ||
-          'Failed to dispatch game notification. Verify role permissions on /api/game-notification.'
+          'Failed to send game notification. Please verify your role permissions.'
       );
     } finally {
       setNotifySubmitting(false);
@@ -709,7 +707,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
     },
     {
       key: 'location',
-      header: 'Active Realm Location',
+      header: 'Activity',
       width: proportional(1.5, { minWidth: 220 }),
       renderCell: (player) => (
         <Text type="code" size="xsm" color="secondary" maxLines={1}>
@@ -718,7 +716,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
             (player.presence === 'InBattle'
               ? 'In Active Match'
               : player.presence === 'Online'
-                ? 'Lobby & Realm Sanctuary'
+                ? 'In Lobby'
                 : 'Inactive')}
         </Text>
       ),
@@ -780,8 +778,8 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
         {role === 'Moderator' && (
           <Banner
             status="info"
-            title="Realm Moderator Inspection Mode"
-            description="Live presence tracking and match inspection enabled. Account balance adjustments are reserved for High Counsel Administrators."
+            title="Moderator View"
+            description="You can inspect player profiles, matches, and manage bans. Currency and stat edits require Admin permission."
           />
         )}
         {notification && (
@@ -798,12 +796,12 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
 
   return (
     <ConsolePage
-      badge="SCREEN 29 & 30 • PLAYER CARE & DISCIPLINE"
+      badge="PLAYERS"
       badgeVariant="yellow"
       meta={
         <HStack gap={2} vAlign="center">
           <Text type="code" size="xsm" color="secondary">
-            {role === 'Moderator' ? 'User Directory' : 'Accounts Management'}
+            Player Accounts
           </Text>
           <Badge
             label={`${validPlayers.length} Accounts • ${presenceCounts.online + presenceCounts.battle} Active`}
@@ -814,12 +812,8 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
           )}
         </HStack>
       }
-      title={
-        role === 'Moderator'
-          ? 'USER DIRECTORY & DISCIPLINARY LOGS'
-          : 'MANAGE USER ACCOUNTS & TREASURY'
-      }
-      subtitle="Authoritative aggregation across Google OAuth sessions, Live Support Tickets, and In-Match Combatants."
+      title="Players"
+      subtitle="Search player accounts, view profiles and match history, adjust balances, and manage bans."
       actions={
         <HStack gap={2} vAlign="center">
           {canBroadcast && (
@@ -893,7 +887,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
                 size="sm"
                 value={newPlayerIdInput}
                 onChange={setNewPlayerIdInput}
-                placeholder="Paste Player GUID / Google ID..."
+                placeholder="Paste Player ID or Account ID..."
                 onEnter={handleAddPlayerById}
                 width={300}
               />
@@ -979,7 +973,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
             },
             {
               id: 'players-banned',
-              label: 'Sanctioned',
+              label: 'Banned',
               value: presenceCounts.banned.toLocaleString(),
               helper: 'Restricted accounts',
               icon: <Icon icon={UserX} size="sm" color="error" />,
@@ -1060,7 +1054,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
         <div className="flex flex-col flex-1 min-h-0 gap-4">
           <div className="shrink-0">
             <DialogHeader
-              title={`ADJUST TREASURY — ${selectedPlayer?.username ?? ''}`}
+              title={`Adjust Balance — ${selectedPlayer?.username ?? ''}`}
               subtitle={
                 selectedPlayer
                   ? `Ref #${selectedPlayer.playerId.slice(-6).toUpperCase()}`
@@ -1150,7 +1144,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
         <div className="flex flex-col flex-1 min-h-0 gap-4">
           <div className="shrink-0">
             <DialogHeader
-              title="ENFORCE DISCIPLINARY SANCTION"
+              title="Ban Player Account"
               subtitle={
                 banTargetPlayer
                   ? `Target: ${banTargetPlayer.username} (ID: ${banTargetPlayer.playerId})`
@@ -1168,10 +1162,10 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto pr-1">
             <VStack gap={4}>
-              {modalError && <Banner status="error" title="Sanction Error" description={modalError} />}
+              {modalError && <Banner status="error" title="Ban Failed" description={modalError} />}
 
               <Selector
-                label="Sanction Duration"
+                label="Ban Duration"
                 options={BAN_DURATION_OPTIONS}
                 value={banDuration}
                 onChange={(val) => setBanDuration(val as BanDuration)}
@@ -1203,7 +1197,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
               />
               <Button
                 variant="destructive"
-                label="Confirm Ban Sanction"
+                label="Confirm Ban"
                 isLoading={submitting}
                 onClick={handleConfirmBan}
               />
@@ -1229,7 +1223,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
         <div className="flex flex-col flex-1 min-h-0 gap-4">
           <div className="shrink-0">
             <DialogHeader
-              title="LIFT ACCOUNT SANCTION"
+              title="Unban Player Account"
               subtitle="Restore game access and matchmaking eligibility"
               startContent={<Icon icon={UserCheck} size="md" color="success" />}
               onOpenChange={(open) => {
@@ -1315,12 +1309,12 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
             <DialogHeader
               title={
                 notifyTarget === 'GLOBAL'
-                  ? 'BROADCAST REALM NOTIFICATION'
-                  : `SEND WARNING / NOTICE — ${notifyTarget?.username ?? ''}`
+                  ? 'Broadcast Notification'
+                  : `Send Notice — ${notifyTarget?.username ?? ''}`
               }
               subtitle={
                 notifyTarget === 'GLOBAL'
-                  ? 'Dispatches a system-wide in-game notification via POST /api/game-notification'
+                  ? 'Sends a system-wide in-game notification to all players'
                   : notifyTarget
                     ? `Target Player ID: ${notifyTarget.playerId}`
                     : undefined
@@ -1343,7 +1337,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
           <div className="flex-1 min-h-0 overflow-y-auto pr-1">
             <VStack gap={4}>
               {notifyError && (
-                <Banner status="error" title="Dispatch Failed" description={notifyError} />
+                <Banner status="error" title="Send Failed" description={notifyError} />
               )}
 
               <VStack gap={1.5}>
@@ -1423,7 +1417,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
               />
               <Button
                 variant={notifyType === 'Warning' ? 'destructive' : 'primary'}
-                label={notifyTarget === 'GLOBAL' ? 'Dispatch Broadcast' : 'Send Notification'}
+                label={notifyTarget === 'GLOBAL' ? 'Send Broadcast' : 'Send Notification'}
                 icon={<Icon icon={notifyTarget === 'GLOBAL' ? Megaphone : Bell} />}
                 isLoading={notifySubmitting}
                 onClick={handleSendNotification}

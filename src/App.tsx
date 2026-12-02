@@ -21,6 +21,9 @@ import type { AdminPermissionKey, CounselRole } from './types';
 const DashboardOverview = lazy(() =>
   import('./pages/DashboardOverview').then((m) => ({ default: m.DashboardOverview })),
 );
+const InfrastructureOps = lazy(() =>
+  import('./pages/InfrastructureOps').then((m) => ({ default: m.InfrastructureOps })),
+);
 const PlayerManagement = lazy(() =>
   import('./pages/PlayerManagement').then((m) => ({ default: m.PlayerManagement })),
 );
@@ -44,6 +47,9 @@ const BalanceAnalytics = lazy(() =>
 );
 const RewardManagement = lazy(() =>
   import('./pages/RewardManagement').then((m) => ({ default: m.RewardManagement })),
+);
+const EventManagement = lazy(() =>
+  import('./pages/EventManagement').then((m) => ({ default: m.EventManagement })),
 );
 const ShopManagement = lazy(() =>
   import('./pages/ShopManagement').then((m) => ({ default: m.ShopManagement })),
@@ -183,12 +189,26 @@ export const App: React.FC = () => {
               )
             }
           >
-            {/* Dashboard / System Status & Config */}
+            {/* Dashboard / Executive Overview */}
             <Route
               path="/"
               element={
                 canAccess('dashboard.view') ? (
                   <DashboardOverview role={role} permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
+
+            {/* Infrastructure, Game Ports, Emergency Controls & Technical Diagnostics */}
+            <Route
+              path="/infrastructure"
+              element={
+                canAccess('dashboard.view') ||
+                canAccess('server.killswitch') ||
+                canAccess('system.config') ? (
+                  <InfrastructureOps role={role} permissions={permissions} />
                 ) : (
                   <Navigate to={defaultLandingPath} replace />
                 )
@@ -237,6 +257,21 @@ export const App: React.FC = () => {
               element={
                 canAccess('rewards.view') || canAccess('rewards.manage') ? (
                   <RewardManagement role={role} permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
+
+            {/* Live Events Control (Login 7 Days, X2 First Top-Up, Ascension, Visit Website) */}
+            <Route
+              path="/events"
+              element={
+                canAccess('rewards.view') ||
+                canAccess('rewards.manage') ||
+                canAccess('content.manage') ||
+                canAccess('system.config') ? (
+                  <EventManagement role={role} permissions={permissions} />
                 ) : (
                   <Navigate to={defaultLandingPath} replace />
                 )
