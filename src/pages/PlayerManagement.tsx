@@ -465,7 +465,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
     } catch (err: any) {
       setNotifyError(
         err.response?.data?.message ||
-          'Failed to dispatch game notification. Verify role permissions on /api/game-notification.'
+          'Failed to send game notification. Please verify your role permissions.'
       );
     } finally {
       setNotifySubmitting(false);
@@ -798,7 +798,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
 
   return (
     <ConsolePage
-      badge="SCREEN 29 & 30 • PLAYER CARE & DISCIPLINE"
+      badge="PLAYER CARE & DISCIPLINE"
       badgeVariant="yellow"
       meta={
         <HStack gap={2} vAlign="center">
@@ -819,7 +819,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
           ? 'USER DIRECTORY & DISCIPLINARY LOGS'
           : 'MANAGE USER ACCOUNTS & TREASURY'
       }
-      subtitle="Authoritative aggregation across Google OAuth sessions, Live Support Tickets, and In-Match Combatants."
+      subtitle="Unified player directory across active sessions, Live Support Tickets, and active matches."
       actions={
         <HStack gap={2} vAlign="center">
           {canBroadcast && (
@@ -893,7 +893,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
                 size="sm"
                 value={newPlayerIdInput}
                 onChange={setNewPlayerIdInput}
-                placeholder="Paste Player GUID / Google ID..."
+                placeholder="Paste Player ID or Account ID..."
                 onEnter={handleAddPlayerById}
                 width={300}
               />
@@ -1320,7 +1320,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
               }
               subtitle={
                 notifyTarget === 'GLOBAL'
-                  ? 'Dispatches a system-wide in-game notification via POST /api/game-notification'
+                  ? 'Sends a system-wide in-game notification to all players'
                   : notifyTarget
                     ? `Target Player ID: ${notifyTarget.playerId}`
                     : undefined

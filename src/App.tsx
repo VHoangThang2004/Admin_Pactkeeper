@@ -21,6 +21,9 @@ import type { AdminPermissionKey, CounselRole } from './types';
 const DashboardOverview = lazy(() =>
   import('./pages/DashboardOverview').then((m) => ({ default: m.DashboardOverview })),
 );
+const InfrastructureOps = lazy(() =>
+  import('./pages/InfrastructureOps').then((m) => ({ default: m.InfrastructureOps })),
+);
 const PlayerManagement = lazy(() =>
   import('./pages/PlayerManagement').then((m) => ({ default: m.PlayerManagement })),
 );
@@ -186,12 +189,26 @@ export const App: React.FC = () => {
               )
             }
           >
-            {/* Dashboard / System Status & Config */}
+            {/* Dashboard / Executive Overview */}
             <Route
               path="/"
               element={
                 canAccess('dashboard.view') ? (
                   <DashboardOverview role={role} permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
+
+            {/* Infrastructure, Game Ports, Emergency Controls & Technical Diagnostics */}
+            <Route
+              path="/infrastructure"
+              element={
+                canAccess('dashboard.view') ||
+                canAccess('server.killswitch') ||
+                canAccess('system.config') ? (
+                  <InfrastructureOps role={role} permissions={permissions} />
                 ) : (
                   <Navigate to={defaultLandingPath} replace />
                 )

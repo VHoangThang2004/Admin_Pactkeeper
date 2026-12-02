@@ -464,7 +464,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         status: 'error',
         text:
           status === 404 || status === 405
-            ? 'Backend endpoint PUT /api/player/{playerId}/stats is not implemented yet. Use "Adjust Currencies" for Gold/Gems until Backend adds full stats update.'
+            ? 'Full stats editing is currently unavailable on the server. Use "Adjust Currencies" for Gold and Gems.'
             : err?.response?.data?.message || 'Failed to update player stats.',
       });
     } finally {
@@ -500,7 +500,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         status: 'error',
         text:
           status === 404 || status === 405
-            ? 'Backend endpoint POST /api/player/{playerId}/units is not implemented yet.'
+            ? 'Granting units is currently unavailable on the server.'
             : err?.response?.data?.message || 'Failed to grant unit.',
       });
     } finally {
@@ -600,7 +600,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         status: 'error',
         text:
           status === 404 || status === 405
-            ? 'Backend endpoint POST /api/player/{playerId}/weapons is not implemented yet.'
+            ? 'Granting weapons is currently unavailable on the server.'
             : err?.response?.data?.message || 'Failed to grant weapon.',
       });
     } finally {
@@ -664,7 +664,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         status: 'error',
         text:
           status === 404 || status === 405
-            ? 'Backend endpoint POST /api/player/{playerId}/trinkets is not implemented yet.'
+            ? 'Granting trinkets is currently unavailable on the server.'
             : err?.response?.data?.message || 'Failed to grant trinket.',
       });
     } finally {
@@ -728,7 +728,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         status: 'error',
         text:
           status === 404 || status === 405
-            ? 'Backend endpoint PUT /api/player/{playerId}/pity is not implemented yet.'
+            ? 'Updating gacha pity is currently unavailable on the server.'
             : err?.response?.data?.message || 'Failed to update pity state.',
       });
     } finally {
@@ -771,7 +771,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         status: 'error',
         text:
           status === 404 || status === 405
-            ? 'Backend endpoint PUT /api/player/{playerId}/story-progress is not implemented yet.'
+            ? 'Updating story progress is currently unavailable on the server.'
             : err?.response?.data?.message || 'Failed to update story progress.',
       });
     } finally {
@@ -894,8 +894,8 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
               {detailsEndpointMissing && activeTab !== 'overview' && (
                 <Banner
                   status="warning"
-                  title="Extended Backend Player Details Endpoint Pending"
-                  description="GET /api/player/details/{playerId} is not yet active on the running backend, so per-item inventory lists cannot be loaded until Backend is updated."
+                  title="Extended Player Details Unavailable"
+                  description="Detailed inventory lists are currently unavailable from the server."
                 />
               )}
 
@@ -1174,7 +1174,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
 
                       {loadingMatches ? (
                         <Text type="supporting" size="xsm">
-                          Querying /api/Match/history...
+                          Loading match history...
                         </Text>
                       ) : playerMatches.length === 0 ? (
                         <Text type="supporting" size="xsm">
@@ -1298,12 +1298,12 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                           status={detailsEndpointMissing ? 'warning' : 'info'}
                           title={
                             detailsEndpointMissing
-                              ? 'Detailed Scene Checkpoint Requires Extended Backend Endpoint'
-                              : 'No Story Progress Document Found'
+                              ? 'Detailed Scene Checkpoints Unavailable'
+                              : 'No Story Progress Found'
                           }
                           description={
                             detailsEndpointMissing
-                              ? 'Expose storyProgress inside GET /api/player/details/{playerId} or add GET /api/Story/admin/player/{playerId} on Backend to inspect exact Chapter/Scene checkpoints. Below shows all Story battles from Match History and the game chapter catalog.'
+                              ? 'Exact Chapter/Scene checkpoints are currently unavailable from the server. Below shows recorded Story battles from Match History and the campaign chapter list.'
                               : 'This player has not started any Story chapters yet.'
                           }
                         />
@@ -1432,7 +1432,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                       {teamLoadoutUIds.length === 0 ? (
                         <Text type="supporting" size="xsm">
                           {detailsEndpointMissing
-                            ? 'Team loadout details require GET /api/player/details/{playerId}.'
+                            ? 'Team loadout details are currently unavailable from the server.'
                             : 'No units assigned to active team loadout.'}
                         </Text>
                       ) : (
@@ -1488,7 +1488,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                       {rewardProgressList.length === 0 ? (
                         <Text type="supporting" size="xsm">
                           {detailsEndpointMissing
-                            ? 'Quest progression requires GET /api/player/details/{playerId}.'
+                            ? 'Quest progression details are currently unavailable from the server.'
                             : 'No quest/reward progress records yet.'}
                         </Text>
                       ) : (
@@ -1685,7 +1685,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                       </Text>
                       {storyMatches.length === 0 ? (
                         <Text type="supporting" size="xsm">
-                          No Story battle sessions recorded in /api/Match/history.
+                          No Story battle sessions recorded yet.
                         </Text>
                       ) : (
                         <VStack gap={1.5}>
@@ -1984,7 +1984,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                         <Text weight="semibold" size="sm">
                                           {def?.unitName || def?.name || `Unit #${unit.unitDefinitionUId}`}
                                         </Text>
-                                        <Badge label={`uId #${unit.unitDefinitionUId}`} variant="info" />
+                                        <Badge label={`ID #${unit.unitDefinitionUId}`} variant="info" />
                                         <Badge label={`Grade ${unit.grade}`} variant="yellow" />
                                       </HStack>
                                       <Text type="code" size="xsm" color="secondary">
@@ -2143,7 +2143,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                     {def?.name || `Weapon #${w.weaponDefinitionId}`}
                                   </Text>
                                   <Text type="code" size="xsm" color="secondary">
-                                    Def #{w.weaponDefinitionId} • {w.ownedWeaponId.slice(-6)}
+                                    Item #{w.weaponDefinitionId} • {w.ownedWeaponId.slice(-6)}
                                   </Text>
                                 </VStack>
                                 {canAdjustTreasury && (
@@ -2220,7 +2220,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                     {def?.name || `Trinket #${t.trinketDefinitionId}`}
                                   </Text>
                                   <Text type="code" size="xsm" color="secondary">
-                                    Def #{t.trinketDefinitionId} • {t.ownedTrinketId.slice(-6)}
+                                    Item #{t.trinketDefinitionId} • {t.ownedTrinketId.slice(-6)}
                                   </Text>
                                 </VStack>
                                 {canAdjustTreasury && (

@@ -49,9 +49,9 @@ type RouteMetricRow = ServerHealthApiRouteMetric & Record<string, unknown>;
 const CATEGORY_OPTIONS = [
   { value: 'ALL', label: 'All Categories' },
   { value: 'LOGIN_ERROR', label: 'Login Errors' },
-  { value: 'MATCHMAKING_ERROR', label: 'Matchmaking & NGO' },
-  { value: 'PAYMENT_ERROR', label: 'PayOS & Webhooks' },
-  { value: 'SYSTEM_ERROR', label: 'System 5xx' },
+  { value: 'MATCHMAKING_ERROR', label: 'Matchmaking & Matches' },
+  { value: 'PAYMENT_ERROR', label: 'PayOS & Payments' },
+  { value: 'SYSTEM_ERROR', label: 'Server Errors' },
 ];
 
 const LIMIT_OPTIONS = [
@@ -128,7 +128,7 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
         events: null,
         error:
           status === 404
-            ? 'Endpoint /api/admin/diagnostics is not active on this running backend build. Restart Backend_Pactkeeper to enable live diagnostics.'
+            ? 'Technical diagnostics are currently unavailable on the server.'
             : sumRes.reason?.response?.data?.message || 'Unable to load technical diagnostics.',
       };
     }
@@ -218,7 +218,7 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
     () => [
       {
         key: 'route',
-        header: 'API Endpoint',
+        header: 'Service Route',
         width: proportional(2.5, { minWidth: 240 }),
         renderCell: (row) => (
           <Text type="code" size="xsm" weight="semibold">
@@ -239,17 +239,17 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
       },
       {
         key: 'errors',
-        header: '4xx / 5xx',
-        width: pixel(135),
+        header: 'Client / Server Errors',
+        width: pixel(165),
         align: 'end',
         renderCell: (row) => (
           <HStack gap={1} hAlign="end" vAlign="center">
             <Badge
-              label={`4xx: ${row.error4xxCount}`}
+              label={`Client: ${row.error4xxCount}`}
               variant={row.error4xxCount > 0 ? 'warning' : 'neutral'}
             />
             <Badge
-              label={`5xx: ${row.error5xxCount}`}
+              label={`Server: ${row.error5xxCount}`}
               variant={row.error5xxCount > 0 ? 'error' : 'neutral'}
             />
           </HStack>
@@ -295,83 +295,125 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
       {error && (
         <Banner
           status="warning"
-          title="Technical Diagnostics API Unavailable"
+          title="Technical Diagnostics Unavailable"
           description={error}
         />
       )}
 
-      {/* 24h Incident Category Summary */}
+      {/* 24h Incident Category Summary (clickable quick filters) */}
       <Grid columns={{ minWidth: 190, max: 4 }} gap={3}>
-        <Card variant="default" padding={4}>
-          <VStack gap={1.5}>
-            <HStack justify="between" vAlign="center">
-              <Text type="label" size="xsm" color="secondary">
-                Player Login Errors (24h)
+        <button
+          type="button"
+          onClick={() =>
+            setCategoryFilter((prev) => (prev === 'LOGIN_ERROR' ? 'ALL' : 'LOGIN_ERROR'))
+          }
+          className={`text-left rounded-xl transition-all ${
+            categoryFilter === 'LOGIN_ERROR' ? 'ring-2 ring-[var(--color-accent)]' : ''
+          }`}
+        >
+          <Card variant="default" padding={4} className="pk-interactive-card h-full">
+            <VStack gap={1.5}>
+              <HStack justify="between" vAlign="center">
+                <Text type="label" size="xsm" color="secondary">
+                  Player Login Errors (24h)
+                </Text>
+                <Icon icon={KeyRound} size="sm" color="warning" />
+              </HStack>
+              <Text size="xl" weight="bold" type="code" hasTabularNumbers>
+                {summary?.loginErrorsCount ?? 0}
               </Text>
-              <Icon icon={KeyRound} size="sm" color="warning" />
-            </HStack>
-            <Text size="xl" weight="bold" type="code" hasTabularNumbers>
-              {summary?.loginErrorsCount ?? 0}
-            </Text>
-            <Text type="supporting" size="xsm" color="secondary">
-              Auth 401/403, Steam &amp; Google OAuth
-            </Text>
-          </VStack>
-        </Card>
+              <Text type="supporting" size="xsm" color="secondary">
+                Failed Steam, Google &amp; account sign-ins
+              </Text>
+            </VStack>
+          </Card>
+        </button>
 
-        <Card variant="default" padding={4}>
-          <VStack gap={1.5}>
-            <HStack justify="between" vAlign="center">
-              <Text type="label" size="xsm" color="secondary">
-                Matchmaking &amp; NGO (24h)
+        <button
+          type="button"
+          onClick={() =>
+            setCategoryFilter((prev) =>
+              prev === 'MATCHMAKING_ERROR' ? 'ALL' : 'MATCHMAKING_ERROR',
+            )
+          }
+          className={`text-left rounded-xl transition-all ${
+            categoryFilter === 'MATCHMAKING_ERROR' ? 'ring-2 ring-[var(--color-accent)]' : ''
+          }`}
+        >
+          <Card variant="default" padding={4} className="pk-interactive-card h-full">
+            <VStack gap={1.5}>
+              <HStack justify="between" vAlign="center">
+                <Text type="label" size="xsm" color="secondary">
+                  Matchmaking &amp; Matches (24h)
+                </Text>
+                <Icon icon={Swords} size="sm" color="info" />
+              </HStack>
+              <Text size="xl" weight="bold" type="code" hasTabularNumbers>
+                {summary?.matchmakingErrorsCount ?? 0}
               </Text>
-              <Icon icon={Swords} size="sm" color="info" />
-            </HStack>
-            <Text size="xl" weight="bold" type="code" hasTabularNumbers>
-              {summary?.matchmakingErrorsCount ?? 0}
-            </Text>
-            <Text type="supporting" size="xsm" color="secondary">
-              Port exhaustion, spawn fail, abandoned
-            </Text>
-          </VStack>
-        </Card>
+              <Text type="supporting" size="xsm" color="secondary">
+                Full ports, start failures, disconnects
+              </Text>
+            </VStack>
+          </Card>
+        </button>
 
-        <Card variant="default" padding={4}>
-          <VStack gap={1.5}>
-            <HStack justify="between" vAlign="center">
-              <Text type="label" size="xsm" color="secondary">
-                PayOS &amp; Webhooks (24h)
+        <button
+          type="button"
+          onClick={() =>
+            setCategoryFilter((prev) => (prev === 'PAYMENT_ERROR' ? 'ALL' : 'PAYMENT_ERROR'))
+          }
+          className={`text-left rounded-xl transition-all ${
+            categoryFilter === 'PAYMENT_ERROR' ? 'ring-2 ring-[var(--color-accent)]' : ''
+          }`}
+        >
+          <Card variant="default" padding={4} className="pk-interactive-card h-full">
+            <VStack gap={1.5}>
+              <HStack justify="between" vAlign="center">
+                <Text type="label" size="xsm" color="secondary">
+                  PayOS &amp; Payments (24h)
+                </Text>
+                <Icon icon={CreditCard} size="sm" color="accent" />
+              </HStack>
+              <Text size="xl" weight="bold" type="code" hasTabularNumbers>
+                {summary?.paymentErrorsCount ?? 0}
               </Text>
-              <Icon icon={CreditCard} size="sm" color="accent" />
-            </HStack>
-            <Text size="xl" weight="bold" type="code" hasTabularNumbers>
-              {summary?.paymentErrorsCount ?? 0}
-            </Text>
-            <Text type="supporting" size="xsm" color="secondary">
-              SDK link, sync, signature failures
-            </Text>
-          </VStack>
-        </Card>
+              <Text type="supporting" size="xsm" color="secondary">
+                Checkout link, order sync &amp; verification errors
+              </Text>
+            </VStack>
+          </Card>
+        </button>
 
-        <Card variant="default" padding={4}>
-          <VStack gap={1.5}>
-            <HStack justify="between" vAlign="center">
-              <Text type="label" size="xsm" color="secondary">
-                System 5xx Errors (24h)
+        <button
+          type="button"
+          onClick={() =>
+            setCategoryFilter((prev) => (prev === 'SYSTEM_ERROR' ? 'ALL' : 'SYSTEM_ERROR'))
+          }
+          className={`text-left rounded-xl transition-all ${
+            categoryFilter === 'SYSTEM_ERROR' ? 'ring-2 ring-[var(--color-accent)]' : ''
+          }`}
+        >
+          <Card variant="default" padding={4} className="pk-interactive-card h-full">
+            <VStack gap={1.5}>
+              <HStack justify="between" vAlign="center">
+                <Text type="label" size="xsm" color="secondary">
+                  Server Errors (24h)
+                </Text>
+                <Icon icon={ServerCrash} size="sm" color="error" />
+              </HStack>
+              <Text size="xl" weight="bold" type="code" hasTabularNumbers>
+                {summary?.systemErrorsCount ?? 0}
               </Text>
-              <Icon icon={ServerCrash} size="sm" color="error" />
-            </HStack>
-            <Text size="xl" weight="bold" type="code" hasTabularNumbers>
-              {summary?.systemErrorsCount ?? 0}
-            </Text>
-            <Text type="supporting" size="xsm" color="secondary">
-              {summary?.criticalCount ?? 0} Critical events recorded
-            </Text>
-          </VStack>
-        </Card>
+              <Text type="supporting" size="xsm" color="secondary">
+                {summary?.criticalCount ?? 0} Critical events recorded
+              </Text>
+            </VStack>
+          </Card>
+        </button>
       </Grid>
 
-      {/* API Route Latency & Error Breakdown */}
+      {/* Service Response Time & Error Breakdown */}
       {api && (
         <Card padding={4}>
           <VStack gap={3}>
@@ -380,11 +422,11 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
                 <Icon icon={Activity} size="md" color="info" />
                 <VStack gap={0.5}>
                   <Heading level={3} className="font-cinzel">
-                    API GATEWAY LATENCY &amp; ERROR BREAKDOWN
+                    SERVICE RESPONSE TIME &amp; ERROR BREAKDOWN
                   </Heading>
                   <Text type="supporting" size="xsm" color="secondary">
-                    In-memory HTTP pipeline telemetry • {api.totalRequests.toLocaleString()} total
-                    requests since process start
+                    Live server request monitoring • {api.totalRequests.toLocaleString()} total
+                    requests since last restart
                   </Text>
                 </VStack>
               </HStack>
@@ -401,7 +443,7 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
                   }
                 />
                 <Badge label={`Avg ${api.avgLatencyMs.toFixed(1)} ms`} variant="info" />
-                <Badge label={`P95 ${api.p95LatencyMs.toFixed(1)} ms`} variant="neutral" />
+                <Badge label={`Peak ${api.p95LatencyMs.toFixed(1)} ms`} variant="neutral" />
                 <Badge
                   label={`5m Errors: ${api.errorsLast5Min}`}
                   variant={api.errorsLast5Min > 0 ? 'warning' : 'neutral'}
@@ -411,7 +453,7 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
 
             {api.topRoutes.length === 0 ? (
               <Text type="supporting" size="xsm" color="secondary">
-                No API traffic sampled yet since backend startup.
+                No server traffic recorded yet since last restart.
               </Text>
             ) : (
               <div className="rounded-lg border border-[var(--color-border)] pk-scrollable-panel max-h-[280px]">
@@ -437,10 +479,10 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
               <Icon icon={AlertOctagon} size="md" color="error" />
               <VStack gap={0.5}>
                 <Heading level={3} className="font-cinzel">
-                  TECHNICAL DIAGNOSTIC EVENT LOG
+                  TECHNICAL INCIDENT LOG
                 </Heading>
                 <Text type="supporting" size="xsm" color="secondary">
-                  Persisted MongoDB operational trail (TechnicalDiagnosticLogs)
+                  Recorded operational &amp; technical incident history
                 </Text>
               </VStack>
             </HStack>
@@ -474,7 +516,7 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
                 value={searchQuery}
                 onChange={setSearchQuery}
                 startIcon={Search}
-                placeholder="Search message, player, match GUID, orderCode, path..."
+                placeholder="Search message, player, match ID, order number..."
                 hasClear
                 width="100%"
               />
@@ -530,8 +572,8 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
               }
               description={
                 loading
-                  ? 'Querying /api/admin/diagnostics/events...'
-                  : 'No matching login, matchmaking, payment, or 5xx system incidents recorded.'
+                  ? 'Loading technical incident logs...'
+                  : 'No matching login, matchmaking, payment, or server incidents recorded.'
               }
             />
           ) : (
@@ -556,7 +598,7 @@ export const TechnicalDiagnosticsPanel: React.FC = () => {
                           </Text>
                           {evt.statusCode != null && (
                             <Badge
-                              label={`HTTP ${evt.statusCode}`}
+                              label={`Status ${evt.statusCode}`}
                               variant={evt.statusCode >= 500 ? 'error' : 'warning'}
                             />
                           )}

@@ -21,6 +21,7 @@ import {
   LifeBuoy,
   LogOut,
   Scale,
+  Server,
   ShieldAlert,
   Sparkles,
   Store,
@@ -50,6 +51,13 @@ const NAV_ITEMS: NavItemDef[] = [
     label: 'Dashboard Overview',
     icon: LayoutDashboard,
     permissions: ['dashboard.view'],
+    group: 'operations',
+  },
+  {
+    path: '/infrastructure',
+    label: 'Infrastructure & Ops',
+    icon: Server,
+    permissions: ['dashboard.view', 'server.killswitch', 'system.config'],
     group: 'operations',
   },
   {
@@ -187,7 +195,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout })
                 </Text>
               </HStack>
               <Text type="code" size="sm" color="secondary">
-                :7777
+                Online
               </Text>
             </HStack>
           </div>

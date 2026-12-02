@@ -28,6 +28,7 @@ import type { SystemConfig } from '../types';
 interface SystemConfigPanelProps {
   canEdit: boolean;
   onConfigSaved?: (cfg: SystemConfig) => void;
+  onOpenGamePorts?: () => void;
 }
 
 const toLocalDatetimeInput = (iso?: string | null): string => {
@@ -41,6 +42,7 @@ const toLocalDatetimeInput = (iso?: string | null): string => {
 export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
   canEdit,
   onConfigSaved,
+  onOpenGamePorts,
 }) => {
   const [config, setConfig] = useState<SystemConfig | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -88,7 +90,7 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
         data: null as SystemConfig | null,
         error:
           err?.response?.status === 404
-            ? 'Endpoint GET /api/admin/system-config is not active on this running backend build. Restart Backend_Pactkeeper to enable Global System Configuration.'
+            ? 'Global System Configuration is currently unavailable on the server.'
             : err?.response?.data?.message || 'Unable to load global system configuration.',
       };
     }
@@ -219,7 +221,7 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
         {loadError ? (
           <Banner
             status="warning"
-            title="System Configuration Endpoint Pending"
+            title="System Configuration Unavailable"
             description={loadError}
           />
         ) : (
@@ -271,17 +273,32 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
                     className="rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-default)] px-2.5 py-1.5 text-xs font-mono text-[var(--color-text-primary)]"
                   />
                 </VStack>
+
+                <Text type="supporting" size="xsm" color="secondary">
+                  Enabling Maintenance Mode automatically blocks Player Login &amp; pauses
+                  Matchmaking Queue; turning it off re-opens both.
+                </Text>
               </VStack>
             </Card>
 
             {/* Matchmaking & Capacity */}
             <Card variant="muted" padding={3}>
               <VStack gap={2}>
-                <HStack gap={1.5} vAlign="center">
-                  <Icon icon={Sliders} size="sm" color="info" />
-                  <Text type="label" size="xsm" className="font-cinzel">
-                    MATCHMAKING &amp; CAPACITY
-                  </Text>
+                <HStack justify="between" vAlign="center">
+                  <HStack gap={1.5} vAlign="center">
+                    <Icon icon={Sliders} size="sm" color="info" />
+                    <Text type="label" size="xsm" className="font-cinzel">
+                      MATCHMAKING PARAMETERS
+                    </Text>
+                  </HStack>
+                  {onOpenGamePorts && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      label="Game Ports →"
+                      onClick={onOpenGamePorts}
+                    />
+                  )}
                 </HStack>
 
                 <NumberInput
@@ -294,7 +311,7 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
                 />
 
                 <NumberInput
-                  label="Max Concurrent NGO Matches"
+                  label="Configured Match Target"
                   value={maxConcurrentMatches}
                   min={1}
                   max={200}
@@ -305,8 +322,9 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
                 <Divider />
 
                 <Text type="supporting" size="xsm" color="secondary">
-                  Public client endpoint: <code>GET /api/system/config</code> exposes Maintenance
-                  Banner and Feature Flags without authentication.
+                  Live match capacity is controlled by unlocked ports in{' '}
+                  <strong>Health &amp; Game Ports</strong>. Feature toggles sync automatically to
+                  players.
                 </Text>
               </VStack>
             </Card>
@@ -317,9 +335,13 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
                 <HStack gap={1.5} vAlign="center">
                   <Icon icon={ToggleRight} size="sm" color="success" />
                   <Text type="label" size="xsm" className="font-cinzel">
-                    GLOBAL FEATURE FLAGS
+                    GAME FEATURE TOGGLES
                   </Text>
                 </HStack>
+
+                <Text type="supporting" size="xsm" color="secondary">
+                  Synced live to the game client and Web Top-Up portal.
+                </Text>
 
                 <Switch
                   label="Enable Ranked Queue"
@@ -354,7 +376,7 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
       <SensitiveActionModal
         isOpen={confirmOpen}
         title="Apply Global System Configuration"
-        description="Updates live maintenance banner, matchmaking thresholds, and global feature flags in MongoDB (and aligns Login/Queue gates when toggling Maintenance Mode)."
+        description="Saves the maintenance banner, matchmaking settings, and feature toggles (toggling Maintenance Mode also updates the Login and Matchmaking Queue gates)."
         severity={maintenanceMode ? 'CRITICAL' : 'HIGH'}
         actionLabel="Save System Config"
         targetSummary={`Maintenance: ${maintenanceMode ? 'ENABLED' : 'OFF'} • Ranked: ${enableRankedQueue ? 'ON' : 'OFF'} • Gacha: ${enableGachaSummons ? 'ON' : 'OFF'} • Top-Up: ${enableTopUpStore ? 'ON' : 'OFF'}`}

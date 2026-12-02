@@ -411,7 +411,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
       })
       .catch(() => {
         if (!active) return;
-        setSyncError('Failed to connect to PayOS & catalog endpoints.');
+        setSyncError('Failed to connect to PayOS and storefront services.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -646,11 +646,11 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
       const status = err?.response?.status;
       setPackModalError(
         editingPack && (status === 404 || status === 405)
-          ? 'PUT /api/topuppack/{id} was rejected by the running backend. Restart Backend_Pactkeeper if running an older build.'
+          ? 'Updating Top-Up Packs is currently unavailable on the server.'
           : err.response?.data?.message ||
               (editingPack
-                ? 'Failed to update Top-Up Pack via PUT /api/topuppack/{id}.'
-                : 'Failed to create Top-Up Pack via POST /api/topuppack.'),
+                ? 'Failed to update Top-Up Pack.'
+                : 'Failed to create Top-Up Pack.'),
       );
     } finally {
       setSavingPack(false);
@@ -681,7 +681,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
       setPendingDeletePack(null);
     } catch (err: any) {
       setDeletePackError(
-        err.response?.data?.message || 'Failed to delete Top-Up Pack via DELETE /api/topuppack.',
+        err.response?.data?.message || 'Failed to delete Top-Up Pack.',
       );
     } finally {
       setDeletingPack(false);
@@ -1785,7 +1785,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
             <div className="shrink-0">
               <DialogHeader
                 title={`Order #${selectedOrder.orderCode}`}
-                subtitle="PayOS Order Receipt & Webhook Audit"
+                subtitle="PayOS Order Receipt & Payment Verification"
                 endContent={
                   <Badge
                     label={selectedOrder.status}
@@ -1860,14 +1860,14 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               <VStack gap={2}>
                 <HStack justify="between" vAlign="center" gap={3}>
                   <Text type="label" size="xsm" color="secondary">
-                    Webhook Settlement
+                    Payment Verification
                   </Text>
                   {selectedOrder.status === 'PAID' ? (
                     <HStack gap={1.5} vAlign="center">
                       <Icon icon={ShieldCheck} size="sm" color="success" />
                       <Text type="code" size="xsm" weight="semibold">
                         {selectedSig
-                          ? 'PayOS Paid (Signature Recorded)'
+                          ? 'PayOS Paid (Verified Receipt)'
                           : 'PayOS Settled (Server Verified)'}
                       </Text>
                     </HStack>
@@ -1875,7 +1875,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
                     <HStack gap={1.5} vAlign="center">
                       <Icon icon={Clock} size="sm" color="warning" />
                       <Text type="code" size="xsm" weight="semibold">
-                        Awaiting PayOS Callback
+                        Awaiting PayOS Confirmation
                       </Text>
                     </HStack>
                   ) : (
@@ -1906,7 +1906,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
                           )
                         }
                         onClick={() =>
-                          handleCopy('modal-sig', selectedSig, 'webhook signature')
+                          handleCopy('modal-sig', selectedSig, 'receipt signature')
                         }
                       />
                     </StackItem>
@@ -1989,8 +1989,8 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               title={editingPack ? `EDIT TOP-UP PACK — ${editingPack.name}` : 'CREATE TOP-UP PACK'}
               subtitle={
                 editingPack
-                  ? `Modify pack pricing, crystal amount, availability, or bundle items via PUT /api/topuppack/${editingPack.id}`
-                  : 'Register a new crystal denomination or hero/equipment bundle via POST /api/topuppack'
+                  ? 'Modify pack pricing, gem amount, availability, or bundled rewards.'
+                  : 'Create a new gem package or hero/equipment bundle for the storefront.'
               }
               startContent={<Icon icon={Package} size="md" color="accent" />}
               onOpenChange={(open) => {
@@ -2184,7 +2184,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
       <SensitiveActionModal
         isOpen={pendingDeletePack !== null}
         title={`Delete Top-Up Pack — ${pendingDeletePack?.name ?? ''}`}
-        description="Permanently removes this top-up package from the storefront catalog via DELETE /api/topuppack/{id}. Historical payment orders keep their recorded amounts."
+        description="Permanently removes this top-up package from the storefront catalog. Historical payment orders keep their recorded amounts."
         severity="CRITICAL"
         actionLabel="Delete Pack"
         targetSummary={

@@ -174,8 +174,8 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
         setTelemetry(null);
         setTelemetryNotice(
           result.statusCode === 404
-            ? 'Endpoint GET /api/analytics/balance is not yet available on the connected backend (HTTP 404). Once Backend Phase 2 is deployed, telemetry metrics will populate here automatically.'
-            : result.error || 'Could not reach GET /api/analytics/balance.'
+            ? 'Match balance statistics are not yet available on the server.'
+            : result.error || 'Could not load balance statistics from the server.'
         );
       }
       setTelemetryLoading(false);
@@ -196,8 +196,8 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
         setCurrentVersion(null);
         setVersionNotice(
           result.statusCode === 404
-            ? 'Endpoint GET /api/system/version is not yet available on the connected backend (HTTP 404). You can still prepare release metadata once Backend Phase 2 is deployed.'
-            : result.error || 'Could not load current game version from GET /api/system/version.'
+            ? 'Game version configuration is not yet available on the server.'
+            : result.error || 'Could not load current game version information.'
         );
       }
       setVersionLoading(false);
@@ -274,7 +274,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       status: 'SUCCESS',
     });
     setPatchKeptNotice(
-      `Decision recorded for Patch ${activePatch}: Keep Current Patch (no DB or build changes applied). Logged in Security Audit.`
+      `Decision recorded for Patch ${activePatch}: Keep Current Patch (no game data or version changes applied). Logged in Security Audit.`
     );
   };
 
@@ -291,7 +291,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       setPublishFeedback({
         status: 'warning',
         title: 'Missing required version fields',
-        detail: 'Both LatestVersion and MinSupportedVersion are required before publishing.',
+        detail: 'Both Latest Version and Minimum Supported Version are required before publishing.',
       });
       return;
     }
@@ -300,7 +300,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       setPublishFeedback({
         status: 'warning',
         title: 'Invalid Download URL',
-        detail: 'DownloadUrl must be a valid http:// or https:// URL.',
+        detail: 'Download URL must be a valid web address starting with http:// or https://.',
       });
       return;
     }
@@ -332,7 +332,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       setPublishFeedback({
         status: 'success',
         title: `Published Game Version ${latestVersion}`,
-        detail: `MinSupportedVersion set to ${minSupportedVersion}. Clients below minimum version will be prompted to update.`,
+        detail: `Minimum supported version set to ${minSupportedVersion}. Players on older versions will be prompted to update.`,
       });
       recordAuditEvent({
         action: 'GAME_VERSION_PUBLISHED',
@@ -349,7 +349,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
     } else {
       const errorMsg =
         result.statusCode === 404
-          ? 'Endpoint PUT /api/admin/game-version is not yet deployed on the backend (HTTP 404).'
+          ? 'Version publishing is currently unavailable on the server.'
           : result.error || 'Failed to publish game version.';
       setPublishFeedback({
         status: 'error',
@@ -570,7 +570,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                 <Button
                   variant="secondary"
                   size="sm"
-                  label="Edit CMS"
+                  label="Edit Stats"
                   icon={<Icon icon={ArrowUpRight} />}
                   onClick={() => handleJumpToCms(row.entityType, row.name)}
                 />
@@ -589,30 +589,30 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
 
   return (
     <ConsolePage
-      badge="FLOW 5 · LIVEOPS BALANCE"
+      badge="LIVEOPS BALANCE & RELEASES"
       badgeVariant="purple"
       meta={
         <HStack gap={2} vAlign="center">
           <StatusDot
             variant={telemetry ? 'success' : 'warning'}
-            label={telemetry ? 'Telemetry connected' : 'Awaiting backend telemetry'}
+            label={telemetry ? 'Statistics synced' : 'Awaiting match statistics'}
           />
           <Text type="code" size="sm" color="secondary">
             {telemetry
               ? `Updated ${formatTimestamp(telemetry.generatedAt)}`
-              : 'Endpoints: /analytics/balance · /system/version · /admin/game-version'}
+              : 'Live Match Balance & Game Releases'}
           </Text>
         </HStack>
       }
       title="Balance Analytics & Releases"
-      subtitle="Inspect match telemetry across Units, Weapons, Trinkets & Skills, apply DB hotfixes via Content CMS, or rebuild and publish new Game Versions."
+      subtitle="Review match performance across Units, Weapons, Trinkets & Skills, tune stats in Game Content Codex, or publish new Game Versions."
       actions={
         <HStack gap={2} vAlign="center" wrap="wrap">
           {canManageContent && (
             <Button
               variant="secondary"
               size="sm"
-              label="Content CMS"
+              label="Game Content"
               icon={<Icon icon={Database} />}
               onClick={() => navigate('/content')}
             />
@@ -811,7 +811,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                 {telemetryNotice && (
                   <Banner
                     status="info"
-                    title="Telemetry Endpoint Status"
+                    title="Balance Statistics Unavailable"
                     description={telemetryNotice}
                   />
                 )}
@@ -936,18 +936,18 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                     icon={<Icon icon={Scale} size="lg" color="secondary" />}
                     title={
                       telemetryLoading
-                        ? 'Loading match telemetry...'
+                        ? 'Loading match statistics...'
                         : telemetryNotice
-                          ? 'Awaiting Backend Telemetry Data'
+                          ? 'Awaiting Match Statistics'
                           : thresholdFilter === 'IMBALANCED'
                             ? 'No out-of-balance outliers in this category'
-                            : 'No telemetry records match current filters'
+                            : 'No match statistics match current filters'
                     }
                     description={
                       telemetryLoading
-                        ? 'Fetching aggregated combat stats from /api/analytics/balance.'
+                        ? 'Loading aggregated combat statistics from the server.'
                         : telemetryNotice
-                          ? 'No mock figures are fabricated here. Connect Backend Phase 2 (/api/analytics/balance) to inspect live match metrics.'
+                          ? 'Live match statistics are currently unavailable from the server.'
                           : 'Try switching Patch Version, Match Mode, or clearing your search filter.'
                     }
                   />
@@ -982,8 +982,9 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                         <Badge label="DEPLOY & REGISTER" variant="yellow" />
                       </HStack>
                       <Text size="xsm" color="secondary">
-                        After rebuilding the Unity client and deploying the new Headless Server to VPS,
-                        publish the updated version metadata here so outdated clients prompt players to update.
+                        After releasing a new game build and updating the match servers, publish the
+                        latest version details here so players on older builds are prompted to
+                        update.
                       </Text>
                     </VStack>
                   </HStack>
@@ -991,7 +992,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                   {versionNotice && (
                     <Banner
                       status="info"
-                      title="Version Config Endpoint Status"
+                      title="Game Version Unavailable"
                       description={versionNotice}
                     />
                   )}
@@ -1000,7 +1001,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                     <Banner
                       status="warning"
                       title="Read-Only Access"
-                      description="Your role has balance.view access only. Publishing a new game version requires the balance.manage permission."
+                      description="Your role has view-only access to balance statistics. Publishing a new game version requires Publish Game Versions permission."
                     />
                   )}
 

@@ -269,7 +269,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
           : 'Unlinked Server Log';
         const ip = file.serverIp || matchRec?.serverIp || '';
         const port = file.serverPort ?? matchRec?.serverPort ?? hint?.port;
-        const serverHost = ip ? `${ip}:${port || 7777}` : port ? `VPS:${port}` : '';
+        const serverHost = ip ? (port ? `${ip}:${port}` : ip) : port ? `Port :${port}` : '';
 
         return {
           matchId: file.matchId,
@@ -310,7 +310,13 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
         playerNamesMap,
         mode === 'STORY' ? 'AI Opponent' : 'Player 2',
       );
-      const serverHost = m.serverIp ? `${m.serverIp}:${m.serverPort || 7777}` : '';
+      const serverHost = m.serverIp
+        ? m.serverPort
+          ? `${m.serverIp}:${m.serverPort}`
+          : m.serverIp
+        : m.serverPort
+          ? `Port :${m.serverPort}`
+          : '';
 
       return {
         matchId: mId,
@@ -366,7 +372,13 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
       player2Name: p2Name,
       hasCombatants: true,
       combatantsText: `${p1Name} vs ${p2Name}`,
-      serverHost: matchRec.serverIp ? `${matchRec.serverIp}:${matchRec.serverPort || 7777}` : '',
+      serverHost: matchRec.serverIp
+        ? matchRec.serverPort
+          ? `${matchRec.serverIp}:${matchRec.serverPort}`
+          : matchRec.serverIp
+        : matchRec.serverPort
+          ? `Port :${matchRec.serverPort}`
+          : '',
       hasLogFile: false,
     };
   }, [selectedMatchId, enrichedEntries, matchesById, playerNamesMap]);
@@ -439,7 +451,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
           if (err.response?.status === 404) {
             setErrorMessage(`No server log found for Match ID "${matchIdToLoad}".`);
           } else {
-            setErrorMessage(err.message || 'Network error: Unable to reach backend gateway API.');
+            setErrorMessage(err.message || 'Unable to connect to the game server.');
           }
         }
       } finally {
@@ -472,7 +484,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
         if (err.response?.status === 404) {
           setErrorMessage(`No server log found for Match ID "${selectedMatchId}".`);
         } else {
-          setErrorMessage(err.message || 'Network error: Unable to reach backend gateway API.');
+          setErrorMessage(err.message || 'Unable to connect to the game server.');
         }
       })
       .finally(() => {
@@ -608,7 +620,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                 <HStack gap={1.5} vAlign="center">
                   <Icon icon={FolderOpen} size="sm" color="accent" />
                   <Text type="label" size="xsm" weight="bold" className="font-cinzel">
-                    {canInspectLogs ? 'VPS LOGS & MATCHES' : 'MATCH DIRECTORY'}
+                    {canInspectLogs ? 'SERVER LOGS & MATCHES' : 'MATCH DIRECTORY'}
                   </Text>
                   <Badge label={`${currentTotal}`} variant="info" />
                 </HStack>
@@ -626,8 +638,8 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                     width={136}
                   />
                   <IconButton
-                    label="Rescan server files on VPS"
-                    tooltip="Rescan VPS logs & matches"
+                    label="Rescan server log files"
+                    tooltip="Refresh server logs & matches"
                     variant="secondary"
                     size="sm"
                     isLoading={rescanning}
@@ -637,18 +649,18 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                 </HStack>
               </HStack>
 
-              {/* Manual GUID Search */}
+              {/* Manual Match ID Search */}
               {canInspectLogs && (
                 <form onSubmit={handleSearchSubmit}>
-                  <InputGroup label="Load custom Match GUID" isLabelHidden>
+                  <InputGroup label="Load custom Match ID" isLabelHidden>
                     <TextInput
-                      label="Custom Match GUID"
+                      label="Custom Match ID"
                       isLabelHidden
                       size="sm"
                       value={inputMatchId}
                       onChange={setInputMatchId}
                       startIcon={Search}
-                      placeholder="Paste Match GUID to load..."
+                      placeholder="Paste Match ID to load..."
                       width="100%"
                     />
                     <Button type="submit" variant="primary" size="sm" label="Load" />
@@ -656,16 +668,16 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                 </form>
               )}
 
-              {/* Filter Directory by Player, Mode, Date, or GUID */}
+              {/* Filter Directory by Player, Mode, Date, or Match ID */}
               <div className="flex items-center gap-1.5">
                 <div className="flex-1 min-w-0">
                   <TextInput
-                    label="Filter by player, mode, date, or GUID"
+                    label="Filter by player, mode, date, or Match ID"
                     isLabelHidden
                     value={browseSearch}
                     onChange={setBrowseSearch}
                     startIcon={Filter}
-                    placeholder="Filter player, mode, date, GUID..."
+                    placeholder="Filter player, mode, date, ID..."
                     hasClear
                     size="sm"
                     width="100%"
@@ -692,13 +704,13 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                 isCompact
                 title={
                   currentTotal === 0
-                    ? 'No VPS log files currently detected'
+                    ? 'No server log files currently detected'
                     : 'No logs match the active filter'
                 }
                 description={
                   currentTotal === 0
-                    ? 'Older matches rotate off VPS disk; paste a specific GUID above to query archives.'
-                    : 'Try clearing the player/GUID search or switching the mode filter back to All Modes.'
+                    ? 'Older logs are periodically archived; paste a specific Match ID above to look it up.'
+                    : 'Try clearing the player/ID search or switching the mode filter back to All Modes.'
                 }
               />
             ) : (
@@ -764,7 +776,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                           </div>
                         ) : (
                           <Text size="xsm" color="secondary" maxLines={1}>
-                            Unlinked Server Log (No Match DB Record)
+                            Unlinked Server Log (No Match Record)
                           </Text>
                         )}
                       </HStack>
@@ -779,8 +791,8 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                             #{entry.matchId}
                           </span>
                           <IconButton
-                            label={`Copy Match GUID ${entry.matchId}`}
-                            tooltip={copiedGuid === entry.matchId ? 'Copied!' : 'Copy full GUID'}
+                            label={`Copy Match ID ${entry.matchId}`}
+                            tooltip={copiedGuid === entry.matchId ? 'Copied!' : 'Copy full Match ID'}
                             variant="ghost"
                             size="sm"
                             icon={<Icon icon={copiedGuid === entry.matchId ? Check : Copy} />}
@@ -865,7 +877,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                 {canInspectLogs &&
                   (logData ? (
                     <Badge
-                      label="LIVE VPS LOG"
+                      label="LIVE SERVER LOG"
                       variant="success"
                       icon={<Icon icon={Radio} />}
                     />
@@ -956,8 +968,8 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                       ID: {selectedEntry.matchId}
                     </Text>
                     <IconButton
-                      label="Copy full Match GUID"
-                      tooltip={copiedGuid === selectedEntry.matchId ? 'Copied!' : 'Copy full GUID'}
+                      label="Copy full Match ID"
+                      tooltip={copiedGuid === selectedEntry.matchId ? 'Copied!' : 'Copy full Match ID'}
                       variant="ghost"
                       size="sm"
                       icon={<Icon icon={copiedGuid === selectedEntry.matchId ? Check : Copy} />}
@@ -1014,7 +1026,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
               <Banner
                 status="info"
                 title="Dedicated Server Log Stream Restricted"
-                description="Your current role can inspect match combatants and metadata. Raw VPS log streaming requires the matches.logs permission."
+                description="Your current role can inspect match combatants and details. Viewing server logs requires View Server Logs permission."
               />
               {selectedEntry ? (
                 <Card variant="muted" padding={4}>

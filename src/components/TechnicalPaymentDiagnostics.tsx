@@ -77,7 +77,7 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
         orders: [] as TechnicalPaymentOrder[],
         error:
           err?.response?.status === 404
-            ? 'Endpoint GET /api/payment/technical/issues is not active on this backend build yet. Restart Backend_Pactkeeper to enable technical payment diagnostics.'
+            ? 'Payment order diagnostics are currently unavailable on the server.'
             : err?.response?.data?.message || 'Unable to load PayOS technical order queue.',
       };
     }
@@ -180,7 +180,7 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
     } catch (err: any) {
       setCancelError(
         err?.response?.data?.message ||
-          `Failed to cancel order #${cancelTarget.orderCode}. Ensure backend is restarted with Technical Support cancel permission.`,
+          `Failed to cancel order #${cancelTarget.orderCode}. Please verify your permissions and try again.`,
       );
     } finally {
       setCancelLoading(false);
@@ -373,7 +373,7 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
         ) : error ? (
           <Banner
             status="warning"
-            title="Technical Payment Endpoint Unavailable"
+            title="Payment Diagnostics Unavailable"
             description={error}
           />
         ) : undefined
@@ -393,7 +393,7 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
                 {counts.pending}
               </Text>
               <Text type="supporting" size="xsm" color="secondary">
-                Awaiting PayOS webhook / sync
+                Awaiting PayOS confirmation / sync
               </Text>
             </VStack>
           </Card>
@@ -461,7 +461,7 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
                   value={searchQuery}
                   onChange={setSearchQuery}
                   startIcon={Search}
-                  placeholder="Search by OrderCode, Player ID, or Pack ID..."
+                  placeholder="Search by Order Number, Player ID, or Pack ID..."
                   hasClear
                   width="100%"
                 />
@@ -500,7 +500,7 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
                 title={loading ? 'Loading PayOS diagnostic queue...' : 'No orders match this filter'}
                 description={
                   loading
-                    ? 'Querying /api/payment/technical/issues...'
+                    ? 'Loading payment orders...'
                     : 'Switch filter to All to inspect settled orders as well.'
                 }
               />
@@ -523,7 +523,7 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
       <SensitiveActionModal
         isOpen={cancelTarget !== null}
         title="Cancel Stuck PayOS Order"
-        description="Cancels this PENDING PayOS payment link on the gateway and marks the order CANCELLED in MongoDB."
+        description="Cancels this PENDING PayOS payment link and marks the order as CANCELLED."
         severity="HIGH"
         actionLabel="Cancel Order"
         targetSummary={

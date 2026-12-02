@@ -186,8 +186,7 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
     } catch (err: any) {
       const errMsg =
         err?.response?.status === 404
-          ? err?.response?.data?.message ||
-            'Active match not found (already ended or backend not restarted yet).'
+          ? err?.response?.data?.message || 'Active match not found or already ended.'
           : err?.response?.data?.message || 'Failed to force-stop the selected match.';
       setForceStopError(errMsg);
     } finally {
@@ -203,7 +202,7 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
       meta={
         <HStack gap={2} vAlign="center" wrap="wrap">
           <Text type="code" size="xsm" color="secondary">
-            Netcode NGO 7777–7800
+            Dedicated Match Cluster
           </Text>
           <Badge
             label={loading ? 'Live: ...' : `${liveMatches.length} Live Battles`}
@@ -216,7 +215,7 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
           />
           {canInspectLogs && (
             <Badge
-              label={loading ? 'VPS Logs: ...' : `${logFiles.length} VPS Files`}
+              label={loading ? 'Logs: ...' : `${logFiles.length} Log Files`}
               variant="yellow"
             />
           )}
@@ -224,7 +223,7 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
       }
       icon={<Icon icon={Swords} size="lg" color="accent" />}
       title="MATCH SUPERVISION & SERVER LOGS"
-      subtitle="Unified Dedicated Server Diagnostics combining live VPS battle logs with match combatants, modes, and server telemetry."
+      subtitle="Inspect live and archived battle logs alongside match combatants, game modes, and server status."
       actions={
         <HStack gap={2} vAlign="center">
           {targetMatchId && (
@@ -278,7 +277,7 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
       <SensitiveActionModal
         isOpen={pendingForceStop !== null}
         title="Force Stop Active Match"
-        description="Terminates this single Unity NGO match server process, releases its UDP port, archives the session as cancelled, and frees both players from queue."
+        description="Immediately stops this match server, releases its game port, marks the match as cancelled, and returns both players to the lobby."
         severity="CRITICAL"
         actionLabel="Force Stop Match"
         targetSummary={

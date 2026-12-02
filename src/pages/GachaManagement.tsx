@@ -600,7 +600,7 @@ export const GachaManagement: React.FC = () => {
       }
     } catch {
       setBanners([]);
-      showNotice('Unable to fetch gacha banners from backend.', 'error');
+      showNotice('Unable to load gacha banners from the server.', 'error');
     } finally {
       setLoading(false);
     }
@@ -1132,7 +1132,7 @@ export const GachaManagement: React.FC = () => {
     setPendingSensitiveOp({
       title: `Delete Banner "${banner.title}"`,
       description:
-        'Permanently deletes this banner from MongoDB. Banners that already have player pull history in GachaResults are protected and cannot be deleted.',
+        'Permanently deletes this banner. Banners that already have player summon history are protected and cannot be deleted.',
       targetLabel: 'Target Banner',
       targetSummary: `${banner.title} (#${banner.id.slice(-6).toUpperCase()})`,
       severity: 'CRITICAL',
@@ -1245,7 +1245,7 @@ export const GachaManagement: React.FC = () => {
 
   return (
     <ConsolePage
-      badge="GACHA RECRUITMENT • BR-06"
+      badge="GACHA RECRUITMENT"
       badgeVariant="purple"
       icon={<Icon icon={Sparkles} size="lg" color="accent" />}
       meta={
@@ -1841,7 +1841,7 @@ export const GachaManagement: React.FC = () => {
 
                 {inspectedPoolSorted.length === 0 ? (
                   <Text type="supporting" size="sm">
-                    No reward pool entries attached to this banner in MongoDB.
+                    No reward pool entries are attached to this banner yet.
                   </Text>
                 ) : (
                   <div className="divide-y divide-[var(--color-border-subtle)] rounded-[var(--radius-sm,8px)] border border-[var(--color-border-subtle)] overflow-hidden">
@@ -2115,7 +2115,7 @@ export const GachaManagement: React.FC = () => {
                         onChange={(checked) => setFormPermanent(checked)}
                       />
                       <CheckboxInput
-                        label="Enforce Hard Pity Guarantee (BR-06)"
+                        label="Enforce Hard Pity Guarantee"
                         description="Guarantees a Tier 3 / Featured pull every N pulls."
                         value={enablePity}
                         onChange={(checked) => setEnablePity(checked)}

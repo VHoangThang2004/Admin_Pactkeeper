@@ -21,32 +21,67 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
     tagVariant: 'yellow',
     steps: [
       {
-        badge: 'STEP 1 · TELEMETRY',
+        badge: 'STEP 1 · SNAPSHOT',
         badgeVariant: 'neutral',
-        title: 'Monitor Live Realm Health',
+        title: 'Monitor Live Realm Pulse',
         description:
-          'Track real-time CCU, active NGO game server nodes, matchmaking queue pressure, and backend responsiveness at a glance.',
+          'View real-time CCU, active match counts, PayOS treasury summary, and a compact Infrastructure & Game Ports health pulse.',
       },
       {
-        badge: 'STEP 2 · QUICK NAV',
+        badge: 'STEP 2 · ROSTER',
         badgeVariant: 'cyan',
-        title: 'Jump to Any Module',
+        title: 'Track Active Hero Presence',
         description:
-          'Use KPI shortcuts or press Ctrl+K to open the Command Palette and jump straight to Players, Matches, Balance, or Content CMS.',
+          'Filter live Online, In-Battle, and Offline players in real time and jump directly to match logs or player accounts.',
       },
       {
-        badge: 'STEP 3 · KILLSWITCH',
-        badgeVariant: 'error',
-        title: 'Emergency Server Controls',
+        badge: 'STEP 3 · INFRA OPS',
+        badgeVariant: 'info',
+        title: 'Escalate to Infrastructure & Ops',
         description:
-          'Admins and Technical Support with server.killswitch can toggle Login Block, Matchmaking Queue Block, or Force Stop All live matches.',
+          'Open Infrastructure & Ops from the sidebar or pulse card to check server health, lock/unlock Game Ports, toggle emergency controls, or review technical incidents.',
       },
       {
-        badge: 'STEP 4 · AUDIT TRAIL',
+        badge: 'STEP 4 · QUICK NAV',
         badgeVariant: 'purple',
-        title: 'Accountability & Recovery',
+        title: 'Jump Anywhere with Ctrl+K',
         description:
-          'Every emergency override requires confirmation and is permanently logged in Security & RBAC Audit Log for post-incident review.',
+          'Press Ctrl+K to open the Command Palette and switch instantly between Operations, LiveOps, and Security modules.',
+      },
+    ],
+  },
+  '/infrastructure': {
+    heading: 'How Infrastructure & Ops Works',
+    tag: 'INFRASTRUCTURE & TROUBLESHOOTING',
+    tagVariant: 'info',
+    steps: [
+      {
+        badge: 'STEP 1 · HEALTH & PORTS',
+        badgeVariant: 'info',
+        title: 'Check Server, Database & Game Ports',
+        description:
+          'Monitor server CPU/RAM, database latency, and every Game Port. Lock or unlock ports for new matches, spot externally occupied ports, or Force Stop stuck sessions.',
+      },
+      {
+        badge: 'STEP 2 · EMERGENCY GATES',
+        badgeVariant: 'error',
+        title: 'Emergency Access Controls',
+        description:
+          'Instantly block new player logins, pause matchmaking queues, or Force Stop all active matches when handling urgent live incidents.',
+      },
+      {
+        badge: 'STEP 3 · SYSTEM CONFIG',
+        badgeVariant: 'yellow',
+        title: 'Maintenance & Feature Toggles',
+        description:
+          'Configure the Maintenance Mode banner (automatically updates Login & Queue gates) and live game feature toggles synced to players.',
+      },
+      {
+        badge: 'STEP 4 · DIAGNOSTICS',
+        badgeVariant: 'purple',
+        title: 'Review Technical Incidents',
+        description:
+          'Check service response times and filter 24h Login, Matchmaking, PayOS, and Server error logs with one-click CSV export.',
       },
     ],
   },
@@ -74,7 +109,7 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
         badgeVariant: 'yellow',
         title: 'Adjust Gold & Gems',
         description:
-          'With treasury.adjust permission, credit or deduct currency for compensation or bug recovery with a mandatory audit rationale.',
+          'With Economy & Stats editing permission, credit or deduct currency for compensation or bug recovery with a mandatory audit rationale.',
       },
       {
         badge: 'STEP 4 · SANCTIONS',
@@ -95,28 +130,28 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
         badgeVariant: 'neutral',
         title: 'Browse Live & Past Matches',
         description:
-          'Filter PvP, Ranked, and Friendly match sessions by status (LIVE, COMPLETED, CANCELLED), mode, or Match GUID.',
+          'Filter PvP, Ranked, and Friendly match sessions by status (LIVE, COMPLETED, CANCELLED), mode, or Match ID.',
       },
       {
-        badge: 'STEP 2 · VPS LOGS',
+        badge: 'STEP 2 · SERVER LOGS',
         badgeVariant: 'purple',
         title: 'Inspect Dedicated Server Logs',
         description:
-          'Open Dedicated Server Diagnostics to stream raw VPS NGO battle .log files, filter by WARN/ERROR, and diagnose crashes or desyncs.',
+          'Open server battle logs, filter by WARN or ERROR, and diagnose crashes or match issues in real time.',
       },
       {
         badge: 'STEP 3 · EXPORT',
         badgeVariant: 'cyan',
         title: 'Copy or Download Logs',
         description:
-          'Copy Match GUIDs or export full .log files locally before older files rotate off the VPS disk.',
+          'Copy Match IDs or download full log files locally before older logs are archived.',
       },
       {
         badge: 'STEP 4 · CROSS-CHECK',
         badgeVariant: 'yellow',
         title: 'Verify Combat Results',
         description:
-          'Inspect per-match rosters, duration, and completion status — completed PvP/Ranked matches also feed Flow 5 Balance Telemetry.',
+          'Inspect per-match rosters, duration, and completion status — completed PvP and Ranked matches also feed Balance Analytics.',
       },
     ],
   },
@@ -130,7 +165,7 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
         badgeVariant: 'neutral',
         title: 'Pick Incoming Player Tickets',
         description:
-          'Incoming support conversations arrive live over /hubs/support. Select a player thread from the left queue to respond.',
+          'Incoming support conversations arrive in real time. Select a player thread from the left queue to respond.',
       },
       {
         badge: 'STEP 2 · REPLY',
@@ -156,7 +191,7 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
     ],
   },
   '/balance': {
-    heading: 'How Balance Analytics & Releases Works (Flow 5)',
+    heading: 'How Balance Analytics & Releases Works',
     tag: 'END-TO-END LIVEOPS LOOP',
     tagVariant: 'purple',
     steps: [
@@ -168,18 +203,18 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
           'Inspect Winrate, Pickrate & Avg Damage from completed PvP/Ranked matches. Outliers (≥60% or ≤40%) are flagged automatically.',
       },
       {
-        badge: 'STEP 2A · DB ONLY',
+        badge: 'STEP 2A · LIVE TUNING',
         badgeVariant: 'cyan',
-        title: 'Hotfix in Content CMS',
+        title: 'Hotfix in Game Content Codex',
         description:
-          'For Unit / Weapon / Trinket stats, click "Edit CMS". Changes apply live in the next match — no Unity rebuild needed.',
+          'For Unit, Weapon, or Trinket stats, click "Edit Stats". Changes take effect in the next match with no game update required.',
       },
       {
-        badge: 'STEP 2B · REBUILD',
+        badge: 'STEP 2B · NEW RELEASE',
         badgeVariant: 'yellow',
-        title: 'Rebuild & Publish Version',
+        title: 'Publish New Game Version',
         description:
-          'For Skill / Logic changes, rebuild Unity Client + Headless Server, deploy to VPS, then publish LatestVersion & DownloadUrl in Tab 2.',
+          'For skill or gameplay logic changes, release the updated game build and publish the latest version and download link in Tab 2.',
       },
     ],
   },
@@ -290,29 +325,29 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
   },
   '/content': {
     heading: 'How Game Content Codex Works',
-    tag: 'SRPG DEFINITIONS CMS',
+    tag: 'GAME CONTENT CATALOG',
     tagVariant: 'cyan',
     steps: [
       {
         badge: 'STEP 1 · SELECT TAB',
         badgeVariant: 'neutral',
-        title: 'Choose Entity Category',
+        title: 'Choose Item Category',
         description:
-          'Switch between Units, Weapons, Trinkets, Chapters, Classes, and Skills, or jump directly here from Balance Analytics ("Edit CMS").',
+          'Switch between Units, Weapons, Trinkets, Chapters, Classes, and Skills, or jump directly here from Balance Analytics ("Edit Stats").',
       },
       {
         badge: 'STEP 2 · EDIT STATS',
         badgeVariant: 'cyan',
-        title: 'Tune DB Parameters',
+        title: 'Tune Combat Parameters',
         description:
-          'Edit Unit grade stats (HP, Speed, SP, Damage) or Weapon/Trinket stat modifiers directly in MongoDB.',
+          'Edit Unit grade stats (HP, Speed, SP, Damage) or Weapon and Trinket stat modifiers directly from the portal.',
       },
       {
         badge: 'STEP 3 · LIVE APPLY',
         badgeVariant: 'success',
         title: 'Instant Next-Match Effect',
         description:
-          'DB stat edits for Units, Weapons, and Trinkets take effect in the next match with zero Unity client rebuild required.',
+          'Stat edits for Units, Weapons, and Trinkets take effect in the next match without requiring players to update the game.',
       },
       {
         badge: 'STEP 4 · SAFE DELETE',
@@ -382,7 +417,7 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
         badgeVariant: 'yellow',
         title: 'Manage Crystal Packs',
         description:
-          'With payments.manage permission, toggle storefront crystal packs and bundles on or off on the Web Top-Up Portal.',
+          'With Top-Up Pack management permission, toggle storefront crystal packs and bundles on or off on the Web Top-Up Portal.',
       },
       {
         badge: 'STEP 4 · VERIFY',
@@ -406,18 +441,18 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
           'Create Counsel Admin accounts, assign roles, lock/unlock compromised staff, reset passwords, or revoke active sessions.',
       },
       {
-        badge: 'STEP 2 · RBAC MATRIX',
+        badge: 'STEP 2 · ROLE MATRIX',
         badgeVariant: 'purple',
         title: 'Configure Role Permissions',
         description:
-          'Define granular permissions (e.g. balance.view, balance.manage, content.manage, players.ban) per role to enforce least privilege.',
+          'Assign module permissions per staff role (Admin, Moderator, Technical Support) so each team only sees what they need.',
       },
       {
         badge: 'STEP 3 · AUDIT LOG',
         badgeVariant: 'yellow',
         title: 'Inspect Sensitive Actions',
         description:
-          'Review every critical action (bans, currency edits, game version publishes, CMS changes) with before/after states and CSV export.',
+          'Review every critical action (bans, currency edits, game version publishes, content changes) with before/after details and CSV export.',
       },
       {
         badge: 'STEP 4 · LOGIN TRAIL',

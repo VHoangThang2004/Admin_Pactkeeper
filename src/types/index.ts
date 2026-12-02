@@ -32,8 +32,25 @@ export interface SystemConfig {
   enableFriendlyMatches: boolean;
   enableGachaSummons: boolean;
   enableTopUpStore: boolean;
+  gamePortLocks?: Record<string, boolean> | null;
   updatedAt: string;
   updatedBy: string;
+}
+
+export type GamePortRuntimeStatus = 'in-use' | 'bound-by-other-process' | 'free';
+
+export interface GamePortInfo {
+  port: number;
+  locked: boolean;
+  status: GamePortRuntimeStatus;
+  matchId?: string | null;
+  mode?: string | null;
+}
+
+export interface SetGamePortLockResponse {
+  port: number;
+  locked: boolean;
+  unlockedGamePorts: number[];
 }
 
 export interface ServerHealthHostMetrics {

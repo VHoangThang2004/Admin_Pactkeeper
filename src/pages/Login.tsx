@@ -241,7 +241,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         attemptedRole: selectedRole,
         resolvedRole: normalizedRole,
         status: 'SUCCESS',
-        reason: 'Authenticated via POST /api/Auth/login',
+        reason: 'Signed in to Admin Portal',
       });
       void recordAuditEvent({
         action: 'ADMIN_LOGIN',
@@ -258,7 +258,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
       return;
     } catch (err: any) {
       let failureMsg =
-        'Unable to connect to Realm Gateway. Please verify the backend server is reachable.';
+        'Unable to connect to the game server. Please check your connection and try again.';
       if (err.response) {
         const status = err.response.status;
         const apiMessage =

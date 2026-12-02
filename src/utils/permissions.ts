@@ -26,7 +26,7 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     key: 'dashboard.view',
     label: 'Dashboard & Server Health',
     group: 'Command & Infrastructure',
-    description: 'CCU, VPS, MongoDB & diagnostics',
+    description: 'CCU, server health, database & diagnostics',
     risk: 'LOW',
   },
   {
@@ -75,7 +75,7 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     key: 'matches.logs',
     label: 'View Server Logs',
     group: 'Matches & Diagnostics',
-    description: 'Read & export VPS battle logs',
+    description: 'Read & export match server logs',
     risk: 'MEDIUM',
   },
   {
@@ -280,6 +280,7 @@ export function hasAnyPermission(
 
 const LANDING_ROUTE_ORDER: Array<{ path: string; permissions: AdminPermissionKey[] }> = [
   { path: '/', permissions: ['dashboard.view'] },
+  { path: '/infrastructure', permissions: ['dashboard.view', 'server.killswitch', 'system.config'] },
   { path: '/players', permissions: ['players.view'] },
   { path: '/matches', permissions: ['matches.view'] },
   { path: '/balance', permissions: ['balance.view', 'balance.manage'] },

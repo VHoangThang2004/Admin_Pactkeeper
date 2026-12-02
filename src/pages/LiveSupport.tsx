@@ -251,7 +251,7 @@ export const LiveSupport: React.FC = () => {
       setActiveMatchesMap(result.matchMap);
       setPlayers(result.mappedPlayers);
       setQueueError(
-        result.supportFailed ? 'Unable to sync support queue from backend.' : null,
+        result.supportFailed ? 'Unable to load the support queue from the server.' : null,
       );
       if (result.mappedPlayers.length > 0 && !selectedPlayerIdRef.current) {
         setSelectedPlayerId(result.mappedPlayers[0].playerId);
@@ -279,7 +279,7 @@ export const LiveSupport: React.FC = () => {
         if (active) applySupportQueue(result);
       })
       .catch(() => {
-        if (active) setQueueError('Unable to reach support queue endpoint.');
+        if (active) setQueueError('Unable to connect to the support queue.');
       });
     return () => {
       active = false;
@@ -494,10 +494,10 @@ export const LiveSupport: React.FC = () => {
         <HStack gap={1.5} vAlign="center">
           <StatusDot
             variant={isConnected ? 'success' : 'warning'}
-            label={isConnected ? 'SignalR WebSocket live' : 'SignalR Hub standby'}
+            label={isConnected ? 'Live chat connected' : 'Live chat standby'}
           />
           <Text type="code" size="xsm" color="secondary">
-            {isConnected ? 'SignalR Live' : 'Hub Standby'}
+            {isConnected ? 'Live Connected' : 'Standby'}
           </Text>
           <Badge label={`${players.length} Inquiries`} variant="neutral" />
         </HStack>
@@ -565,7 +565,7 @@ export const LiveSupport: React.FC = () => {
                 label="Filter support queue"
                 isLabelHidden
                 size="sm"
-                placeholder="Search Traveler, GUID, or snippet..."
+                placeholder="Search Traveler, Player ID, or snippet..."
                 value={queueFilter}
                 onChange={setQueueFilter}
                 hasClear
@@ -721,7 +721,7 @@ export const LiveSupport: React.FC = () => {
                       </Heading>
                       <HStack gap={1.5} vAlign="center">
                         <Text type="code" size="xsm" color="secondary" maxLines={1}>
-                          GUID: {selectedPlayerId}
+                          ID: {selectedPlayerId}
                         </Text>
                         <IconButton
                           icon={
@@ -733,8 +733,8 @@ export const LiveSupport: React.FC = () => {
                           }
                           label={
                             copiedId === selectedPlayerId
-                              ? 'GUID copied'
-                              : 'Copy Player GUID'
+                              ? 'Player ID copied'
+                              : 'Copy Player ID'
                           }
                           size="sm"
                           variant="ghost"
