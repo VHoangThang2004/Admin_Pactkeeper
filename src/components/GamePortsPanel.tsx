@@ -532,12 +532,6 @@ export const GamePortsPanel: React.FC<GamePortsPanelProps> = ({
           </Card>
         </Grid>
 
-        <Banner
-          status="info"
-          title="How Game Port Locks Work"
-          description="Locking a port prevents new matches from starting on it. Any match already running continues until finished (use Stop to end it immediately). Ports marked Occupied (External) are skipped automatically."
-        />
-
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex-1 min-w-[200px] max-w-[300px]">
             <TextInput

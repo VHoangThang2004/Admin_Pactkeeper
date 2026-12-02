@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Activity,
-  AlertOctagon,
   Cpu,
   Database,
   Lock,
@@ -19,6 +18,7 @@ import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { Divider } from '@astryxdesign/core/Divider';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -32,13 +32,9 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { adminClient } from '../api/adminClient';
 import { ConsolePage } from '../components/ConsolePage';
 import { GamePortsPanel } from '../components/GamePortsPanel';
-import { SensitiveActionModal } from '../components/SensitiveActionModal';
-import { SystemConfigPanel } from '../components/SystemConfigPanel';
-import { TechnicalDiagnosticsPanel } from '../components/TechnicalDiagnosticsPanel';
 import { recordAuditEvent } from '../services/adminSecurityService';
 import {
   fetchGamePorts,
-  fetchSystemConfig,
   formatPortRangeLabel,
 } from '../services/systemConfigService';
 import type {
@@ -47,7 +43,6 @@ import type {
   GamePortInfo,
   ServerHealthResponse,
   ServerState,
-  SystemConfig,
 } from '../types';
 import { hasPermission } from '../utils/permissions';
 
@@ -56,7 +51,7 @@ interface InfrastructureOpsProps {
   permissions?: AdminPermissionKey[];
 }
 
-const INFRA_TAB_ORDER = ['health', 'controls', 'diagnostics'] as const;
+const INFRA_TAB_ORDER = ['health', 'controls'] as const;
 type InfraTab = (typeof INFRA_TAB_ORDER)[number];
 
 const formatHealthMb = (mb: number | null | undefined): string => {
@@ -91,11 +86,10 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
 
   const activeTab: InfraTab = useMemo(() => {
     const requested = searchParams.get('tab');
-    if (requested === 'diagnostics' && canViewHealth) return 'diagnostics';
     if (requested === 'controls') return 'controls';
     if (requested === 'health' && canViewPorts) return 'health';
     return canViewPorts ? 'health' : 'controls';
-  }, [searchParams, canViewHealth, canViewPorts]);
+  }, [searchParams, canViewPorts]);
 
   const [tabDirection, setTabDirection] = useState<'right' | 'left'>('right');
 
@@ -105,7 +99,6 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
     loginBlocked: false,
     matchmakingBlocked: false,
   });
-  const [systemConfig, setSystemConfig] = useState<SystemConfig | null>(null);
   const [serverHealth, setServerHealth] = useState<ServerHealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [gamePorts, setGamePorts] = useState<GamePortInfo[]>([]);
@@ -129,11 +122,10 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
   };
 
   const loadSnapshot = useCallback(async () => {
-    const [stateRes, healthRes, portsRes, cfgRes] = await Promise.allSettled([
+    const [stateRes, healthRes, portsRes] = await Promise.allSettled([
       adminClient.get('/admin/system-state'),
       canViewHealth ? adminClient.get('/admin/server-health') : Promise.resolve(null),
       canViewPorts ? fetchGamePorts() : Promise.resolve(null),
-      canViewPorts ? fetchSystemConfig() : Promise.resolve(null),
     ]);
 
     const nextState: ServerState | null =
@@ -166,21 +158,16 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
           : portsRes.reason?.response?.data?.message || 'Unable to load Game Ports status.'
         : null;
 
-    const nextCfg: SystemConfig | null =
-      cfgRes.status === 'fulfilled' && cfgRes.value ? cfgRes.value : null;
-
     return {
       gatewayLive:
         stateRes.status === 'fulfilled' ||
         Boolean(nextHealth) ||
-        portsRes.status === 'fulfilled' ||
-        Boolean(nextCfg),
+        portsRes.status === 'fulfilled',
       serverState: nextState,
       serverHealth: nextHealth,
       healthError: nextHealthErr,
       gamePorts: nextPorts,
       portsError: nextPortsErr,
-      systemConfig: nextCfg,
     };
   }, [canViewHealth, canViewPorts]);
 
@@ -191,7 +178,6 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
     setHealthError(snap.healthError);
     setGamePorts(snap.gamePorts);
     setPortsError(snap.portsError);
-    if (snap.systemConfig) setSystemConfig(snap.systemConfig);
   }, []);
 
   const refreshAll = useCallback(async () => {
@@ -232,10 +218,11 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
     };
   }, [applySnapshot, loadSnapshot]);
 
-  const executePendingOverride = async (rationale: string) => {
+  const executePendingOverride = async () => {
     if (!pendingOverride) return;
     setOverrideError(null);
     setLoadingAction(pendingOverride);
+    const defaultRationale = 'Confirmed via Emergency Access Controls';
 
     try {
       if (pendingOverride === 'login') {
@@ -247,9 +234,9 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
           action: newStatus ? 'SERVER_LOGIN_BLOCKED' : 'SERVER_LOGIN_RESTORED',
           category: 'SERVER',
           severity: 'HIGH',
-          targetType: 'RealmGateway',
-          targetLabel: 'Player Authentication Gate',
-          rationale,
+          targetType: 'ServerGateway',
+          targetLabel: 'Player Login Gate',
+          rationale: defaultRationale,
           beforeState: { loginBlocked: prev },
           afterState: { loginBlocked: newStatus },
         });
@@ -267,8 +254,8 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
           category: 'SERVER',
           severity: 'HIGH',
           targetType: 'MatchmakingQueue',
-          targetLabel: 'PvP Queue Override',
-          rationale,
+          targetLabel: 'Matchmaking Queue Gate',
+          rationale: defaultRationale,
           beforeState: { matchmakingBlocked: prev },
           afterState: { matchmakingBlocked: newStatus },
         });
@@ -282,9 +269,9 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
           action: 'FORCE_STOP_ALL_MATCHES',
           category: 'SERVER',
           severity: 'CRITICAL',
-          targetType: 'NGOServerCluster',
-          targetLabel: 'All Active PvP Match Instances',
-          rationale,
+          targetType: 'MatchServers',
+          targetLabel: 'All Active Match Sessions',
+          rationale: defaultRationale,
           beforeState: { activeMatchesCount: inUsePortsCount },
           afterState: { terminated: true },
         });
@@ -337,7 +324,6 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
 
   const dbHealth = serverHealth?.database ?? null;
   const apiHealth = serverHealth?.api ?? null;
-  const maintenanceOn = Boolean(systemConfig?.maintenanceMode);
 
   return (
     <ConsolePage
@@ -345,7 +331,7 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
       badgeVariant="info"
       icon={<Icon icon={Server} size="md" color="info" />}
       title="Infrastructure"
-      subtitle="Monitor server health, manage game ports, control access gates, and review error logs."
+      subtitle="Monitor server health, manage game ports, and control emergency access gates."
       meta={
         <HStack gap={2} vAlign="center" wrap="wrap">
           <HStack gap={1} vAlign="center">
@@ -374,7 +360,6 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
               variant={portSummary.free > 0 ? 'info' : 'warning'}
             />
           )}
-          {maintenanceOn && <Badge label="MAINTENANCE ON" variant="error" />}
           {serverState.loginBlocked && <Badge label="LOGIN BLOCKED" variant="error" />}
           {serverState.matchmakingBlocked && <Badge label="QUEUE PAUSED" variant="warning" />}
         </HStack>
@@ -418,26 +403,14 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
           )}
           <Tab
             value="controls"
-            label="Controls & System Config"
+            label="Emergency Controls"
             icon={<Icon icon={ShieldAlert} />}
             endContent={
-              maintenanceOn || serverState.loginBlocked || serverState.matchmakingBlocked ? (
+              serverState.loginBlocked || serverState.matchmakingBlocked ? (
                 <Badge label="OVERRIDE" variant="warning" />
               ) : undefined
             }
           />
-          {canViewHealth && (
-            <Tab
-              value="diagnostics"
-              label="Technical Diagnostics"
-              icon={<Icon icon={AlertOctagon} />}
-              endContent={
-                apiHealth && apiHealth.errorsLast5Min > 0 ? (
-                  <Badge label={`${apiHealth.errorsLast5Min} ERR`} variant="error" />
-                ) : undefined
-              }
-            />
-          )}
         </TabList>
       }
       banner={
@@ -493,12 +466,6 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
                           Avg {apiHealth.avgLatencyMs.toFixed(1)} ms • Peak{' '}
                           {apiHealth.p95LatencyMs.toFixed(1)} ms
                         </Text>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          label="Open Diagnostics →"
-                          onClick={() => handleTabChange('diagnostics')}
-                        />
                       </HStack>
                     )}
                   </HStack>
@@ -676,13 +643,13 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
           </div>
         )}
 
-        {/* TAB 2: CONTROLS & SYSTEM CONFIG */}
+        {/* TAB 2: EMERGENCY CONTROLS */}
         {activeTab === 'controls' && (
           <div
             key="infra-tab-controls"
             className={`${tabDirection === 'right' ? 'pk-tab-slide-right' : 'pk-tab-slide-left'} flex flex-col gap-4`}
           >
-            {/* Tier 1: Instant Runtime Emergency Killswitches */}
+            {/* Instant Runtime Emergency Killswitches */}
             <Card padding={4}>
               <VStack gap={3}>
                 <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
@@ -694,7 +661,6 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
                       </Heading>
                       <Text type="supporting" size="xsm" color="secondary">
                         Immediate server switches — take effect right away without restarting.
-                        Scheduled maintenance &amp; feature settings are below.
                       </Text>
                     </VStack>
                   </HStack>
@@ -707,14 +673,6 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
                   </HStack>
                 </HStack>
 
-                {maintenanceOn && (
-                  <Banner
-                    status="info"
-                    title="Global Maintenance Mode is Currently ON"
-                    description="Enabling Maintenance Mode below automatically blocks Player Login and pauses Matchmaking Queue. Turning Maintenance Mode off re-opens both."
-                  />
-                )}
-
                 {!canOverride && (
                   <Banner
                     status="warning"
@@ -726,8 +684,8 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
                 <Grid columns={{ minWidth: 260, max: 3 }} gap={3}>
                   <Card variant="muted" padding={3}>
                     <VStack gap={2} justify="between" className="h-full">
-                      <HStack justify="between" vAlign="start" gap={2}>
-                        <VStack gap={0.5}>
+                      <div className="flex items-start justify-between gap-2.5">
+                        <VStack gap={0.5} className="min-w-0 flex-1">
                           <Text weight="semibold" size="xsm" className="font-cinzel">
                             PLAYER LOGIN GATE
                           </Text>
@@ -735,11 +693,13 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
                             Blocks new Steam &amp; Google player sign-ins
                           </Text>
                         </VStack>
-                        <Badge
-                          label={serverState.loginBlocked ? 'BLOCKED' : 'OPEN'}
-                          variant={serverState.loginBlocked ? 'error' : 'success'}
-                        />
-                      </HStack>
+                        <div className="shrink-0 whitespace-nowrap">
+                          <Badge
+                            label={serverState.loginBlocked ? 'BLOCKED' : 'OPEN'}
+                            variant={serverState.loginBlocked ? 'error' : 'success'}
+                          />
+                        </div>
+                      </div>
                       <Divider />
                       <HStack justify="end">
                         <Button
@@ -760,8 +720,8 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
 
                   <Card variant="muted" padding={3}>
                     <VStack gap={2} justify="between" className="h-full">
-                      <HStack justify="between" vAlign="start" gap={2}>
-                        <VStack gap={0.5}>
+                      <div className="flex items-start justify-between gap-2.5">
+                        <VStack gap={0.5} className="min-w-0 flex-1">
                           <Text weight="semibold" size="xsm" className="font-cinzel">
                             MATCHMAKING QUEUE GATE
                           </Text>
@@ -769,11 +729,13 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
                             Pauses PvP matchmaking while active battles finish
                           </Text>
                         </VStack>
-                        <Badge
-                          label={serverState.matchmakingBlocked ? 'PAUSED' : 'OPEN'}
-                          variant={serverState.matchmakingBlocked ? 'warning' : 'success'}
-                        />
-                      </HStack>
+                        <div className="shrink-0 whitespace-nowrap">
+                          <Badge
+                            label={serverState.matchmakingBlocked ? 'PAUSED' : 'OPEN'}
+                            variant={serverState.matchmakingBlocked ? 'warning' : 'success'}
+                          />
+                        </div>
+                      </div>
                       <Divider />
                       <HStack justify="end">
                         <Button
@@ -794,8 +756,8 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
 
                   <Card variant="red" padding={3}>
                     <VStack gap={2} justify="between" className="h-full">
-                      <HStack justify="between" vAlign="start" gap={2}>
-                        <VStack gap={0.5}>
+                      <div className="flex items-start justify-between gap-2.5">
+                        <VStack gap={0.5} className="min-w-0 flex-1">
                           <Text weight="semibold" size="xsm" className="font-cinzel">
                             FORCE STOP ALL MATCHES
                           </Text>
@@ -804,8 +766,10 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
                             {inUsePortsCount === 1 ? 'session' : 'sessions'} &amp; clears queue
                           </Text>
                         </VStack>
-                        <Badge label="CRITICAL" variant="error" />
-                      </HStack>
+                        <div className="shrink-0 whitespace-nowrap">
+                          <Badge label="CRITICAL" variant="error" />
+                        </div>
+                      </div>
                       <Divider />
                       <HStack justify="end">
                         <Button
@@ -826,75 +790,107 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
                 </Grid>
               </VStack>
             </Card>
-
-            {/* Tier 2: Persisted MongoDB System Config */}
-            <SystemConfigPanel
-              canEdit={canManageSystemConfig}
-              onConfigSaved={(updatedCfg) => {
-                setSystemConfig(updatedCfg);
-                void refreshAll();
-              }}
-              onOpenGamePorts={canViewPorts ? () => handleTabChange('health') : undefined}
-            />
-          </div>
-        )}
-
-        {/* TAB 3: TECHNICAL DIAGNOSTICS */}
-        {activeTab === 'diagnostics' && canViewHealth && (
-          <div
-            key="infra-tab-diagnostics"
-            className={tabDirection === 'right' ? 'pk-tab-slide-right' : 'pk-tab-slide-left'}
-          >
-            <TechnicalDiagnosticsPanel />
           </div>
         )}
       </VStack>
 
-      <SensitiveActionModal
+      <Dialog
         isOpen={Boolean(pendingOverride)}
-        title={
-          pendingOverride === 'login'
-            ? serverState.loginBlocked
-              ? 'Re-Open Player Login Gate'
-              : 'Block Player Logins Globally'
-            : pendingOverride === 'queue'
-              ? serverState.matchmakingBlocked
-                ? 'Resume Matchmaking Queue'
-                : 'Pause Matchmaking Queue'
-              : 'Force Stop All Active Matches & Clear Queue'
-        }
-        description={
-          pendingOverride === 'login'
-            ? serverState.loginBlocked
-              ? 'Restores incoming player sign-ins immediately.'
-              : 'Prevents all new player sign-ins while currently connected players remain online.'
-            : pendingOverride === 'queue'
-              ? serverState.matchmakingBlocked
-                ? 'Resumes PvP matchmaking queue intake for all players.'
-                : 'Pauses matchmaking queue intake; active battles finish normally.'
-              : `Immediately terminates all ${inUsePortsCount} live match server processes and clears the matchmaking queue.`
-        }
-        severity={pendingOverride === 'forceStop' ? 'CRITICAL' : 'HIGH'}
-        requireKeyword={pendingOverride === 'forceStop' ? 'STOP ALL' : undefined}
-        actionLabel={
-          pendingOverride === 'login'
-            ? serverState.loginBlocked
-              ? 'Re-Open Logins'
-              : 'Block Logins'
-            : pendingOverride === 'queue'
-              ? serverState.matchmakingBlocked
-                ? 'Resume Queue'
-                : 'Pause Queue'
-              : 'Force Stop All'
-        }
-        loading={Boolean(loadingAction)}
-        error={overrideError}
-        onCancel={() => {
-          setPendingOverride(null);
-          setOverrideError(null);
+        onOpenChange={(open) => {
+          if (!open && !loadingAction) {
+            setPendingOverride(null);
+            setOverrideError(null);
+          }
         }}
-        onConfirm={executePendingOverride}
-      />
+        purpose="info"
+        width={440}
+      >
+        {pendingOverride && (
+          <VStack gap={4}>
+            <DialogHeader
+              title={
+                pendingOverride === 'login'
+                  ? serverState.loginBlocked
+                    ? 'Re-Open Player Logins?'
+                    : 'Block Player Logins?'
+                  : pendingOverride === 'queue'
+                    ? serverState.matchmakingBlocked
+                      ? 'Resume Matchmaking Queue?'
+                      : 'Pause Matchmaking Queue?'
+                    : 'Force Stop All Matches?'
+              }
+              startContent={
+                <Icon
+                  icon={ShieldAlert}
+                  size="md"
+                  color={
+                    pendingOverride === 'forceStop' ||
+                    (pendingOverride === 'login' && !serverState.loginBlocked)
+                      ? 'error'
+                      : 'accent'
+                  }
+                />
+              }
+              onOpenChange={(open) => {
+                if (!open && !loadingAction) {
+                  setPendingOverride(null);
+                  setOverrideError(null);
+                }
+              }}
+            />
+
+            <VStack gap={3}>
+              <Text size="sm" color="secondary">
+                {pendingOverride === 'login'
+                  ? serverState.loginBlocked
+                    ? 'Restores incoming player sign-ins immediately.'
+                    : 'Prevents all new player sign-ins while currently connected players remain online.'
+                  : pendingOverride === 'queue'
+                    ? serverState.matchmakingBlocked
+                      ? 'Resumes PvP matchmaking queue intake for all players.'
+                      : 'Pauses matchmaking queue intake; active battles finish normally.'
+                    : `Immediately terminates all ${inUsePortsCount} live match server sessions and clears the matchmaking queue.`}
+              </Text>
+
+              {overrideError && (
+                <Banner
+                  status="error"
+                  title="Action Failed"
+                  description={overrideError}
+                  collapsible={false}
+                />
+              )}
+            </VStack>
+
+            <div className="pt-3 border-t border-[var(--color-border-subtle)]">
+              <HStack justify="end" gap={2}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  label="No"
+                  isDisabled={Boolean(loadingAction)}
+                  onClick={() => {
+                    setPendingOverride(null);
+                    setOverrideError(null);
+                  }}
+                />
+                <Button
+                  size="sm"
+                  variant={
+                    pendingOverride === 'forceStop' ||
+                    (pendingOverride === 'login' && !serverState.loginBlocked)
+                      ? 'destructive'
+                      : 'primary'
+                  }
+                  label="Yes"
+                  isLoading={Boolean(loadingAction)}
+                  onClick={() => void executePendingOverride()}
+                />
+              </HStack>
+            </div>
+          </VStack>
+        )}
+      </Dialog>
     </ConsolePage>
   );
 };

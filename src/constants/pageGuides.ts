@@ -56,32 +56,25 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
     tagVariant: 'info',
     steps: [
       {
-        badge: 'STEP 1 · HEALTH & PORTS',
+        badge: 'STEP 1 · HEALTH',
         badgeVariant: 'info',
-        title: 'Check Server Health & Game Ports',
+        title: 'Monitor Server & Database Health',
         description:
-          'Monitor server CPU/RAM, database latency, and every game port. Lock or unlock ports for new matches, spot externally occupied ports, or Force Stop stuck matches.',
+          'Check live server CPU/RAM usage, core service status, and database connection latency.',
       },
       {
-        badge: 'STEP 2 · ACCESS GATES',
+        badge: 'STEP 2 · GAME PORTS',
+        badgeVariant: 'cyan',
+        title: 'Manage Game Ports Pool',
+        description:
+          'Lock or unlock ports for new matches, enable Auto-Refresh (5s–30s), spot externally occupied ports, or Force Stop stuck matches.',
+      },
+      {
+        badge: 'STEP 3 · ACCESS GATES',
         badgeVariant: 'error',
         title: 'Emergency Access Controls',
         description:
           'Instantly block new player logins, pause matchmaking queues, or Force Stop all active matches during urgent incidents.',
-      },
-      {
-        badge: 'STEP 3 · CONFIG',
-        badgeVariant: 'yellow',
-        title: 'Maintenance & Feature Toggles',
-        description:
-          'Configure the Maintenance Mode notice (automatically updates Login and Queue gates) and live feature toggles.',
-      },
-      {
-        badge: 'STEP 4 · DIAGNOSTICS',
-        badgeVariant: 'purple',
-        title: 'Review Error Logs',
-        description:
-          'Check service response times and filter 24h Login, Matchmaking, PayOS, and Server errors with CSV export.',
       },
     ],
   },
@@ -179,7 +172,7 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
         badgeVariant: 'yellow',
         title: 'Cross-Check Records',
         description:
-          'Check player inventory in Players, logs in Matches, or receipts in Payments & Top-Up before issuing compensation.',
+          'Check player inventory in Players, logs in Matches, or receipts in Payments before issuing compensation.',
       },
       {
         badge: 'STEP 4 · RESOLVE',
@@ -238,11 +231,11 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
           'Add optional conditions (such as Victory or surviving Heroes) and set the count players must reach to complete the quest.',
       },
       {
-        badge: 'STEP 3 · TEST',
+        badge: 'STEP 3 · STATUS',
         badgeVariant: 'cyan',
-        title: 'Preview in Rule Tester',
+        title: 'Activate or Pause Live',
         description:
-          'Use the Rule Tester tab to verify your quest triggers and calculates progress as expected before enabling it.',
+          'Toggle any quest Active or Paused at any time; changes apply immediately on the live game server.',
       },
       {
         badge: 'STEP 4 · REWARD',
@@ -394,8 +387,8 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
     ],
   },
   '/payments': {
-    heading: 'Payments & Top-Up Guide',
-    tag: 'FINANCE',
+    heading: 'Payments Guide',
+    tag: 'OPERATIONS',
     tagVariant: 'yellow',
     steps: [
       {
@@ -413,18 +406,53 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
           'Filter orders by order number, Player ID, or status, verify receipts, and export CSV reports.',
       },
       {
-        badge: 'STEP 3 · PACKS',
+        badge: 'STEP 3 · RECONCILE',
         badgeVariant: 'yellow',
-        title: 'Manage Top-Up Packs',
+        title: 'Sync or Cancel Pending Orders',
         description:
-          'Create, edit, or toggle availability of Gem packages and bundles on the Web Top-Up Store.',
+          'Open any pending receipt to reconcile status with PayOS or cancel expired checkout sessions.',
       },
       {
         badge: 'STEP 4 · SUPPORT',
         badgeVariant: 'success',
         title: 'Verify Payment Tickets',
         description:
-          'Sync pending PayOS orders or verify receipts before adjusting player Gem balances.',
+          'Confirm settled PayOS receipts before adjusting player Gem balances in Players.',
+      },
+    ],
+  },
+  '/top-up': {
+    heading: 'Top-Up Packs Guide',
+    tag: 'GAME MANAGEMENT',
+    tagVariant: 'yellow',
+    steps: [
+      {
+        badge: 'STEP 1 · CATALOG',
+        badgeVariant: 'neutral',
+        title: 'Browse Crystals & Bundles',
+        description:
+          'Filter all storefront packs by Gem denominations or item bundles and review active vs hidden status.',
+      },
+      {
+        badge: 'STEP 2 · CREATE & EDIT',
+        badgeVariant: 'cyan',
+        title: 'Configure Pricing & Rewards',
+        description:
+          'Set VND price, Astral Gems amount, and optional Hero, Weapon, or Trinket attachments for each pack.',
+      },
+      {
+        badge: 'STEP 3 · AVAILABILITY',
+        badgeVariant: 'yellow',
+        title: 'Toggle Storefront Visibility',
+        description:
+          'Enable or hide packs on the Web Top-Up Store immediately without affecting historical payment records.',
+      },
+      {
+        badge: 'STEP 4 · PROMOTIONS',
+        badgeVariant: 'success',
+        title: 'Monitor X2 First Top-Up',
+        description:
+          'Check live X2 First Top-Up cycle status at the top of the page or jump to Events to schedule a new bonus cycle.',
       },
     ],
   },

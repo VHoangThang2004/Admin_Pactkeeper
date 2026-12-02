@@ -20,6 +20,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   LogOut,
+  Package,
   Scale,
   Server,
   ShieldAlert,
@@ -82,6 +83,13 @@ const NAV_ITEMS: NavItemDef[] = [
     group: 'operations',
   },
   {
+    path: '/payments',
+    label: 'Payments',
+    icon: CreditCard,
+    permissions: ['payments.view', 'payments.troubleshoot'],
+    group: 'operations',
+  },
+  {
     path: '/balance',
     label: 'Balance & Versions',
     icon: Scale,
@@ -124,10 +132,10 @@ const NAV_ITEMS: NavItemDef[] = [
     group: 'liveops',
   },
   {
-    path: '/payments',
-    label: 'Payments & Top-Up',
-    icon: CreditCard,
-    permissions: ['payments.view', 'payments.troubleshoot'],
+    path: '/top-up',
+    label: 'Top-Up Packs',
+    icon: Package,
+    permissions: ['payments.manage'],
     group: 'liveops',
   },
   {
