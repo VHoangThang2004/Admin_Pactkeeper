@@ -64,7 +64,9 @@ import { TechnicalPaymentDiagnostics } from '../components/TechnicalPaymentDiagn
 import { WEB_TOPUP_URL } from '../constants/links';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { recordAuditEvent } from '../services/adminSecurityService';
+import { fetchAdminEvents, formatEventCountdown } from '../services/gameEventService';
 import type {
+  AdminEventConfigDto,
   AdminPermissionKey,
   CounselRole,
   PurchaseOrder,
@@ -73,7 +75,7 @@ import type {
   UnitDefinition,
   WeaponDefinition,
 } from '../types';
-import { hasPermission } from '../utils/permissions';
+import { hasAnyPermission, hasPermission } from '../utils/permissions';
 
 type PackCategoryFilter = 'all' | 'gems' | 'bundles';
 type OrderStatusFilter = 'ALL' | 'PAID' | 'PENDING' | 'CANCELLED';
@@ -315,6 +317,11 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
   permissions,
 }) => {
   const canManagePacks = hasPermission(role, 'payments.manage', permissions);
+  const canViewEvents = hasAnyPermission(
+    role,
+    ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
+    permissions,
+  );
   const navigate = useNavigate();
   const { mode } = useThemeMode();
   const isDark = mode === 'dark';
@@ -322,6 +329,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
   const [activeTab, setActiveTab] = useState<TreasuryTab>('overview');
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [packs, setPacks] = useState<TopUpPackDto[]>([]);
+  const [x2Event, setX2Event] = useState<AdminEventConfigDto | null>(null);
   const [playerNames, setPlayerNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -358,6 +366,23 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
   const [selectedUnitIds, setSelectedUnitIds] = useState<number[]>([]);
   const [selectedWeaponIds, setSelectedWeaponIds] = useState<number[]>([]);
   const [selectedTrinketIds, setSelectedTrinketIds] = useState<number[]>([]);
+
+  useEffect(() => {
+    if (!canViewEvents) return;
+    let active = true;
+    fetchAdminEvents()
+      .then((list) => {
+        if (!active) return;
+        const found = list.find((ev) => ev.eventKey === 'x2_first_topup') ?? null;
+        setX2Event(found);
+      })
+      .catch(() => {
+        // Non-blocking: ignore if event endpoint is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [canViewEvents, anchorMs]);
   const [catalogUnits, setCatalogUnits] = useState<UnitDefinition[]>([]);
   const [catalogWeapons, setCatalogWeapons] = useState<WeaponDefinition[]>([]);
   const [catalogTrinkets, setCatalogTrinkets] = useState<TrinketDefinition[]>([]);
@@ -1573,7 +1598,47 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
       {/* TAB 3: CRYSTAL STOREFRONT CATALOG */}
       {activeTab === 'catalog' && (
         <div key="payment-tab-catalog" className="pk-tab-panel">
-          <Card padding={4}>
+          <VStack gap={3}>
+            {x2Event && (
+              <Card
+                padding={4}
+                variant="default"
+                className="border border-[var(--color-border)]"
+              >
+                <HStack justify="between" vAlign="center" wrap="wrap" gap={3}>
+                  <HStack gap={3} vAlign="center">
+                    <div className="w-10 h-10 rounded-lg pk-icon-emblem flex items-center justify-center shrink-0">
+                      <Icon icon={Gem} size="md" color="accent" />
+                    </div>
+                    <VStack gap={0.5}>
+                      <HStack gap={2} vAlign="center" wrap="wrap">
+                        <Text weight="bold" size="sm">
+                          X2 First Top-Up Event
+                        </Text>
+                        <Badge
+                          label={x2Event.isActiveNow ? 'ACTIVE NOW' : 'INACTIVE'}
+                          variant={x2Event.isActiveNow ? 'success' : 'error'}
+                        />
+                        <Badge label={`CYCLE #${x2Event.cycleNumber}`} variant="yellow" />
+                      </HStack>
+                      <Text type="supporting" size="xsm" color="secondary">
+                        {x2Event.isActiveNow
+                          ? `First completed Gem purchase grants 2× Gems (once per account this cycle) · ${formatEventCountdown(x2Event.remainingSeconds)} left.`
+                          : 'X2 First Top-Up bonus is currently turned off. Activate a new cycle in Live Events to offer double Gems again.'}
+                      </Text>
+                    </VStack>
+                  </HStack>
+                  <Button
+                    label="Manage Live Events"
+                    variant="secondary"
+                    size="sm"
+                    endContent={<ChevronRight size={14} />}
+                    onClick={() => navigate('/events')}
+                  />
+                </HStack>
+              </Card>
+            )}
+            <Card padding={4}>
             {loading ? (
               <EmptyState
                 isCompact
@@ -1699,7 +1764,8 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
               })}
             </Grid>
           )}
-        </Card>
+          </Card>
+          </VStack>
         </div>
       )}
 

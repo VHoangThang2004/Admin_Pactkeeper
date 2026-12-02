@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   Award,
+  CalendarClock,
   CreditCard,
   Database,
   ExternalLink,
@@ -130,6 +131,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         icon: Award,
         perms: ['rewards.view', 'rewards.manage'],
         keywords: 'quests rewards milestones achievements rules tester claim',
+      },
+      {
+        id: 'nav-events',
+        path: '/events',
+        label: 'Live Events',
+        description: 'Manage Login 7 Days, X2 First Top-Up, Ascension & Website events',
+        icon: CalendarClock,
+        perms: ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
+        keywords: 'events login 7 days x2 first topup bonus ascension visit cycle reactivate',
       },
       {
         id: 'nav-shops',

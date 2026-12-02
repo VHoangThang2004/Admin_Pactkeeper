@@ -284,6 +284,10 @@ const LANDING_ROUTE_ORDER: Array<{ path: string; permissions: AdminPermissionKey
   { path: '/matches', permissions: ['matches.view'] },
   { path: '/balance', permissions: ['balance.view', 'balance.manage'] },
   { path: '/rewards', permissions: ['rewards.view', 'rewards.manage'] },
+  {
+    path: '/events',
+    permissions: ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
+  },
   { path: '/shops', permissions: ['shops.manage'] },
   { path: '/support', permissions: ['support.chat'] },
   { path: '/gacha', permissions: ['gacha.manage'] },

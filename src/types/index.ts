@@ -754,5 +754,34 @@ export interface UpsertShopPayload {
   dailyEndTime: string | null;
 }
 
+export type GameEventKey =
+  | 'login_7_days'
+  | 'x2_first_topup'
+  | 'ascension_rewards'
+  | 'visit_website'
+  | string;
+
+export type GameEventType = 'timed' | 'one_time' | string;
+
+export interface AdminEventConfigDto {
+  eventKey: GameEventKey;
+  title: string;
+  eventType: GameEventType;
+  isEnabled: boolean;
+  isActiveNow: boolean;
+  defaultDurationDays: number;
+  remainingSeconds: number;
+  startAtUtc: string | null;
+  endAtUtc: string | null;
+  cycleNumber: number;
+  updatedAt: string;
+}
+
+export interface ActivateEventRequestDto {
+  durationDays?: number | null;
+  resetCycle?: boolean;
+}
+
+
 
 

@@ -45,6 +45,9 @@ const BalanceAnalytics = lazy(() =>
 const RewardManagement = lazy(() =>
   import('./pages/RewardManagement').then((m) => ({ default: m.RewardManagement })),
 );
+const EventManagement = lazy(() =>
+  import('./pages/EventManagement').then((m) => ({ default: m.EventManagement })),
+);
 const ShopManagement = lazy(() =>
   import('./pages/ShopManagement').then((m) => ({ default: m.ShopManagement })),
 );
@@ -237,6 +240,21 @@ export const App: React.FC = () => {
               element={
                 canAccess('rewards.view') || canAccess('rewards.manage') ? (
                   <RewardManagement role={role} permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
+
+            {/* Live Events Control (Login 7 Days, X2 First Top-Up, Ascension, Visit Website) */}
+            <Route
+              path="/events"
+              element={
+                canAccess('rewards.view') ||
+                canAccess('rewards.manage') ||
+                canAccess('content.manage') ||
+                canAccess('system.config') ? (
+                  <EventManagement role={role} permissions={permissions} />
                 ) : (
                   <Navigate to={defaultLandingPath} replace />
                 )

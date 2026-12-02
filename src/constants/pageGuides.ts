@@ -323,6 +323,41 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
       },
     ],
   },
+  '/events': {
+    heading: 'How Live Events Control Works',
+    tag: 'LIVEOPS & CAMPAIGNS',
+    tagVariant: 'cyan',
+    steps: [
+      {
+        badge: 'STEP 1 · MONITOR',
+        badgeVariant: 'neutral',
+        title: 'Inspect All 4 Default Events',
+        description:
+          'View live status, cycle numbers, and remaining countdowns for Login 7 Days, X2 First Top-Up, Ascension Rewards, and Visit Website.',
+      },
+      {
+        badge: 'STEP 2 · RE-ACTIVATE',
+        badgeVariant: 'yellow',
+        title: 'Launch New Timed Cycles',
+        description:
+          'Re-activate Login 7 Days or X2 First Top-Up with a custom duration. Keep Reset Progress enabled so all players can participate again.',
+      },
+      {
+        badge: 'STEP 3 · X2 BONUS',
+        badgeVariant: 'success',
+        title: 'In-Game & Web Top-Up Sync',
+        description:
+          'Turning X2 First Top-Up on or off immediately updates top-up bonuses in-game and on the Web Top-Up Portal.',
+      },
+      {
+        badge: 'STEP 4 · AUDIT',
+        badgeVariant: 'purple',
+        title: 'Governance & Audit Trail',
+        description:
+          'All event activations, cycle resets, and deactivations are recorded in Security & RBAC Audit Log.',
+      },
+    ],
+  },
   '/payments': {
     heading: 'How PayOS & Top-Up Vault Works',
     tag: 'FINANCE & STOREFRONT',

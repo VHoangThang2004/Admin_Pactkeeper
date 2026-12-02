@@ -14,6 +14,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
   Award,
+  CalendarClock,
   CreditCard,
   Database,
   LayoutDashboard,
@@ -84,6 +85,13 @@ const NAV_ITEMS: NavItemDef[] = [
     label: 'Quests & Rewards',
     icon: Award,
     permissions: ['rewards.view', 'rewards.manage'],
+    group: 'liveops',
+  },
+  {
+    path: '/events',
+    label: 'Live Events',
+    icon: CalendarClock,
+    permissions: ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
     group: 'liveops',
   },
   {
