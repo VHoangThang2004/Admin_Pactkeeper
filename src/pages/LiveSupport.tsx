@@ -32,9 +32,10 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { adminClient } from '../api/adminClient';
 import { ConsolePage } from '../components/ConsolePage';
+import { SupportTicketsPanel } from '../components/SupportTicketsPanel';
 import { ImageLightboxModal } from '../components/ui/ImageLightboxModal';
 import { useRealtimePresence } from '../hooks/useRealtimePresence';
-import type { ActiveChatPlayerDto, SupportMessageDto } from '../types';
+import type { ActiveChatPlayerDto, SupportMessageDto, SupportTicketDto } from '../types';
 import { getPlayerPresence } from '../utils/presence';
 import { getPresenceBadgeVariant } from '../utils/presenceAstryx';
 
@@ -129,6 +130,10 @@ const QUICK_TRIAGE_REPLIES = [
  * Preserves SignalR /hubs/support real-time updates, HTTP endpoints, and battle inspection deep links.
  */
 export const LiveSupport: React.FC = () => {
+  const [workspaceTab, setWorkspaceTab] = useState<'CHAT' | 'TICKETS'>('CHAT');
+  const [tickets, setTickets] = useState<SupportTicketDto[]>([]);
+  const [ticketsLoading, setTicketsLoading] = useState(false);
+  const [ticketsError, setTicketsError] = useState<string | null>(null);
   const [players, setPlayers] = useState<ActiveChatPlayerDto[]>([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
   const [messages, setMessages] = useState<SupportMessageDto[]>([]);
@@ -260,6 +265,19 @@ export const LiveSupport: React.FC = () => {
     [],
   );
 
+  const fetchTickets = useCallback(async () => {
+    setTicketsLoading(true);
+    try {
+      const res = await adminClient.get<SupportTicketDto[]>('/support/tickets/admin');
+      setTickets(Array.isArray(res.data) ? res.data : []);
+      setTicketsError(null);
+    } catch {
+      setTicketsError('Unable to load structured support tickets from the server.');
+    } finally {
+      setTicketsLoading(false);
+    }
+  }, []);
+
   const fetchPlayers = useCallback(async () => {
     setLoading(true);
     try {
@@ -281,10 +299,11 @@ export const LiveSupport: React.FC = () => {
       .catch(() => {
         if (active) setQueueError('Unable to connect to the support queue.');
       });
+    void fetchTickets();
     return () => {
       active = false;
     };
-  }, [loadSupportQueueData, applySupportQueue]);
+  }, [loadSupportQueueData, applySupportQueue, fetchTickets]);
 
   useEffect(() => {
     if (!selectedPlayerId) return;
@@ -339,6 +358,19 @@ export const LiveSupport: React.FC = () => {
       loadSupportQueueData()
         .then(applySupportQueue)
         .catch(() => {});
+    });
+
+    connection.on('TicketUpdated', (updatedTicket: SupportTicketDto) => {
+      if (!updatedTicket?.id) return;
+      setTickets((prev) => {
+        const exists = prev.some((t) => t.id === updatedTicket.id);
+        const next = exists
+          ? prev.map((t) => (t.id === updatedTicket.id ? updatedTicket : t))
+          : [updatedTicket, ...prev];
+        return [...next].sort(
+          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        );
+      });
     });
 
     return () => {
@@ -482,6 +514,28 @@ export const LiveSupport: React.FC = () => {
     : null;
   const activeMatchInfo = selectedPlayerId ? activeMatchesMap.get(selectedPlayerId) : undefined;
 
+  const activeTicketsCount = useMemo(
+    () => tickets.filter((t) => t.status === 'OPEN' || t.status === 'IN_PROGRESS').length,
+    [tickets]
+  );
+
+  const handleOpenLiveChatForPlayer = useCallback((playerId: string) => {
+    setSelectedPlayerId(playerId);
+    setWorkspaceTab('CHAT');
+  }, []);
+
+  const handleTicketUpdated = useCallback((updated: SupportTicketDto) => {
+    setTickets((prev) => {
+      const exists = prev.some((t) => t.id === updated.id);
+      const next = exists
+        ? prev.map((t) => (t.id === updated.id ? updated : t))
+        : [updated, ...prev];
+      return [...next].sort(
+        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      );
+    });
+  }, []);
+
   return (
     <ConsolePage
       fillBody
@@ -489,7 +543,7 @@ export const LiveSupport: React.FC = () => {
       badgeVariant="info"
       icon={<Icon icon={Headphones} size="md" color="accent" />}
       title="Support"
-      subtitle="View incoming player tickets and reply in real time."
+      subtitle="Manage real-time player chats and Help Center tickets."
       meta={
         <HStack gap={1.5} vAlign="center">
           <StatusDot
@@ -499,21 +553,39 @@ export const LiveSupport: React.FC = () => {
           <Text type="code" size="xsm" color="secondary">
             {isConnected ? 'Live Connected' : 'Standby'}
           </Text>
-          <Badge label={`${players.length} Tickets`} variant="neutral" />
+          <Badge label={`${players.length} Chats`} variant="neutral" />
+          <Badge
+            label={`${activeTicketsCount} Active Tickets`}
+            variant={activeTicketsCount > 0 ? 'warning' : 'neutral'}
+          />
         </HStack>
       }
       actions={
-        <Button
-          label="Sync Queue"
-          variant="secondary"
-          size="md"
-          icon={<RefreshCw size={15} className={loading ? 'animate-spin' : ''} />}
-          isLoading={loading}
-          onClick={() => void fetchPlayers()}
-        />
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          <SegmentedControl
+            label="Switch support workspace"
+            value={workspaceTab}
+            onChange={(val) => setWorkspaceTab(val as 'CHAT' | 'TICKETS')}
+            size="sm"
+          >
+            <SegmentedControlItem value="CHAT" label={`Live Chat (${players.length})`} />
+            <SegmentedControlItem value="TICKETS" label={`Tickets (${tickets.length})`} />
+          </SegmentedControl>
+          <Button
+            label="Sync Queue"
+            variant="secondary"
+            size="md"
+            icon={<RefreshCw size={15} className={loading || ticketsLoading ? 'animate-spin' : ''} />}
+            isLoading={loading || ticketsLoading}
+            onClick={() => {
+              void fetchPlayers();
+              void fetchTickets();
+            }}
+          />
+        </HStack>
       }
       banner={
-        queueError ? (
+        queueError && workspaceTab === 'CHAT' ? (
           <Banner
             status="warning"
             title="Support Queue Sync Notice"
@@ -524,7 +596,18 @@ export const LiveSupport: React.FC = () => {
         ) : undefined
       }
     >
-      {/* Split Support Console (Fills remaining height cleanly!) */}
+      {workspaceTab === 'TICKETS' ? (
+        <SupportTicketsPanel
+          tickets={tickets}
+          loading={ticketsLoading}
+          error={ticketsError}
+          onRefresh={() => void fetchTickets()}
+          onTicketUpdated={handleTicketUpdated}
+          onOpenLiveChat={handleOpenLiveChatForPlayer}
+          onZoomImage={(url) => setZoomImageUrl(url)}
+        />
+      ) : (
+      /* Split Support Console (Fills remaining height cleanly!) */
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 flex-1 min-h-0">
         {/* Left Column: Active Player Inquiries */}
         <Card
@@ -1009,6 +1092,7 @@ export const LiveSupport: React.FC = () => {
           )}
         </Card>
       </div>
+      )}
 
       <ImageLightboxModal
         src={zoomImageUrl}

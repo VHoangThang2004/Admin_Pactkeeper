@@ -427,6 +427,38 @@ export interface SupportMessageDto {
   createdAt: string;
 }
 
+export type SupportTicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING_RATING' | 'RESOLVED';
+
+export type SupportTicketCategory =
+  | 'BUG'
+  | 'REPORT_PLAYER'
+  | 'ACCOUNT_APPEAL'
+  | 'PAYMENT'
+  | 'FEEDBACK';
+
+export interface SupportTicketDto {
+  id: string;
+  ticketCode: string;
+  playerId: string;
+  playerName: string;
+  category: SupportTicketCategory | string;
+  subCategory?: string;
+  subject: string;
+  description: string;
+  targetReference?: string;
+  clientVersion?: string;
+  attachmentUrl?: string;
+  status: SupportTicketStatus | string;
+  adminResponse?: string;
+  handledBy?: string;
+  rating?: number | null;
+  ratingComment?: string;
+  ratedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt?: string | null;
+}
+
 export interface PurchaseOrder {
   id: string;
   orderCode: number;
