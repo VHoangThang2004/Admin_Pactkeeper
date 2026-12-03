@@ -5,7 +5,6 @@ import {
   Crown,
   Eye,
   EyeOff,
-  KeyRound,
   Lock,
   Moon,
   ScrollText,
@@ -16,9 +15,7 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Divider } from '@astryxdesign/core/Divider';
-import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
-import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { InputGroup } from '@astryxdesign/core/InputGroup';
@@ -47,8 +44,6 @@ interface RoleConfig {
   id: SelectableRole;
   label: string;
   icon: typeof Crown;
-  defaultUsername: string;
-  defaultPasswordHint: string;
 }
 
 const ROLE_CONFIGS: Record<SelectableRole, RoleConfig> = {
@@ -56,22 +51,16 @@ const ROLE_CONFIGS: Record<SelectableRole, RoleConfig> = {
     id: 'Admin',
     label: 'Admin',
     icon: Crown,
-    defaultUsername: 'admin',
-    defaultPasswordHint: 'admin123',
   },
   Moderator: {
     id: 'Moderator',
     label: 'Moderator',
     icon: ScrollText,
-    defaultUsername: 'moderator',
-    defaultPasswordHint: 'mod123',
   },
   'Technical Support': {
     id: 'Technical Support',
     label: 'Tech Support',
     icon: Activity,
-    defaultUsername: 'techsupport',
-    defaultPasswordHint: 'tech123',
   },
 };
 
@@ -104,17 +93,6 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
   const handleSelectRole = (role: SelectableRole) => {
     setSelectedRole(role);
-    setError(null);
-    setUsernameError(null);
-    setPasswordError(null);
-  };
-
-  const handleQuickFill = (role: SelectableRole) => {
-    if (!isDevMode) return;
-    setSelectedRole(role);
-    const config = ROLE_CONFIGS[role];
-    setUsername(config.defaultUsername);
-    setPassword(config.defaultPasswordHint);
     setError(null);
     setUsernameError(null);
     setPasswordError(null);
@@ -451,39 +429,6 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                 />
               </VStack>
             </form>
-
-            {/* Dev Fast-Fill Credentials */}
-            {isDevMode && (
-              <Card variant="muted" padding={3}>
-                <VStack gap={2}>
-                  <HStack gap={1.5} vAlign="center">
-                    <Icon icon={KeyRound} size="sm" color="accent" />
-                    <Text type="label" size="xsm" color="secondary">
-                      Quick Fill (Dev)
-                    </Text>
-                  </HStack>
-
-                  <Grid columns={{ minWidth: 110, max: 3 }} gap={2}>
-                    {(Object.keys(ROLE_CONFIGS) as SelectableRole[]).map((roleKey) => {
-                      const cfg = ROLE_CONFIGS[roleKey];
-                      const active = selectedRole === roleKey;
-                      return (
-                        <Button
-                          key={roleKey}
-                          type="button"
-                          variant={active ? 'primary' : 'secondary'}
-                          size="sm"
-                          width="100%"
-                          icon={<Icon icon={cfg.icon} />}
-                          label={cfg.label}
-                          onClick={() => handleQuickFill(roleKey)}
-                        />
-                      );
-                    })}
-                  </Grid>
-                </VStack>
-              </Card>
-            )}
           </VStack>
         </Card>
       </div>
