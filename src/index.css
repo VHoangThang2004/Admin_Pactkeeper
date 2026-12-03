@@ -677,14 +677,15 @@
   /* Spreadsheet / Google Sheets grid styling across all data tables */
   .pk-scrollable-panel thead th,
   .pk-table-scroll thead th {
-    position: sticky;
-    top: 0;
-    z-index: 4;
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 4 !important;
     background-color: color-mix(in srgb, var(--color-background-muted) 72%, var(--color-background-card));
     border-right: 1px solid var(--color-border);
     border-bottom: 2px solid var(--color-border);
     text-align: center !important;
     vertical-align: middle !important;
+    white-space: nowrap;
     font-weight: 600;
     padding: 0.65rem 0.85rem !important;
   }

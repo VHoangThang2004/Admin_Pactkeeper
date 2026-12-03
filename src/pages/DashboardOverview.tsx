@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
-  AlertOctagon,
   BookOpen,
   Clock,
   Coins,
@@ -135,7 +134,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   const [activeView, setActiveView] = useState<DashboardTab>('overview');
   const [tabDirection, setTabDirection] = useState<'right' | 'left'>('right');
-  const [rosterCollapsed, setRosterCollapsed] = useState<boolean>(false);
 
   const handleTabChange = (nextVal: string) => {
     const next = nextVal as DashboardTab;
@@ -454,118 +452,100 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </HStack>
 
           <HStack gap={2} vAlign="center" wrap="wrap">
-            {!rosterCollapsed && (
-              <>
-                <TextInput
-                  label="Search player or ID"
-                  isLabelHidden
-                  value={searchQuery}
-                  onChange={setSearchQuery}
-                  startIcon={Search}
-                  placeholder="Search player or ID..."
-                  hasClear
-                  size="sm"
-                  width={200}
-                />
-                <SegmentedControl
-                  label="Filter hero presence"
-                  value={presenceFilter}
-                  onChange={(val) => setPresenceFilter(val as PresenceFilter)}
-                  size="sm"
-                >
-                  <SegmentedControlItem value="ALL" label={`All (${validTrackedPlayers.length})`} />
-                  <SegmentedControlItem value="ONLINE" label={`Online (${presenceCounts.online})`} />
-                  <SegmentedControlItem
-                    value="BATTLE"
-                    label={`In Battle (${presenceCounts.battle})`}
-                  />
-                  <SegmentedControlItem
-                    value="OFFLINE"
-                    label={`Offline (${presenceCounts.offline})`}
-                  />
-                </SegmentedControl>
-              </>
-            )}
-            <Button
-              variant="secondary"
+            <TextInput
+              label="Search player or ID"
+              isLabelHidden
+              value={searchQuery}
+              onChange={setSearchQuery}
+              startIcon={Search}
+              placeholder="Search player or ID..."
+              hasClear
               size="sm"
-              label={rosterCollapsed ? 'Expand' : 'Collapse'}
-              onClick={() => setRosterCollapsed((prev) => !prev)}
+              width={200}
             />
+            <SegmentedControl
+              label="Filter hero presence"
+              value={presenceFilter}
+              onChange={(val) => setPresenceFilter(val as PresenceFilter)}
+              size="sm"
+            >
+              <SegmentedControlItem value="ALL" label={`All (${validTrackedPlayers.length})`} />
+              <SegmentedControlItem value="ONLINE" label={`Online (${presenceCounts.online})`} />
+              <SegmentedControlItem
+                value="BATTLE"
+                label={`In Battle (${presenceCounts.battle})`}
+              />
+              <SegmentedControlItem
+                value="OFFLINE"
+                label={`Offline (${presenceCounts.offline})`}
+              />
+            </SegmentedControl>
           </HStack>
         </HStack>
 
-        {!rosterCollapsed && (
-          <>
-            {validTrackedPlayers.length === 0 ? (
-              <EmptyState
-                icon={<Icon icon={Users} size="lg" color="accent" />}
-                title="No active players online"
-                description="Online player sessions will appear here automatically."
+        {validTrackedPlayers.length === 0 ? (
+          <EmptyState
+            icon={<Icon icon={Users} size="lg" color="accent" />}
+            title="No active players online"
+            description="Online player sessions will appear here automatically."
+          />
+        ) : filteredPlayers.length === 0 ? (
+          <EmptyState
+            icon={<Icon icon={Search} size="lg" color="secondary" />}
+            title="No players match the current filter"
+            description="Try clearing the search query or switching the status filter."
+            actions={
+              <Button
+                label="Reset Filter"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setPresenceFilter('ALL');
+                  setSearchQuery('');
+                }}
               />
-            ) : filteredPlayers.length === 0 ? (
-              <EmptyState
-                icon={<Icon icon={Search} size="lg" color="secondary" />}
-                title="No players match the current filter"
-                description="Try clearing the search query or switching the status filter."
-                actions={
-                  <Button
-                    label="Reset Filter"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setPresenceFilter('ALL');
-                      setSearchQuery('');
-                    }}
-                  />
-                }
+            }
+          />
+        ) : (
+          <div className="rounded-lg border border-[var(--color-border)] pk-scrollable-panel pk-sticky-table !max-h-[calc(100dvh-310px)] min-h-[340px]">
+            <div className="min-w-[820px]">
+              <Table
+                data={filteredPlayers as PresenceTableRow[]}
+                columns={presenceColumns}
+                idKey="playerId"
+                density="balanced"
+                dividers="rows"
+                hasHover
               />
-            ) : (
-              <div
-                className={`rounded-lg border border-[var(--color-border)] ${
-                  activeView === 'roster'
-                    ? 'pk-table-scroll'
-                    : 'pk-scrollable-panel pk-sticky-table max-h-[480px]'
-                }`}
-              >
-                <Table
-                  data={filteredPlayers as PresenceTableRow[]}
-                  columns={presenceColumns}
-                  idKey="playerId"
-                  density="balanced"
-                  dividers="rows"
-                  hasHover
-                />
-              </div>
-            )}
-
-            <Divider />
-
-            <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
-              <Text type="code" size="sm" color="secondary" hasTabularNumbers>
-                Showing {filteredPlayers.length} of {validTrackedPlayers.length} players
-              </Text>
-              {canViewPlayers && (
-                <Link href="/players">
-                  <HStack gap={1} vAlign="center">
-                    <Text weight="semibold" size="sm" color="accent">
-                      View All Players
-                    </Text>
-                    <Text size="sm" color="accent">
-                      →
-                    </Text>
-                  </HStack>
-                </Link>
-              )}
-            </HStack>
-          </>
+            </div>
+          </div>
         )}
+
+        <Divider />
+
+        <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
+          <Text type="code" size="sm" color="secondary" hasTabularNumbers>
+            Showing {filteredPlayers.length} of {validTrackedPlayers.length} players
+          </Text>
+          {canViewPlayers && (
+            <Link href="/players">
+              <HStack gap={1} vAlign="center">
+                <Text weight="semibold" size="sm" color="accent">
+                  View All Players
+                </Text>
+                <Text size="sm" color="accent">
+                  →
+                </Text>
+              </HStack>
+            </Link>
+          )}
+        </HStack>
       </VStack>
     </Card>
   );
 
   const infrastructureSummaryCard = canOpenInfra ? (
-    <Card padding={4}>
+    <Card padding={4} className="h-full">
       <VStack gap={3}>
         <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
           <HStack gap={2} vAlign="center">
@@ -686,33 +666,21 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             icon={<Icon icon={Network} />}
             label="Manage Health & Game Ports"
           />
-          <HStack gap={2}>
-            <Button
-              href="/infrastructure?tab=controls"
-              variant="secondary"
-              size="sm"
-              width="100%"
-              icon={<Icon icon={ShieldAlert} />}
-              label="Controls"
-            />
-            {canViewServerHealth && (
-              <Button
-                href="/infrastructure?tab=diagnostics"
-                variant="secondary"
-                size="sm"
-                width="100%"
-                icon={<Icon icon={AlertOctagon} />}
-                label="Diagnostics"
-              />
-            )}
-          </HStack>
+          <Button
+            href="/infrastructure?tab=controls"
+            variant="secondary"
+            size="sm"
+            width="100%"
+            icon={<Icon icon={ShieldAlert} />}
+            label="Emergency Controls"
+          />
         </VStack>
       </VStack>
     </Card>
   ) : null;
 
   const archivesSummaryPanel = (
-    <Card padding={4}>
+    <Card padding={4} className="h-full">
       <VStack gap={3}>
         <HStack justify="between" vAlign="center">
           <Heading level={3} className="font-cinzel">
@@ -1144,14 +1112,17 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               )}
             </Grid>
 
-            {/* Operational 2-Column Cockpit: Live Roster + Side Summary Stack */}
+            {/* Operational Summary Cards: Infrastructure Status + Game Data Summary */}
             <ScrollReveal delayMs={60}>
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-                <div className="xl:col-span-8 flex flex-col gap-4">{heroRosterCard}</div>
-                <div className="xl:col-span-4 flex flex-col gap-4">
-                  {infrastructureSummaryCard}
-                  {archivesSummaryPanel}
-                </div>
+              <div
+                className={
+                  infrastructureSummaryCard
+                    ? 'grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch'
+                    : ''
+                }
+              >
+                {infrastructureSummaryCard}
+                {archivesSummaryPanel}
               </div>
             </ScrollReveal>
           </div>

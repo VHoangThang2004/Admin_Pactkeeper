@@ -17,7 +17,6 @@ import type {
 
 const AUDIT_BUFFER_KEY = 'pactkeeper_admin_audit_buffer_v1';
 const LOGIN_BUFFER_KEY = 'pactkeeper_admin_login_buffer_v1';
-const MAX_LOCAL_BUFFER_ITEMS = 250;
 
 export interface ApiCollectionResult<T> {
   items: T[];
@@ -57,25 +56,6 @@ function createId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function readLocalBuffer<T>(storageKey: string): T[] {
-  try {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as T[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalBuffer<T>(storageKey: string, items: T[]): void {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(items.slice(0, MAX_LOCAL_BUFFER_ITEMS)));
-  } catch {
-    // Ignore storage quota restrictions without interrupting primary operations.
-  }
-}
-
 export function getCurrentActor(): {
   actorUsername: string;
   actorRole: CounselRole | string;
@@ -112,7 +92,8 @@ export function extractSecurityApiError(
 }
 
 /**
- * Records a sensitive operator action to the local browser audit buffer and dispatches best-effort telemetry to /admin/audit-logs.
+ * Dispatches a sensitive operator action to backend /admin/audit-logs.
+ * Audit Log is sourced strictly from the backend API and never persisted to local browser storage.
  */
 export async function recordAuditEvent(input: RecordAuditInput): Promise<AuditLogEntry> {
   const current = getCurrentActor();
@@ -132,26 +113,24 @@ export async function recordAuditEvent(input: RecordAuditInput): Promise<AuditLo
     afterState: input.afterState,
     status: input.status ?? 'SUCCESS',
     errorMessage: input.errorMessage,
-    source: 'LOCAL_SESSION_BUFFER',
+    source: 'BACKEND_API',
   };
-
-  const existing = readLocalBuffer<AuditLogEntry>(AUDIT_BUFFER_KEY);
-  writeLocalBuffer(AUDIT_BUFFER_KEY, [entry, ...existing]);
 
   try {
     await adminClient.post('/admin/audit-logs', entry);
   } catch {
-    // Keep client audit buffer resilient when backend /admin/audit-logs is unavailable.
+    // Best-effort telemetry; primary admin operation still completes.
   }
 
   return entry;
 }
 
 /**
- * Records an authentication lifecycle event into the browser login telemetry buffer.
+ * Creates a client-side login telemetry entry without persisting to local login history.
+ * Login History is sourced strictly from the backend API.
  */
 export function recordLoginAttempt(input: RecordLoginInput): LoginHistoryEntry {
-  const entry: LoginHistoryEntry = {
+  return {
     id: createId('lgn'),
     timestamp: new Date().toISOString(),
     username: input.username,
@@ -162,10 +141,6 @@ export function recordLoginAttempt(input: RecordLoginInput): LoginHistoryEntry {
     reason: input.reason,
     source: 'LOCAL_SESSION_BUFFER',
   };
-
-  const existing = readLocalBuffer<LoginHistoryEntry>(LOGIN_BUFFER_KEY);
-  writeLocalBuffer(LOGIN_BUFFER_KEY, [entry, ...existing]);
-  return entry;
 }
 
 export function clearLocalSecurityBuffers(): void {
@@ -602,50 +577,54 @@ export async function createRoleDefinition(
 }
 
 export async function fetchAuditLogs(): Promise<ApiCollectionResult<AuditLogEntry>> {
-  const localItems = readLocalBuffer<AuditLogEntry>(AUDIT_BUFFER_KEY);
+  try {
+    localStorage.removeItem(AUDIT_BUFFER_KEY);
+  } catch {
+    // Ignore storage cleanup errors in restricted browser modes
+  }
 
   try {
     const res = await adminClient.get('/admin/audit-logs');
     const rawList = Array.isArray(res.data) ? res.data : [];
-    const serverItems: AuditLogEntry[] = rawList.map((raw: Record<string, unknown>) => ({
-      id: String(raw.id || createId('srv-aud')),
-      timestamp: String(raw.timestamp || raw.createdAt || ''),
-      actorUsername: String(raw.actorUsername || raw.username || 'Unknown'),
-      actorRole: String(raw.actorRole || raw.role || 'Admin'),
-      action: String(raw.action || 'UNKNOWN_ACTION'),
-      category: (String(raw.category || 'SECURITY').toUpperCase() as AuditLogEntry['category']),
-      severity: (String(raw.severity || 'MEDIUM').toUpperCase() as AuditLogSeverity),
-      targetType: typeof raw.targetType === 'string' ? raw.targetType : undefined,
-      targetId: typeof raw.targetId === 'string' ? raw.targetId : undefined,
-      targetLabel: typeof raw.targetLabel === 'string' ? raw.targetLabel : undefined,
-      rationale: typeof raw.rationale === 'string' ? raw.rationale : undefined,
-      beforeState:
-        raw.beforeState && typeof raw.beforeState === 'object'
-          ? (raw.beforeState as Record<string, unknown>)
-          : undefined,
-      afterState:
-        raw.afterState && typeof raw.afterState === 'object'
-          ? (raw.afterState as Record<string, unknown>)
-          : undefined,
-      status: String(raw.status || 'SUCCESS').toUpperCase() === 'FAILED' ? 'FAILED' : 'SUCCESS',
-      errorMessage: typeof raw.errorMessage === 'string' ? raw.errorMessage : undefined,
-      source: 'BACKEND_API',
-    }));
+    const serverItems: AuditLogEntry[] = rawList
+      .map((raw: Record<string, unknown>) => ({
+        id: String(raw.id || createId('srv-aud')),
+        timestamp: String(raw.timestamp || raw.createdAt || ''),
+        actorUsername: String(raw.actorUsername || raw.username || 'Unknown'),
+        actorRole: String(raw.actorRole || raw.role || 'Admin'),
+        action: String(raw.action || 'UNKNOWN_ACTION'),
+        category: (String(raw.category || 'SECURITY').toUpperCase() as AuditLogEntry['category']),
+        severity: (String(raw.severity || 'MEDIUM').toUpperCase() as AuditLogSeverity),
+        targetType: typeof raw.targetType === 'string' ? raw.targetType : undefined,
+        targetId: typeof raw.targetId === 'string' ? raw.targetId : undefined,
+        targetLabel: typeof raw.targetLabel === 'string' ? raw.targetLabel : undefined,
+        rationale: typeof raw.rationale === 'string' ? raw.rationale : undefined,
+        beforeState:
+          raw.beforeState && typeof raw.beforeState === 'object'
+            ? (raw.beforeState as Record<string, unknown>)
+            : undefined,
+        afterState:
+          raw.afterState && typeof raw.afterState === 'object'
+            ? (raw.afterState as Record<string, unknown>)
+            : undefined,
+        status:
+          String(raw.status || 'SUCCESS').toUpperCase() === 'FAILED'
+            ? ('FAILED' as const)
+            : ('SUCCESS' as const),
+        errorMessage: typeof raw.errorMessage === 'string' ? raw.errorMessage : undefined,
+        source: 'BACKEND_API' as const,
+      }))
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
-    const seen = new Set(serverItems.map((i) => i.id));
-    const merged = [...serverItems, ...localItems.filter((i) => !seen.has(i.id))].sort(
-      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-    );
-
-    return { items: merged, backendConnected: true, statusCode: res.status };
+    return { items: serverItems, backendConnected: true, statusCode: res.status };
   } catch (err) {
     return {
-      items: localItems,
+      items: [],
       backendConnected: false,
       statusCode: getApiErrorStatus(err),
       notice: extractSecurityApiError(
         err,
-        'Showing local browser session audit buffer.',
+        'Unable to load audit logs from server.',
         'GET /api/admin/audit-logs'
       ),
     };
@@ -653,38 +632,39 @@ export async function fetchAuditLogs(): Promise<ApiCollectionResult<AuditLogEntr
 }
 
 export async function fetchLoginHistory(): Promise<ApiCollectionResult<LoginHistoryEntry>> {
-  const localItems = readLocalBuffer<LoginHistoryEntry>(LOGIN_BUFFER_KEY);
+  try {
+    localStorage.removeItem(LOGIN_BUFFER_KEY);
+  } catch {
+    // Ignore storage cleanup errors in restricted browser modes
+  }
 
   try {
     const res = await adminClient.get('/admin/login-history');
     const rawList = Array.isArray(res.data) ? res.data : [];
-    const serverItems: LoginHistoryEntry[] = rawList.map((raw: Record<string, unknown>) => ({
-      id: String(raw.id || createId('srv-lgn')),
-      timestamp: String(raw.timestamp || raw.createdAt || ''),
-      username: String(raw.username || 'Unknown'),
-      attemptedRole: typeof raw.attemptedRole === 'string' ? raw.attemptedRole : undefined,
-      resolvedRole: typeof raw.resolvedRole === 'string' ? raw.resolvedRole : undefined,
-      status: (String(raw.status || 'SUCCESS').toUpperCase() as LoginHistoryStatus),
-      ipAddress: typeof raw.ipAddress === 'string' ? raw.ipAddress : undefined,
-      userAgent: typeof raw.userAgent === 'string' ? raw.userAgent : undefined,
-      reason: typeof raw.reason === 'string' ? raw.reason : undefined,
-      source: 'BACKEND_API',
-    }));
+    const serverItems: LoginHistoryEntry[] = rawList
+      .map((raw: Record<string, unknown>) => ({
+        id: String(raw.id || createId('srv-lgn')),
+        timestamp: String(raw.timestamp || raw.createdAt || ''),
+        username: String(raw.username || 'Unknown'),
+        attemptedRole: typeof raw.attemptedRole === 'string' ? raw.attemptedRole : undefined,
+        resolvedRole: typeof raw.resolvedRole === 'string' ? raw.resolvedRole : undefined,
+        status: (String(raw.status || 'SUCCESS').toUpperCase() as LoginHistoryStatus),
+        ipAddress: typeof raw.ipAddress === 'string' ? raw.ipAddress : undefined,
+        userAgent: typeof raw.userAgent === 'string' ? raw.userAgent : undefined,
+        reason: typeof raw.reason === 'string' ? raw.reason : undefined,
+        source: 'BACKEND_API' as const,
+      }))
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
-    const seen = new Set(serverItems.map((i) => i.id));
-    const merged = [...serverItems, ...localItems.filter((i) => !seen.has(i.id))].sort(
-      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-    );
-
-    return { items: merged, backendConnected: true, statusCode: res.status };
+    return { items: serverItems, backendConnected: true, statusCode: res.status };
   } catch (err) {
     return {
-      items: localItems,
+      items: [],
       backendConnected: false,
       statusCode: getApiErrorStatus(err),
       notice: extractSecurityApiError(
         err,
-        'Showing local browser session login events.',
+        'Unable to load login history from server.',
         'GET /api/admin/login-history'
       ),
     };

@@ -15,7 +15,6 @@ import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Table, pixel, proportional, type TableColumn } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
-import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
@@ -29,11 +28,9 @@ import {
   KeyRound,
   Lock,
   LogOut,
-  Plus,
   RefreshCw,
   RotateCcw,
   Shield,
-  ShieldAlert,
   ShieldCheck,
   Trash2,
   Unlock,
@@ -44,9 +41,7 @@ import {
 import { ConsolePage } from '../components/ConsolePage';
 import {
   buildAuditLogsCsv,
-  clearLocalSecurityBuffers,
   createAdminAccount,
-  createRoleDefinition,
   deleteAdminAccount,
   fetchAdminAccounts,
   fetchAuditLogs,
@@ -276,15 +271,6 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
     DEFAULT_ROLE_DEFINITIONS[0].permissions
   );
 
-  const [isCreateRoleOpen, setIsCreateRoleOpen] = useState(false);
-  const [newRoleName, setNewRoleName] = useState('');
-  const [newRoleDescription, setNewRoleDescription] = useState('');
-  const [newRolePermissions, setNewRolePermissions] = useState<AdminPermissionKey[]>([
-    'dashboard.view',
-    'players.view',
-  ]);
-  const [newRoleError, setNewRoleError] = useState<string | null>(null);
-
   // Tab 3: Audit Log filters & detail modal
   const [auditQuery, setAuditQuery] = useState('');
   const [auditCategory, setAuditCategory] = useState<AuditCategoryFilter>('ALL');
@@ -321,15 +307,17 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       setAccounts(staffOnlyAccounts);
 
       const rawRoles = rolesRes.items.length > 0 ? rolesRes.items : DEFAULT_ROLE_DEFINITIONS;
-      const nextRoles = rawRoles
-        .filter((r) => r.name.trim().toLowerCase() !== 'server')
-        .map((r) => {
-          const isAdminRole = r.name.trim().toLowerCase() === 'admin';
-          const normalizedPerms = isAdminRole
-            ? Array.from(new Set([...r.permissions, ...ADMIN_EXCLUSIVE_PERMISSIONS]))
-            : r.permissions.filter((p) => !isAdminExclusivePermission(p));
-          return { ...r, permissions: normalizedPerms };
-        });
+      const nextRoles = DEFAULT_ROLE_DEFINITIONS.map((def) => {
+        const matched = rawRoles.find(
+          (r) => r.name.trim().toLowerCase() === def.name.trim().toLowerCase()
+        );
+        const base = matched ? { ...matched, name: def.name, isSystemDefault: true } : def;
+        const isAdminRole = def.name.trim().toLowerCase() === 'admin';
+        const normalizedPerms = isAdminRole
+          ? Array.from(new Set([...base.permissions, ...ADMIN_EXCLUSIVE_PERMISSIONS]))
+          : base.permissions.filter((p) => !isAdminExclusivePermission(p));
+        return { ...base, permissions: normalizedPerms };
+      });
       setRoles(nextRoles);
       setAuditLogs(auditsRes.items);
       setLoginHistory(loginsRes.items);
@@ -361,15 +349,10 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
   }, [loadSecuritySnapshot]);
 
   // Derived collections & counts
-  const availableRoleOptions = useMemo<SelectorOptionData[]>(() => {
-    const names = Array.from(
-      new Set([
-        ...roles.map((r) => r.name),
-        ...DEFAULT_ROLE_DEFINITIONS.map((r) => r.name),
-      ])
-    ).filter((name) => name.trim().toLowerCase() !== 'server');
-    return names.map((name) => ({ value: name, label: name }));
-  }, [roles]);
+  const availableRoleOptions = useMemo<SelectorOptionData[]>(
+    () => DEFAULT_ROLE_DEFINITIONS.map((r) => ({ value: r.name, label: r.name })),
+    []
+  );
 
   const filteredAccounts = useMemo<AdminAccountRow[]>(() => {
     const q = accountQuery.trim().toLowerCase();
@@ -786,44 +769,6 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
     });
   };
 
-  const handleCreateRoleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedName = newRoleName.trim();
-    if (trimmedName.length < 3) {
-      setNewRoleError('Role name must be at least 3 characters.');
-      return;
-    }
-    if (newRolePermissions.length === 0) {
-      setNewRoleError('Select at least one permission for this role.');
-      return;
-    }
-    const payload = {
-      name: trimmedName,
-      description: newRoleDescription.trim() || `Custom role: ${trimmedName}`,
-      permissions: [...newRolePermissions],
-    };
-
-    setNewRoleError(null);
-    if (actionBusy) return;
-    setActionBusy(true);
-    try {
-      await createRoleDefinition(payload, 'Created by Admin');
-      setIsCreateRoleOpen(false);
-      setNewRoleName('');
-      setNewRoleDescription('');
-      setFeedback({
-        status: 'success',
-        title: 'Role Created',
-        detail: `Created role "${payload.name}" with ${payload.permissions.length} permissions.`,
-      });
-      await loadSecuritySnapshot();
-    } catch (err) {
-      setNewRoleError(err instanceof Error ? err.message : 'Failed to create role.');
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
   const handleExportAuditCsv = () => {
     const csvContent = buildAuditLogsCsv(filteredAudits);
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -837,34 +782,13 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleClearSessionBuffers = () => {
-    setConfirmDialog({
-      title: 'Clear Cache',
-      message: 'Confirm clearing cached data in this browser?',
-      details: [
-        { label: 'Scope', value: 'Local browser audit & login cache' },
-        { label: 'Server Logs', value: 'Not affected' },
-      ],
-      onConfirm: () =>
-        runSecurityAction(async () => {
-          clearLocalSecurityBuffers();
-          setFeedback({
-            status: 'success',
-            title: 'Local Cache Cleared',
-            detail: 'Local browser cache cleared and reloaded from server.',
-          });
-          await loadSecuritySnapshot();
-        }, 'Failed to Clear Cache'),
-    });
-  };
-
   // Table column schemas
   const accountColumns = useMemo<TableColumn<AdminAccountRow>[]>(
     () => [
       {
         key: 'username',
         header: 'Account',
-        width: proportional(2, { minWidth: 180 }),
+        width: proportional(2, { minWidth: 200 }),
         renderCell: (row) => {
           const isSelf = row.username.toLowerCase() === currentUsername.toLowerCase();
           return (
@@ -885,7 +809,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'role',
         header: 'Role',
-        width: pixel(190),
+        width: pixel(195),
         renderCell: (row) => (
           <Badge variant={getRoleBadgeVariant(String(row.role))} label={String(row.role)} />
         ),
@@ -893,7 +817,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'status',
         header: 'Status',
-        width: pixel(120),
+        width: pixel(135),
         renderCell: (row) => (
           <Badge
             variant={ACCOUNT_STATUS_BADGE_MAP[row.status] ?? 'neutral'}
@@ -904,9 +828,9 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'lastLoginAt',
         header: 'Last Login',
-        width: proportional(1.4, { minWidth: 170 }),
+        width: proportional(1.4, { minWidth: 185 }),
         renderCell: (row) => (
-          <Text size="sm" color={row.lastLoginAt ? 'primary' : 'secondary'}>
+          <Text size="sm" color={row.lastLoginAt ? 'primary' : 'secondary'} className="whitespace-nowrap">
             {row.lastLoginAt ? formatDateTime(row.lastLoginAt) : 'Never'}
           </Text>
         ),
@@ -914,7 +838,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'actions',
         header: 'Actions',
-        width: pixel(120),
+        width: pixel(135),
         align: 'end',
         renderCell: (row) => (
           <Button
@@ -935,9 +859,9 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'timestamp',
         header: 'Time',
-        width: pixel(175),
+        width: pixel(205),
         renderCell: (row) => (
-          <Text type="code" size="xsm" color="secondary">
+          <Text type="code" size="xsm" color="secondary" className="whitespace-nowrap">
             {formatDateTime(row.timestamp)}
           </Text>
         ),
@@ -945,7 +869,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'actorUsername',
         header: 'Account',
-        width: pixel(165),
+        width: pixel(175),
         renderCell: (row) => (
           <VStack gap={0.5}>
             <Text size="sm" weight="semibold" color="primary">
@@ -960,26 +884,20 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'action',
         header: 'Action',
-        width: proportional(1.6, { minWidth: 200 }),
+        width: proportional(1.6, { minWidth: 270 }),
         renderCell: (row) => (
           <VStack gap={1}>
-            <Text type="code" size="sm" weight="semibold" color="primary">
+            <Text type="code" size="sm" weight="semibold" color="primary" className="whitespace-nowrap">
               {row.action}
             </Text>
-            <HStack gap={1.5} wrap="wrap">
-              <Badge variant="neutral" label={row.category} />
-              <Badge
-                variant={row.source === 'BACKEND_API' ? 'info' : 'yellow'}
-                label={row.source === 'BACKEND_API' ? 'SERVER' : 'LOCAL'}
-              />
-            </HStack>
+            <Badge variant="neutral" label={row.category} />
           </VStack>
         ),
       },
       {
         key: 'severity',
         header: 'Severity',
-        width: pixel(110),
+        width: pixel(135),
         renderCell: (row) => (
           <Badge variant={SEVERITY_BADGE_MAP[row.severity] ?? 'neutral'} label={row.severity} />
         ),
@@ -987,7 +905,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'targetLabel',
         header: 'Target & Reason',
-        width: proportional(1.8, { minWidth: 190 }),
+        width: proportional(1.8, { minWidth: 220 }),
         renderCell: (row) => (
           <VStack gap={0.5}>
             <Text size="sm" weight="medium" color="primary">
@@ -1002,7 +920,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'status',
         header: 'Status',
-        width: pixel(110),
+        width: pixel(130),
         renderCell: (row) => (
           <Badge variant={row.status === 'FAILED' ? 'error' : 'success'} label={row.status} />
         ),
@@ -1010,7 +928,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'inspect',
         header: '',
-        width: pixel(64),
+        width: pixel(72),
         align: 'end',
         renderCell: (row) => (
           <IconButton
@@ -1031,9 +949,9 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'timestamp',
         header: 'Time',
-        width: pixel(180),
+        width: pixel(205),
         renderCell: (row) => (
-          <Text type="code" size="xsm" color="secondary">
+          <Text type="code" size="xsm" color="secondary" className="whitespace-nowrap">
             {formatDateTime(row.timestamp)}
           </Text>
         ),
@@ -1041,7 +959,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'username',
         header: 'Account',
-        width: pixel(185),
+        width: pixel(195),
         renderCell: (row) => (
           <VStack gap={0.5}>
             <Text size="sm" weight="semibold" color="primary">
@@ -1056,7 +974,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'status',
         header: 'Status',
-        width: pixel(150),
+        width: pixel(165),
         renderCell: (row) => (
           <Badge variant={LOGIN_STATUS_BADGE_MAP[row.status] ?? 'neutral'} label={row.status} />
         ),
@@ -1064,16 +982,17 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       {
         key: 'reason',
         header: 'Details',
-        width: proportional(1.8, { minWidth: 240 }),
+        width: proportional(1.8, { minWidth: 260 }),
         renderCell: (row) => (
-          <VStack gap={1}>
+          <VStack gap={0.5}>
             <Text size="sm" color="primary">
               {row.reason || 'Portal login'}
             </Text>
-            <Badge
-              variant={row.source === 'BACKEND_API' ? 'info' : 'yellow'}
-              label={row.source === 'BACKEND_API' ? 'SERVER' : 'LOCAL'}
-            />
+            {row.ipAddress && (
+              <Text type="code" size="xsm" color="secondary">
+                IP: {row.ipAddress}
+              </Text>
+            )}
           </VStack>
         ),
       },
@@ -1172,13 +1091,6 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
             icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
             onClick={() => void loadSecuritySnapshot()}
             isDisabled={loading}
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            label="Clear Cache"
-            icon={<Trash2 className="w-4 h-4" />}
-            onClick={handleClearSessionBuffers}
           />
           <Button
             variant="primary"
@@ -1291,14 +1203,16 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   />
                 ) : (
                   <div className="pk-table-scroll rounded-lg border border-[var(--color-border-subtle)]">
-                    <Table
-                      columns={accountColumns}
-                      data={filteredAccounts}
-                      idKey="id"
-                      density="balanced"
-                      hasHover
-                      aria-label="Staff Accounts"
-                    />
+                    <div className="min-w-[860px]">
+                      <Table
+                        columns={accountColumns}
+                        data={filteredAccounts}
+                        idKey="id"
+                        density="balanced"
+                        hasHover
+                        aria-label="Staff Accounts"
+                      />
+                    </div>
                   </div>
                 )}
               </VStack>
@@ -1308,172 +1222,150 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
           {/* TAB 2: RBAC PERMISSIONS MATRIX */}
           {activeTab === 'roles' && (
             <div role="tabpanel" id="panel-roles">
-              <Grid columns={{ minWidth: 300, max: 3, repeat: 'fit' }} gap={4}>
-                {/* Role selector rail (1 column on wide grid, full width on narrow) */}
-                <VStack gap={3}>
-                  <HStack justify="between" vAlign="center">
-                    <Heading level={3} type="display-3">
-                      Roles
-                    </Heading>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      label="New Role"
-                      icon={<Plus className="w-4 h-4" />}
-                      onClick={() => {
-                        setNewRoleError(null);
-                        setIsCreateRoleOpen(true);
-                      }}
-                    />
-                  </HStack>
-
-                  <VStack gap={2}>
-                    {roles.map((r) => {
-                      const isSelected = r.id === selectedRole.id;
-                      const shortRoleSummary =
-                        DEFAULT_ROLE_DEFINITIONS.find(
-                          (d) => d.name.toLowerCase() === r.name.trim().toLowerCase()
-                        )?.description || r.description;
-                      return (
-                        <Card
-                          key={r.id}
-                          variant={isSelected ? 'default' : 'muted'}
-                          padding={3}
-                          onClick={() => handleSelectRoleForMatrix(r)}
-                          className={`cursor-pointer transition-all ${
-                            isSelected ? 'ring-2 ring-amber-500/60' : 'hover:opacity-95'
-                          }`}
-                        >
-                          <VStack gap={1}>
-                            <HStack justify="between" vAlign="center" gap={2}>
-                              <HStack gap={2} vAlign="center">
-                                <Badge variant={getRoleBadgeVariant(r.name)} label={r.name} />
-                                {r.isSystemDefault && <Badge variant="neutral" label="SYSTEM" />}
-                              </HStack>
-                              <Text type="code" size="xsm" color="secondary">
-                                {r.permissions.length}/{PERMISSION_CATALOG.length}
-                              </Text>
-                            </HStack>
-                            {shortRoleSummary && (
-                              <Text type="supporting" size="xsm" color="secondary" maxLines={1}>
-                                {shortRoleSummary}
-                              </Text>
-                            )}
-                          </VStack>
-                        </Card>
-                      );
-                    })}
-                  </VStack>
-                </VStack>
-
-                {/* Permission Matrix Editor */}
-                <div className="lg:col-span-2">
-                  <VStack gap={4}>
-                    <Card variant="muted" padding={4}>
-                      <HStack justify="between" vAlign="center" gap={3} wrap="wrap">
-                        <HStack gap={2} vAlign="center" wrap="wrap">
-                          <Heading level={3} type="display-3">
-                            {selectedRole.name}
-                          </Heading>
-                          <Badge
-                            variant="info"
-                            label={`${draftPermissions.length}/${PERMISSION_CATALOG.length} active`}
-                          />
-                          {roleDiffCount > 0 && (
-                            <Badge variant="warning" label={`${roleDiffCount} unsaved`} />
+              <VStack gap={4}>
+                {/* 3 Fixed Roles Horizontal Selector Strip */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {roles.map((r) => {
+                    const isSelected = r.id === selectedRole.id;
+                    const shortRoleSummary =
+                      DEFAULT_ROLE_DEFINITIONS.find(
+                        (d) => d.name.toLowerCase() === r.name.trim().toLowerCase()
+                      )?.description || r.description;
+                    return (
+                      <Card
+                        key={r.id}
+                        variant={isSelected ? 'default' : 'muted'}
+                        padding={3}
+                        onClick={() => handleSelectRoleForMatrix(r)}
+                        className={`h-full cursor-pointer transition-all ${
+                          isSelected
+                            ? 'ring-2 ring-amber-500/70 shadow-sm'
+                            : 'hover:opacity-95 hover:ring-1 hover:ring-[var(--color-border-emphasized)]'
+                        }`}
+                      >
+                        <VStack gap={1.5}>
+                          <HStack justify="between" vAlign="center" gap={2}>
+                            <Badge variant={getRoleBadgeVariant(r.name)} label={r.name} />
+                            <Text type="code" size="xsm" weight="semibold" color="secondary">
+                              {r.permissions.length}/{PERMISSION_CATALOG.length} permissions
+                            </Text>
+                          </HStack>
+                          {shortRoleSummary && (
+                            <Text type="supporting" size="xsm" color="secondary" maxLines={1}>
+                              {shortRoleSummary}
+                            </Text>
                           )}
-                        </HStack>
-
-                        <HStack gap={2} wrap="wrap">
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            label="Select All"
-                            onClick={() => {
-                              const allAllowed = PERMISSION_CATALOG.map((p) => p.key).filter(
-                                (k) => isSelectedRoleAdmin || !isAdminExclusivePermission(k)
-                              );
-                              setDraftPermissions(allAllowed);
-                            }}
-                          />
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            label="Reset"
-                            icon={<RotateCcw className="w-3.5 h-3.5" />}
-                            isDisabled={roleDiffCount === 0}
-                            onClick={() => setDraftPermissions([...selectedRole.permissions])}
-                          />
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            label="Save"
-                            icon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                            isDisabled={roleDiffCount === 0}
-                            onClick={requestSaveRoleMatrix}
-                          />
-                        </HStack>
-                      </HStack>
-                    </Card>
-
-                    <VStack gap={3}>
-                      {permissionGroups.map(([groupName, groupPerms]) => (
-                        <Card key={groupName} variant="default" padding={4}>
-                          <VStack gap={3}>
-                            <HStack justify="between" vAlign="center">
-                              <HStack gap={2} vAlign="center">
-                                <Text weight="bold" color="primary">
-                                  {groupName}
-                                </Text>
-                                {groupName === 'Security & Access' && (
-                                  <Badge variant="error" label="ADMIN ONLY" />
-                                )}
-                              </HStack>
-                              <Badge
-                                variant="neutral"
-                                label={`${groupPerms.filter((p) => (isAdminExclusivePermission(p.key) ? isSelectedRoleAdmin : draftPermissions.includes(p.key))).length}/${groupPerms.length}`}
-                              />
-                            </HStack>
-
-                            <Grid columns={{ minWidth: 260, max: 2, repeat: 'fit' }} gap={3}>
-                              {groupPerms.map((perm) => {
-                                const isAdminOnlyPerm = isAdminExclusivePermission(perm.key);
-                                const isChecked = isAdminOnlyPerm
-                                  ? isSelectedRoleAdmin
-                                  : draftPermissions.includes(perm.key);
-                                return (
-                                  <Card key={perm.key} variant="muted" padding={3}>
-                                    <div className="flex items-start justify-between gap-2.5">
-                                      <div className="min-w-0 flex-1">
-                                        <CheckboxInput
-                                          label={perm.label}
-                                          description={perm.description}
-                                          value={isChecked}
-                                          isDisabled={isAdminOnlyPerm}
-                                          disabledMessage="Admin only"
-                                          onChange={(checked) =>
-                                            toggleDraftPermission(perm.key, checked)
-                                          }
-                                        />
-                                      </div>
-                                      <div className="shrink-0 whitespace-nowrap pt-0.5">
-                                        <Badge
-                                          variant={SEVERITY_BADGE_MAP[perm.risk]}
-                                          label={perm.risk}
-                                        />
-                                      </div>
-                                    </div>
-                                  </Card>
-                                );
-                              })}
-                            </Grid>
-                          </VStack>
-                        </Card>
-                      ))}
-                    </VStack>
-                  </VStack>
+                        </VStack>
+                      </Card>
+                    );
+                  })}
                 </div>
-              </Grid>
+
+                {/* Full-Width Permission Matrix Toolbar */}
+                <Card variant="muted" padding={3}>
+                  <HStack justify="between" vAlign="center" gap={3} wrap="wrap">
+                    <HStack gap={2} vAlign="center" wrap="wrap">
+                      <Heading level={3} type="display-3">
+                        {selectedRole.name}
+                      </Heading>
+                      <Badge
+                        variant="info"
+                        label={`${draftPermissions.length}/${PERMISSION_CATALOG.length} active`}
+                      />
+                      {roleDiffCount > 0 && (
+                        <Badge variant="warning" label={`${roleDiffCount} unsaved`} />
+                      )}
+                    </HStack>
+
+                    <HStack gap={2} wrap="wrap">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        label="Select All"
+                        onClick={() => {
+                          const allAllowed = PERMISSION_CATALOG.map((p) => p.key).filter(
+                            (k) => isSelectedRoleAdmin || !isAdminExclusivePermission(k)
+                          );
+                          setDraftPermissions(allAllowed);
+                        }}
+                      />
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        label="Reset"
+                        icon={<RotateCcw className="w-3.5 h-3.5" />}
+                        isDisabled={roleDiffCount === 0}
+                        onClick={() => setDraftPermissions([...selectedRole.permissions])}
+                      />
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        label="Save"
+                        icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                        isDisabled={roleDiffCount === 0}
+                        onClick={requestSaveRoleMatrix}
+                      />
+                    </HStack>
+                  </HStack>
+                </Card>
+
+                {/* Full-Width Permission Groups */}
+                <VStack gap={3}>
+                  {permissionGroups.map(([groupName, groupPerms]) => (
+                    <Card key={groupName} variant="default" padding={4}>
+                      <VStack gap={3}>
+                        <HStack justify="between" vAlign="center">
+                          <HStack gap={2} vAlign="center">
+                            <Text weight="bold" color="primary">
+                              {groupName}
+                            </Text>
+                            {groupName === 'Security & Access' && (
+                              <Badge variant="error" label="ADMIN ONLY" />
+                            )}
+                          </HStack>
+                          <Badge
+                            variant="neutral"
+                            label={`${groupPerms.filter((p) => (isAdminExclusivePermission(p.key) ? isSelectedRoleAdmin : draftPermissions.includes(p.key))).length}/${groupPerms.length}`}
+                          />
+                        </HStack>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                          {groupPerms.map((perm) => {
+                            const isAdminOnlyPerm = isAdminExclusivePermission(perm.key);
+                            const isChecked = isAdminOnlyPerm
+                              ? isSelectedRoleAdmin
+                              : draftPermissions.includes(perm.key);
+                            return (
+                              <Card key={perm.key} variant="muted" padding={3} className="h-full">
+                                <div className="flex items-start justify-between gap-2.5">
+                                  <div className="min-w-0 flex-1">
+                                    <CheckboxInput
+                                      label={perm.label}
+                                      description={perm.description}
+                                      value={isChecked}
+                                      isDisabled={isAdminOnlyPerm}
+                                      disabledMessage="Admin only"
+                                      onChange={(checked) =>
+                                        toggleDraftPermission(perm.key, checked)
+                                      }
+                                    />
+                                  </div>
+                                  <div className="shrink-0 whitespace-nowrap pt-0.5">
+                                    <Badge
+                                      variant={SEVERITY_BADGE_MAP[perm.risk]}
+                                      label={perm.risk}
+                                    />
+                                  </div>
+                                </div>
+                              </Card>
+                            );
+                          })}
+                        </div>
+                      </VStack>
+                    </Card>
+                  ))}
+                </VStack>
+              </VStack>
             </div>
           )}
 
@@ -1587,14 +1479,16 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   />
                 ) : (
                   <div className="pk-scrollable-panel pk-sticky-table rounded-lg border border-[var(--color-border-subtle)]">
-                    <Table
-                      columns={auditColumns}
-                      data={filteredAudits}
-                      idKey="id"
-                      density="compact"
-                      hasHover
-                      aria-label="Security Audit Log"
-                    />
+                    <div className="min-w-[1220px]">
+                      <Table
+                        columns={auditColumns}
+                        data={filteredAudits}
+                        idKey="id"
+                        density="compact"
+                        hasHover
+                        aria-label="Security Audit Log"
+                      />
+                    </div>
                   </div>
                 )}
               </VStack>
@@ -1682,14 +1576,16 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   />
                 ) : (
                   <div className="pk-table-scroll rounded-lg border border-[var(--color-border-subtle)]">
-                    <Table
-                      columns={loginColumns}
-                      data={filteredLogins}
-                      idKey="id"
-                      density="compact"
-                      hasHover
-                      aria-label="Login History"
-                    />
+                    <div className="min-w-[840px]">
+                      <Table
+                        columns={loginColumns}
+                        data={filteredLogins}
+                        idKey="id"
+                        density="compact"
+                        hasHover
+                        aria-label="Login History"
+                      />
+                    </div>
                   </div>
                 )}
               </VStack>
@@ -2036,112 +1932,6 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
         })()}
       </Dialog>
 
-      {/* DIALOG: Create Custom Role */}
-      <Dialog
-        isOpen={isCreateRoleOpen}
-        onOpenChange={(open) => {
-          if (!open) {
-            setIsCreateRoleOpen(false);
-            setNewRoleError(null);
-          }
-        }}
-        purpose="form"
-        width={620}
-        maxHeight="90dvh"
-      >
-        <form onSubmit={handleCreateRoleSubmit} className="flex flex-col flex-1 min-h-0 gap-3">
-          <div className="shrink-0">
-            <DialogHeader
-              title="Create Role"
-              subtitle="Create a new role and select its permissions."
-              startContent={<ShieldAlert className="w-5 h-5 text-amber-500" />}
-              onOpenChange={(open) => {
-                if (!open) setIsCreateRoleOpen(false);
-              }}
-            />
-          </div>
-
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-            <VStack gap={3}>
-              {newRoleError && (
-                <Banner
-                  status="error"
-                  title="Role Definition Incomplete"
-                  description={newRoleError}
-                  collapsible={false}
-                />
-              )}
-
-              <TextInput
-                label="Role Name"
-                value={newRoleName}
-                onChange={setNewRoleName}
-                placeholder="e.g. Economy Auditor"
-                isRequired
-              />
-              <TextArea
-                label="Description"
-                value={newRoleDescription}
-                onChange={setNewRoleDescription}
-                rows={2}
-                placeholder="Describe scope of responsibility and escalation boundaries..."
-              />
-
-              <VStack gap={2}>
-                <Text size="sm" weight="semibold" color="primary">
-                  Select Initial Capabilities ({newRolePermissions.length} selected)
-                </Text>
-                <div className="space-y-2">
-                  {PERMISSION_CATALOG.filter((perm) => !isAdminExclusivePermission(perm.key)).map(
-                    (perm) => (
-                      <Card key={perm.key} variant="muted" padding={2}>
-                        <div className="flex items-center justify-between gap-2.5">
-                          <div className="min-w-0 flex-1">
-                            <CheckboxInput
-                              label={perm.label}
-                              description={perm.description}
-                              value={newRolePermissions.includes(perm.key)}
-                              onChange={(checked) => {
-                                setNewRolePermissions((prev) =>
-                                  checked
-                                    ? prev.includes(perm.key)
-                                      ? prev
-                                      : [...prev, perm.key]
-                                    : prev.filter((k) => k !== perm.key)
-                                );
-                              }}
-                            />
-                          </div>
-                          <div className="shrink-0 whitespace-nowrap">
-                            <Badge variant={SEVERITY_BADGE_MAP[perm.risk]} label={perm.risk} />
-                          </div>
-                        </div>
-                      </Card>
-                    )
-                  )}
-                </div>
-              </VStack>
-            </VStack>
-          </div>
-
-          <div className="shrink-0 pt-3 border-t border-[var(--color-border-subtle)]">
-            <HStack justify="end" gap={2} wrap="wrap">
-              <Button
-                variant="secondary"
-                label="Cancel"
-                onClick={() => setIsCreateRoleOpen(false)}
-              />
-              <Button
-                type="submit"
-                variant="primary"
-                label="Create Role"
-                isDisabled={actionBusy}
-              />
-            </HStack>
-          </div>
-        </form>
-      </Dialog>
-
       {/* DIALOG: Forensic Audit Event Inspector */}
       <Dialog
         isOpen={inspectingAudit !== null}
@@ -2176,10 +1966,6 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   <Badge
                     variant={inspectingAudit.status === 'FAILED' ? 'error' : 'success'}
                     label={inspectingAudit.status}
-                  />
-                  <Badge
-                    variant={inspectingAudit.source === 'BACKEND_API' ? 'info' : 'yellow'}
-                    label={inspectingAudit.source}
                   />
                 </HStack>
 

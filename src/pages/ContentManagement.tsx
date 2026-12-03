@@ -1298,7 +1298,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'uId',
         header: 'Hero UID',
-        width: pixel(110),
+        width: pixel(125),
         renderCell: (u) => (
           <Text type="code" weight="bold" color="accent">
             UID #{u.uId ?? '—'}
@@ -1308,7 +1308,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'unitName',
         header: 'Hero Name',
-        width: proportional(1.5, { minWidth: 160 }),
+        width: proportional(1.5, { minWidth: 180 }),
         renderCell: (u) => (
           <HStack gap={2} vAlign="center">
             <Badge
@@ -1324,7 +1324,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'passiveSkillId',
         header: 'Passive Skill',
-        width: pixel(135),
+        width: pixel(155),
         renderCell: (u) =>
           u.passiveSkillId && u.passiveSkillId !== -1 ? (
             <Badge
@@ -1341,7 +1341,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'classIds',
         header: 'Class Designation',
-        width: proportional(1.4, { minWidth: 185 }),
+        width: proportional(1.4, { minWidth: 205 }),
         renderCell: (u) => {
           const ids = u.classIds && u.classIds.length > 0 ? u.classIds : [];
           if (ids.length === 0) {
@@ -1367,7 +1367,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'givenAtRegister',
         header: 'Availability',
-        width: pixel(130),
+        width: pixel(145),
         renderCell: (u) =>
           u.givenAtRegister ? (
             <Badge variant="success" label="STARTER" />
@@ -1378,7 +1378,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'statsByGrade',
         header: 'Grade Stats',
-        width: pixel(210),
+        width: pixel(230),
         renderCell: (u) => {
           const g1 = Array.isArray(u.statsByGrade) ? u.statsByGrade[0] : undefined;
           return g1 ? (
@@ -1396,7 +1396,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'actions',
         header: 'Actions',
-        width: pixel(110),
+        width: pixel(125),
         align: 'end',
         renderCell: (u) => (
           <HStack gap={1.5} justify="end">
@@ -1437,7 +1437,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'chapterId',
         header: 'Chapter ID',
-        width: pixel(115),
+        width: pixel(130),
         renderCell: (ch) => (
           <Text type="code" weight="bold" color="accent">
             CH. #{ch.chapterId}
@@ -1447,7 +1447,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'title',
         header: 'Chapter Title',
-        width: proportional(1.8, { minWidth: 180 }),
+        width: proportional(1.8, { minWidth: 200 }),
         renderCell: (ch) => (
           <Text weight="semibold" color="primary">
             {ch.title || `Chapter #${ch.chapterId}`}
@@ -1457,7 +1457,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'mapId',
         header: 'Map Reference',
-        width: pixel(165),
+        width: pixel(175),
         renderCell: (ch) => (
           <Text type="code" size="xsm" color="secondary">
             {ch.mapId || '—'}
@@ -1467,7 +1467,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'scenesCount',
         header: 'Scenes Count',
-        width: pixel(125),
+        width: pixel(150),
         renderCell: (ch) => (
           <Badge variant="info" label={`${ch.scenes?.length || 0} scenes`} />
         ),
@@ -1475,7 +1475,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'sceneTypes',
         header: 'Scene Types',
-        width: proportional(1.4, { minWidth: 150 }),
+        width: proportional(1.4, { minWidth: 165 }),
         renderCell: (ch) => {
           const types = Array.from(
             new Set((ch.scenes || []).map((s) => s.type).filter(Boolean))
@@ -1499,7 +1499,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'actions',
         header: 'Actions',
-        width: pixel(110),
+        width: pixel(125),
         align: 'end',
         renderCell: (ch) => (
           <HStack gap={1.5} justify="end">
@@ -1545,7 +1545,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'weaponId',
         header: 'Weapon ID',
-        width: pixel(110),
+        width: pixel(130),
         renderCell: (w) => (
           <Text type="code" weight="bold" color="accent">
             #{w.weaponId ?? '—'}
@@ -1555,7 +1555,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'name',
         header: 'Name',
-        width: proportional(1.4, { minWidth: 150 }),
+        width: proportional(1.4, { minWidth: 165 }),
         renderCell: (w) => (
           <Text weight="semibold" color="primary">
             {w.name || `Weapon #${w.weaponId}`}
@@ -1581,7 +1581,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'skillId',
         header: 'Weapon Skill',
-        width: pixel(125),
+        width: pixel(150),
         renderCell: (w) => (
           <Badge
             variant="cyan"
@@ -1593,13 +1593,13 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'statModifiers',
         header: 'Stat Modifiers',
-        width: proportional(1.6, { minWidth: 180 }),
+        width: proportional(1.6, { minWidth: 195 }),
         renderCell: (w) => renderStatModifierBadges(w.statModifiers, 'None (Base Weapon)'),
       },
       {
         key: 'givenAtRegister',
         header: 'Availability',
-        width: pixel(125),
+        width: pixel(145),
         renderCell: (w) =>
           w.givenAtRegister ? (
             <Badge variant="success" label="STARTER" />
@@ -1610,7 +1610,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'actions',
         header: 'Actions',
-        width: pixel(110),
+        width: pixel(125),
         align: 'end',
         renderCell: (w) => (
           <HStack gap={1.5} justify="end">
@@ -1646,7 +1646,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'trinketId',
         header: 'Trinket ID',
-        width: pixel(110),
+        width: pixel(130),
         renderCell: (t) => (
           <Text type="code" weight="bold" color="accent">
             #{t.trinketId ?? '—'}
@@ -1656,7 +1656,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'name',
         header: 'Name',
-        width: proportional(1.4, { minWidth: 150 }),
+        width: proportional(1.4, { minWidth: 165 }),
         renderCell: (t) => (
           <Text weight="semibold" color="primary">
             {t.name || `Trinket #${t.trinketId}`}
@@ -1666,7 +1666,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'skillId',
         header: 'Trinket Skill',
-        width: pixel(135),
+        width: pixel(150),
         renderCell: (t) => (
           <Badge
             variant="warning"
@@ -1678,13 +1678,13 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'statModifiers',
         header: 'Stat Modifiers',
-        width: proportional(1.6, { minWidth: 180 }),
+        width: proportional(1.6, { minWidth: 195 }),
         renderCell: (t) => renderStatModifierBadges(t.statModifiers, 'None (Base Trinket)'),
       },
       {
         key: 'givenAtRegister',
         header: 'Availability',
-        width: pixel(125),
+        width: pixel(145),
         renderCell: (t) =>
           t.givenAtRegister ? (
             <Badge variant="success" label="STARTER" />
@@ -1695,7 +1695,7 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'actions',
         header: 'Actions',
-        width: pixel(110),
+        width: pixel(125),
         align: 'end',
         renderCell: (t) => (
           <HStack gap={1.5} justify="end">
@@ -2077,14 +2077,16 @@ export const ContentManagement: React.FC = () => {
               />
             ) : (
               <div className="pk-table-scroll rounded-lg border border-[var(--color-border-subtle)]">
-                <Table
-                  columns={unitColumns}
-                  data={filteredUnitRows}
-                  idKey="id"
-                  density="balanced"
-                  hasHover
-                  aria-label="SRPG Hero Definitions"
-                />
+                <div className="min-w-[1180px]">
+                  <Table
+                    columns={unitColumns}
+                    data={filteredUnitRows}
+                    idKey="id"
+                    density="balanced"
+                    hasHover
+                    aria-label="Hero Definitions"
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -2119,14 +2121,16 @@ export const ContentManagement: React.FC = () => {
               />
             ) : (
               <div className="pk-table-scroll rounded-lg border border-[var(--color-border-subtle)]">
-                <Table
-                  columns={chapterColumns}
-                  data={filteredChapterRows}
-                  idKey="id"
-                  density="balanced"
-                  hasHover
-                  aria-label="Story Chapters"
-                />
+                <div className="min-w-[960px]">
+                  <Table
+                    columns={chapterColumns}
+                    data={filteredChapterRows}
+                    idKey="id"
+                    density="balanced"
+                    hasHover
+                    aria-label="Story Chapters"
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -2161,14 +2165,16 @@ export const ContentManagement: React.FC = () => {
               />
             ) : (
               <div className="pk-table-scroll rounded-lg border border-[var(--color-border-subtle)]">
-                <Table
-                  columns={weaponColumns}
-                  data={filteredWeaponRows}
-                  idKey="id"
-                  density="balanced"
-                  hasHover
-                  aria-label="Weapon Definitions"
-                />
+                <div className="min-w-[1150px]">
+                  <Table
+                    columns={weaponColumns}
+                    data={filteredWeaponRows}
+                    idKey="id"
+                    density="balanced"
+                    hasHover
+                    aria-label="Weapon Definitions"
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -2203,14 +2209,16 @@ export const ContentManagement: React.FC = () => {
               />
             ) : (
               <div className="pk-table-scroll rounded-lg border border-[var(--color-border-subtle)]">
-                <Table
-                  columns={trinketColumns}
-                  data={filteredTrinketRows}
-                  idKey="id"
-                  density="balanced"
-                  hasHover
-                  aria-label="Trinket Definitions"
-                />
+                <div className="min-w-[920px]">
+                  <Table
+                    columns={trinketColumns}
+                    data={filteredTrinketRows}
+                    idKey="id"
+                    density="balanced"
+                    hasHover
+                    aria-label="Trinket Definitions"
+                  />
+                </div>
               </div>
             )}
           </div>

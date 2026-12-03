@@ -96,7 +96,7 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     key: 'rewards.view',
     label: 'View Quests & Rewards',
     group: 'Game Content & Economy',
-    description: 'Browse quests & Rule Tester',
+    description: 'Browse quests & reward rules',
     risk: 'LOW',
   },
   {
@@ -294,6 +294,7 @@ const LANDING_ROUTE_ORDER: Array<{ path: string; permissions: AdminPermissionKey
   { path: '/gacha', permissions: ['gacha.manage'] },
   { path: '/content', permissions: ['content.manage'] },
   { path: '/payments', permissions: ['payments.view', 'payments.troubleshoot'] },
+  { path: '/top-up', permissions: ['payments.manage'] },
   { path: '/security', permissions: ['security.accounts', 'security.roles', 'security.audit'] },
 ];
 

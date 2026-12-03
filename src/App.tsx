@@ -36,6 +36,9 @@ const ContentManagement = lazy(() =>
 const PaymentManagement = lazy(() =>
   import('./pages/PaymentManagement').then((m) => ({ default: m.PaymentManagement })),
 );
+const TopUpManagement = lazy(() =>
+  import('./pages/TopUpManagement').then((m) => ({ default: m.TopUpManagement })),
+);
 const LiveSupport = lazy(() =>
   import('./pages/LiveSupport').then((m) => ({ default: m.LiveSupport })),
 );
@@ -332,6 +335,18 @@ export const App: React.FC = () => {
               element={
                 canAccess('payments.view') || canAccess('payments.troubleshoot') ? (
                   <PaymentManagement role={role} permissions={permissions} />
+                ) : (
+                  <Navigate to={defaultLandingPath} replace />
+                )
+              }
+            />
+
+            {/* Top-Up Packs Catalog Management (Game Management) */}
+            <Route
+              path="/top-up"
+              element={
+                canAccess('payments.manage') ? (
+                  <TopUpManagement role={role} permissions={permissions} />
                 ) : (
                   <Navigate to={defaultLandingPath} replace />
                 )

@@ -1,13 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Award,
-  CheckCircle2,
   Copy,
   Edit2,
-  FlaskConical,
   Gem,
-  Layers,
-  Play,
   Plus,
   Power,
   RefreshCw,
@@ -15,7 +11,6 @@ import {
   Sparkles,
   Sword,
   Trash2,
-  XCircle,
 } from 'lucide-react';
 import { Badge, type BadgeVariant } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -31,7 +26,6 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import { Selector, type SelectorOptionData } from '@astryxdesign/core/Selector';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
-import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -42,9 +36,7 @@ import { KpiSummaryStrip, type KpiStatItem } from '../components/ui/KpiSummarySt
 import {
   ALL_CONDITION_OPS,
   REWARD_ACTION_SCHEMAS,
-  SIMULATOR_PRESETS,
   formatConditionHuman,
-  formatFactValueHuman,
   formatProgressGoalHuman,
   formatRuleSummaryHuman,
   getActionDisplayLabel,
@@ -59,7 +51,6 @@ import {
   fetchRewardRuleStats,
   fetchRewardRules,
   setRewardRuleActive,
-  simulateRewardEvaluation,
   updateRewardRule,
 } from '../services/rewardRuleService';
 import type {
@@ -84,7 +75,6 @@ interface RewardManagementProps {
   permissions: AdminPermissionKey[];
 }
 
-type RewardTab = 'rules' | 'simulator';
 type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
 type RewardTypeFilter = 'ALL' | GachaRewardType;
 type DialogMode = 'create' | 'edit' | 'clone' | null;
@@ -160,27 +150,9 @@ function formatRewardLabel(reward: RewardItemDto, catalogs: CatalogMaps): string
   return trinket?.name ? trinket.name : `Trinket #${reward.definitionId}`;
 }
 
-function buildDefaultSimFacts(actionType: string): Record<string, string> {
-  const preset = SIMULATOR_PRESETS.find((p) => p.actionType === actionType);
-  if (preset) {
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(preset.facts)) {
-      out[k] = String(v);
-    }
-    return out;
-  }
-  const schema = getActionSchema(actionType);
-  const out: Record<string, string> = {};
-  schema?.facts.forEach((f) => {
-    out[f.key] = f.example;
-  });
-  return out;
-}
-
 export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permissions }) => {
   const canManage = hasPermission(role, 'rewards.manage', permissions);
 
-  const [activeTab, setActiveTab] = useState<RewardTab>('rules');
   const [rules, setRules] = useState<RewardRuleDto[]>([]);
   const [ruleStats, setRuleStats] = useState<RewardRuleStatsDto[] | null>(null);
   const [includesInactive, setIncludesInactive] = useState(true);
@@ -224,13 +196,6 @@ export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permis
 
   // Sensitive action modal for Activate / Pause
   const [pendingToggle, setPendingToggle] = useState<PendingToggleOp | null>(null);
-
-  // Rule Tester state
-  const [simActionType, setSimActionType] = useState<string>('MatchResult');
-  const [simFactInputs, setSimFactInputs] = useState<Record<string, string>>(() =>
-    buildDefaultSimFacts('MatchResult')
-  );
-  const [simActivePresetId, setSimActivePresetId] = useState<string>('pvp-flawless-win');
 
   const catalogs = useMemo<CatalogMaps>(
     () => ({
@@ -469,13 +434,13 @@ export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permis
       },
       {
         id: 'reward-mix',
-        label: ruleStats ? 'Rewards Claimed' : 'Reward Mix',
+        label: ruleStats ? 'Claimed' : 'Reward Mix',
         value: ruleStats ? totalClaimed.toLocaleString() : `${gemRules} / ${itemRules}`,
         helper: ruleStats
-          ? `${totalReady.toLocaleString()} ready to claim · ${gemRules} Gem / ${itemRules} Item quests`
-          : `${gemRules} Gem packs · ${itemRules} Heroes & Gear`,
+          ? `${totalReady.toLocaleString()} ready · ${gemRules} Gem / ${itemRules} Item`
+          : `${gemRules} Gem · ${itemRules} Heroes & Gear`,
         icon: <Icon icon={Gem} size="sm" />,
-        badge: { label: 'On Claim', variant: 'purple' },
+        badge: { label: 'Claims', variant: 'purple' },
       },
     ];
   }, [rules, ruleStats, statusCounts, includesInactive]);
@@ -900,68 +865,6 @@ export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permis
     await loadData(false);
   };
 
-  // Rule Tester helpers
-  const simSchema = useMemo(() => getActionSchema(simActionType), [simActionType]);
-
-  const applySimulatorPreset = (presetId: string) => {
-    const preset = SIMULATOR_PRESETS.find((p) => p.id === presetId);
-    if (!preset) return;
-    setSimActivePresetId(preset.id);
-    setSimActionType(preset.actionType);
-    const mapped: Record<string, string> = {};
-    for (const [k, v] of Object.entries(preset.facts)) {
-      mapped[k] = String(v);
-    }
-    setSimFactInputs(mapped);
-  };
-
-  const handleSimActionTypeChange = (nextActionType: string) => {
-    setSimActionType(nextActionType);
-    setSimActivePresetId('');
-    setSimFactInputs(buildDefaultSimFacts(nextActionType));
-  };
-
-  const parsedSimFacts = useMemo<Record<string, unknown>>(() => {
-    const result: Record<string, unknown> = {};
-    for (const [key, rawVal] of Object.entries(simFactInputs)) {
-      const trimmed = rawVal.trim();
-      if (!trimmed) continue;
-      const fieldMeta = getFactFieldSchema(simActionType, key);
-      if (fieldMeta?.valueType === 'boolean') {
-        result[key] = trimmed.toLowerCase() === 'true';
-      } else if (fieldMeta?.valueType === 'number') {
-        const n = Number(trimmed);
-        result[key] = Number.isFinite(n) ? n : trimmed;
-      } else if (fieldMeta?.valueType === 'string') {
-        result[key] = trimmed;
-      } else {
-        if (trimmed === 'true' || trimmed === 'false') {
-          result[key] = trimmed === 'true';
-        } else if (!Number.isNaN(Number(trimmed))) {
-          result[key] = Number(trimmed);
-        } else {
-          result[key] = trimmed;
-        }
-      }
-    }
-    return result;
-  }, [simFactInputs, simActionType]);
-
-  const simulationResults = useMemo(
-    () => simulateRewardEvaluation(rules, simActionType, parsedSimFacts),
-    [rules, simActionType, parsedSimFacts]
-  );
-
-  const simMatchedCount = useMemo(
-    () => simulationResults.filter((r) => r.matched).length,
-    [simulationResults]
-  );
-
-  const simCompletedCount = useMemo(
-    () => simulationResults.filter((r) => r.matched && r.wouldComplete).length,
-    [simulationResults]
-  );
-
   const hasAccumulateOptions = accumulateFieldOptions.length > 0;
 
   return (
@@ -989,29 +892,6 @@ export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permis
           )}
         </HStack>
       }
-      toolbar={
-        <TabList
-          value={activeTab}
-          onChange={(val) => setActiveTab(val as RewardTab)}
-          role="tablist"
-        >
-          <Tab
-            value="rules"
-            label="Quest Catalog"
-            endContent={<Badge label={String(rules.length)} variant="neutral" />}
-          />
-          <Tab
-            value="simulator"
-            label="Rule Tester"
-            endContent={
-              <Badge
-                label={`${simMatchedCount} Matched`}
-                variant={simMatchedCount > 0 ? 'success' : 'info'}
-              />
-            }
-          />
-        </TabList>
-      }
       banner={
         notice ? (
           <Banner
@@ -1026,8 +906,7 @@ export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permis
       <VStack gap={4}>
         <KpiSummaryStrip items={kpiItems} maxColumns={4} />
 
-        {activeTab === 'rules' && (
-          <VStack gap={3}>
+        <VStack gap={3}>
             {/* Filter bar */}
             <Card padding={3}>
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1280,16 +1159,6 @@ export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permis
                             {actionSchema ? actionSchema.sourceLabel : rule.actionType} · Ref #
                             {rule.id.slice(-6).toUpperCase()}
                           </Text>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            label="Test Rule"
-                            icon={<Icon icon={FlaskConical} />}
-                            onClick={() => {
-                              handleSimActionTypeChange(rule.actionType);
-                              setActiveTab('simulator');
-                            }}
-                          />
                         </HStack>
                       </VStack>
                     </Card>
@@ -1298,280 +1167,6 @@ export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permis
               </div>
             )}
           </VStack>
-        )}
-
-        {activeTab === 'simulator' && (
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-            {/* Left panel: Sample Player Action */}
-            <div className="xl:col-span-5">
-              <Card padding={4}>
-                <VStack gap={3}>
-                  <HStack justify="between" vAlign="center" gap={2} wrap="wrap">
-                    <HStack gap={2} vAlign="center">
-                      <FlaskConical className="w-4 h-4 text-[var(--color-accent)]" />
-                      <Heading level={5} weight="bold">
-                        Test a Player Scenario
-                      </Heading>
-                    </HStack>
-                    <Badge label="Safe Preview" variant="cyan" />
-                  </HStack>
-
-                  <Text type="supporting" size="sm" color="secondary">
-                    Choose a sample scenario or adjust the details below to preview which live
-                    quests will gain progress. Nothing is saved to player accounts.
-                  </Text>
-
-                  {/* Quick Scenario Presets */}
-                  <VStack gap={1.5}>
-                    <Text type="label" size="xsm" color="secondary">
-                      QUICK SCENARIOS
-                    </Text>
-                    <div className="flex flex-wrap gap-1.5">
-                      {SIMULATOR_PRESETS.map((preset) => (
-                        <Button
-                          key={preset.id}
-                          size="sm"
-                          variant={simActivePresetId === preset.id ? 'primary' : 'secondary'}
-                          label={preset.label}
-                          onClick={() => applySimulatorPreset(preset.id)}
-                        />
-                      ))}
-                    </div>
-                  </VStack>
-
-                  <Selector
-                    label="Player Activity"
-                    options={formActionOptions}
-                    value={simActionType}
-                    onChange={(val) => handleSimActionTypeChange(String(val || 'MatchResult'))}
-                    width="100%"
-                  />
-
-                  {/* Friendly scenario inputs */}
-                  <VStack gap={2}>
-                    <Text type="label" size="xsm" color="secondary">
-                      EVENT DETAILS
-                    </Text>
-                    {simSchema ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {simSchema.facts.map((fact) => {
-                          const currentVal = simFactInputs[fact.key] ?? '';
-                          if (simActionType === 'StoryProgress' && fact.key === 'chapterId') {
-                            return (
-                              <Selector
-                                key={fact.key}
-                                label={fact.label}
-                                options={chapterSelectOptions}
-                                value={currentVal || '0'}
-                                onChange={(val) => {
-                                  setSimActivePresetId('');
-                                  setSimFactInputs((prev) => ({
-                                    ...prev,
-                                    [fact.key]: String(val ?? '0'),
-                                  }));
-                                }}
-                                width="100%"
-                              />
-                            );
-                          }
-                          if (fact.presetValues && fact.presetValues.length > 0) {
-                            return (
-                              <Selector
-                                key={fact.key}
-                                label={fact.label}
-                                options={fact.presetValues}
-                                value={currentVal || fact.example}
-                                onChange={(val) => {
-                                  setSimActivePresetId('');
-                                  setSimFactInputs((prev) => ({
-                                    ...prev,
-                                    [fact.key]: String(val ?? ''),
-                                  }));
-                                }}
-                                width="100%"
-                              />
-                            );
-                          }
-                          return (
-                            <TextInput
-                              key={fact.key}
-                              label={fact.label}
-                              value={currentVal}
-                              onChange={(val) => {
-                                setSimActivePresetId('');
-                                setSimFactInputs((prev) => ({ ...prev, [fact.key]: val }));
-                              }}
-                              placeholder={fact.example}
-                            />
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <Text type="supporting" size="sm" color="secondary">
-                        No predefined fields for this activity type.
-                      </Text>
-                    )}
-                  </VStack>
-                </VStack>
-              </Card>
-            </div>
-
-            {/* Right panel: Preview Results */}
-            <div className="xl:col-span-7">
-              <Card padding={4}>
-                <VStack gap={3}>
-                  <HStack justify="between" vAlign="center" gap={2} wrap="wrap">
-                    <HStack gap={2} vAlign="center">
-                      <Play className="w-4 h-4 text-[var(--color-accent)]" />
-                      <Heading level={5} weight="bold">
-                        Matching Quests ({getActionDisplayLabel(simActionType)})
-                      </Heading>
-                    </HStack>
-                    <HStack gap={1.5} wrap="wrap">
-                      <Badge
-                        label={`${simMatchedCount} Matched`}
-                        variant={simMatchedCount > 0 ? 'success' : 'neutral'}
-                      />
-                      <Badge
-                        label={`${simCompletedCount} Ready to Claim`}
-                        variant={simCompletedCount > 0 ? 'yellow' : 'neutral'}
-                      />
-                    </HStack>
-                  </HStack>
-
-                  {simulationResults.length === 0 ? (
-                    <EmptyState
-                      icon={<Icon icon={Layers} />}
-                      title={`No quests linked to ${getActionDisplayLabel(simActionType)}`}
-                      description="Create a quest for this activity or select another scenario on the left."
-                    />
-                  ) : (
-                    <VStack gap={2}>
-                      {simulationResults.map((res) => {
-                        const rewardLabel = formatRewardLabel(res.rule.reward, catalogs);
-                        const pct = Math.min(
-                          100,
-                          Math.round((res.projectedCount / res.targetCount) * 100)
-                        );
-                        const accSchema = res.rule.accumulateField
-                          ? getFactFieldSchema(res.rule.actionType, res.rule.accumulateField)
-                          : undefined;
-
-                        return (
-                          <div
-                            key={res.rule.id}
-                            className={`rounded-lg border p-3 ${
-                              res.matched
-                                ? 'border-[color-mix(in_srgb,var(--color-icon-success)_45%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-icon-success)_6%,var(--color-background-card))]'
-                                : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)]'
-                            }`}
-                          >
-                            <VStack gap={2}>
-                              <HStack justify="between" vAlign="center" gap={2} wrap="wrap">
-                                <HStack gap={2} vAlign="center">
-                                  {res.matched ? (
-                                    <CheckCircle2 className="w-4 h-4 text-[var(--color-icon-success)] shrink-0" />
-                                  ) : (
-                                    <XCircle className="w-4 h-4 text-[var(--color-icon-secondary)] shrink-0" />
-                                  )}
-                                  <Text size="sm" weight="bold">
-                                    {res.rule.title || res.rule.id}
-                                  </Text>
-                                  {!res.isActive && <Badge label="Paused" variant="neutral" />}
-                                </HStack>
-
-                                <HStack gap={1.5} wrap="wrap">
-                                  {res.matched ? (
-                                    <>
-                                      <Badge
-                                        variant="info"
-                                        label={`+${res.delta.toLocaleString()} (${res.projectedCount.toLocaleString()} / ${res.targetCount.toLocaleString()})`}
-                                      />
-                                      <Badge
-                                        variant={res.wouldComplete ? 'yellow' : 'success'}
-                                        label={
-                                          res.wouldComplete ? 'Ready to Claim' : 'Progress Added'
-                                        }
-                                      />
-                                    </>
-                                  ) : (
-                                    <Badge
-                                      label={res.skipReason || 'Not Matched'}
-                                      variant="neutral"
-                                    />
-                                  )}
-                                </HStack>
-                              </HStack>
-
-                              {/* Human-readable requirement checks */}
-                              {res.conditionTraces.length > 0 ? (
-                                <HStack gap={1.5} wrap="wrap">
-                                  {res.conditionTraces.map((trace, i) => {
-                                    const condText = formatConditionHuman(
-                                      res.rule.actionType,
-                                      trace.condition,
-                                      catalogs.chapterNameById
-                                    );
-                                    const actualFormatted = trace.hasField
-                                      ? formatFactValueHuman(
-                                          res.rule.actionType,
-                                          trace.condition.field,
-                                          trace.actualValue,
-                                          catalogs.chapterNameById
-                                        )
-                                      : 'missing';
-                                    return (
-                                      <Badge
-                                        key={`${res.rule.id}-trace-${i}`}
-                                        variant={trace.passed ? 'success' : 'error'}
-                                        label={
-                                          trace.passed
-                                            ? `✓ ${condText}`
-                                            : `✗ ${condText} (actual: ${actualFormatted})`
-                                        }
-                                      />
-                                    );
-                                  })}
-                                </HStack>
-                              ) : (
-                                <Text type="supporting" size="xsm" color="secondary">
-                                  No extra requirements — counts every{' '}
-                                  {getActionDisplayLabel(res.rule.actionType)}.
-                                </Text>
-                              )}
-
-                              {res.matched && (
-                                <VStack gap={1}>
-                                  <ProgressBar
-                                    label={`Preview progress for ${res.rule.title}`}
-                                    isLabelHidden
-                                    value={pct}
-                                    max={100}
-                                    variant={res.wouldComplete ? 'success' : 'accent'}
-                                  />
-                                  <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
-                                    <Text type="supporting" size="xsm" color="secondary">
-                                      Reward on claim: <strong>{rewardLabel}</strong>
-                                    </Text>
-                                    <Text type="supporting" size="xsm" color="secondary">
-                                      {accSchema
-                                        ? `Tracks: ${accSchema.accumulateLabel || accSchema.label}`
-                                        : 'Tracks: Number of completions'}
-                                    </Text>
-                                  </HStack>
-                                </VStack>
-                              )}
-                            </VStack>
-                          </div>
-                        );
-                      })}
-                    </VStack>
-                  )}
-                </VStack>
-              </Card>
-            </div>
-          </div>
-        )}
       </VStack>
 
       {/* Create / Edit / Duplicate Quest Modal */}

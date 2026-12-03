@@ -210,10 +210,10 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
       {
         key: 'orderCode',
         header: 'Order Code',
-        width: pixel(190),
+        width: pixel(195),
         renderCell: (row) => (
           <HStack gap={1} vAlign="center">
-            <Text type="code" size="xsm" weight="semibold" hasTabularNumbers>
+            <Text type="code" size="xsm" weight="semibold" hasTabularNumbers className="whitespace-nowrap">
               #{row.orderCode}
             </Text>
             <IconButton
@@ -230,7 +230,7 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
       {
         key: 'player',
         header: 'Player & Pack Ref',
-        width: proportional(1.8, { minWidth: 220 }),
+        width: proportional(1.8, { minWidth: 230 }),
         renderCell: (row) => (
           <VStack gap={0.5}>
             <HStack gap={1} vAlign="center">
@@ -255,7 +255,7 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
       {
         key: 'status',
         header: 'Technical Status',
-        width: pixel(190),
+        width: pixel(195),
         renderCell: (row) => {
           const sb = getStatusBadge(row.status);
           return (
@@ -278,10 +278,10 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
       {
         key: 'age',
         header: 'Created / Age',
-        width: pixel(180),
+        width: pixel(190),
         renderCell: (row) => (
           <VStack gap={0.5}>
-            <Text type="code" size="xsm" hasTabularNumbers>
+            <Text type="code" size="xsm" hasTabularNumbers className="whitespace-nowrap">
               {new Date(row.createdAt).toLocaleString()}
             </Text>
             <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
@@ -293,7 +293,7 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
       {
         key: 'actions',
         header: 'Technical Actions',
-        width: pixel(210),
+        width: pixel(225),
         align: 'end',
         renderCell: (row) => (
           <HStack gap={1.5} hAlign="end" vAlign="center">
@@ -489,7 +489,7 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
                 onChange={(val) => setLimit(Number(val))}
                 variant="secondary"
                 size="sm"
-                width={136}
+                width={160}
               />
             </div>
 
@@ -506,14 +506,16 @@ export const TechnicalPaymentDiagnostics: React.FC = () => {
               />
             ) : (
               <div className="rounded-lg border border-[var(--color-border)] pk-scrollable-panel max-h-[540px]">
-                <Table
-                  data={orders as TechOrderRow[]}
-                  columns={columns}
-                  idKey="id"
-                  density="balanced"
-                  dividers="rows"
-                  hasHover
-                />
+                <div className="min-w-[1040px]">
+                  <Table
+                    data={orders as TechOrderRow[]}
+                    columns={columns}
+                    idKey="id"
+                    density="balanced"
+                    dividers="rows"
+                    hasHover
+                  />
+                </div>
               </div>
             )}
           </VStack>
