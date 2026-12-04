@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Search,
   Shield,
+  SlidersHorizontal,
   Swords,
   Terminal,
   UserCheck,
@@ -33,6 +34,7 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { InputGroup } from '@astryxdesign/core/InputGroup';
+import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector } from '@astryxdesign/core/Selector';
@@ -149,6 +151,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
   const [sortBy, setSortBy] = useState<PlayerSortOrder>('PRESENCE');
   const [pageSize, setPageSize] = useState<PageSizeOption>('20');
   const [currentPage, setCurrentPage] = useState(1);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [searchTerm, setSearchTerm] = useState(querySearch);
   const [newPlayerIdInput, setNewPlayerIdInput] = useState('');
   const [inspectPlayer, setInspectPlayer] = useState<PlayerProfile | null>(null);
@@ -815,31 +818,47 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
       title="Players"
       subtitle="Search player accounts, view profiles and match history, adjust balances, and manage bans."
       actions={
-        <HStack gap={2} vAlign="center">
-          {canBroadcast && (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Icon icon={Megaphone} />}
-              label="Broadcast Notice"
-              onClick={() => openNotifyModal('GLOBAL')}
-            />
-          )}
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Icon icon={Download} />}
-            label={`Export CSV (${sortedPlayers.length})`}
-            isDisabled={sortedPlayers.length === 0}
-            onClick={handleExportCsv}
-          />
-          <Button
-            variant="primary"
+        <HStack gap={1.5} vAlign="center">
+          <IconButton
+            variant="ghost"
             size="sm"
             isLoading={loading}
             icon={<Icon icon={RefreshCw} />}
-            label="Sync Players"
+            label="Sync players"
+            tooltip="Sync Players"
             onClick={fetchPlayers}
+          />
+          <MoreMenu
+            variant="secondary"
+            size="sm"
+            label="Player actions"
+            items={[
+              ...(canBroadcast
+                ? [
+                    {
+                      id: 'broadcast',
+                      label: 'Broadcast Notice',
+                      icon: Megaphone,
+                      onClick: () => openNotifyModal('GLOBAL'),
+                    },
+                  ]
+                : []),
+              {
+                id: 'export',
+                label: `Export CSV (${sortedPlayers.length})`,
+                icon: Download,
+                isDisabled: sortedPlayers.length === 0,
+                onClick: handleExportCsv,
+              },
+              {
+                id: 'load-id',
+                label: showAdvancedFilters
+                  ? 'Hide Filters & Load ID'
+                  : 'Load Player ID / Filters',
+                icon: UserPlus,
+                onClick: () => setShowAdvancedFilters((prev) => !prev),
+              },
+            ]}
           />
         </HStack>
       }
@@ -860,86 +879,98 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
                 startIcon={Search}
                 placeholder="Search by Player ID or Username..."
                 hasClear
-                width={300}
+                width={260}
               />
-              <div className="w-[210px]">
-                <Selector
-                  label="Sort players"
-                  isLabelHidden
-                  size="sm"
-                  value={sortBy}
-                  onChange={(val) => {
-                    if (val) {
-                      setSortBy(val as PlayerSortOrder);
-                      setCurrentPage(1);
-                    }
-                  }}
-                  options={SORT_OPTIONS}
-                  startIcon={ArrowDownUp}
-                />
-              </div>
-            </div>
-
-            <InputGroup label="Load Player ID from database" isLabelHidden>
-              <TextInput
-                label="Player ID"
-                isLabelHidden
-                size="sm"
-                value={newPlayerIdInput}
-                onChange={setNewPlayerIdInput}
-                placeholder="Paste Player ID or Account ID..."
-                onEnter={handleAddPlayerById}
-                width={300}
-              />
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Icon icon={UserPlus} />}
-                label="Load ID"
-                isDisabled={!newPlayerIdInput.trim()}
-                onClick={handleAddPlayerById}
-              />
-            </InputGroup>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <SegmentedControl
-              label="Filter players by presence"
-              value={presenceFilter}
-              onChange={(val) => {
-                setPresenceFilter(val as PresenceFilter);
-                setCurrentPage(1);
-              }}
-              size="sm"
-            >
-              <SegmentedControlItem value="ALL" label={`All (${validPlayers.length})`} />
-              <SegmentedControlItem value="ONLINE" label={`Online (${presenceCounts.online})`} />
-              <SegmentedControlItem value="BATTLE" label={`In Battle (${presenceCounts.battle})`} />
-              <SegmentedControlItem value="OFFLINE" label={`Offline (${presenceCounts.offline})`} />
-              <SegmentedControlItem value="BANNED" label={`Banned (${presenceCounts.banned})`} />
-            </SegmentedControl>
-
-            <HStack gap={2} vAlign="center">
-              <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
-                {sortedPlayers.length === 0
-                  ? '0 of 0 Heroes'
-                  : `${pageStart}–${pageEnd} of ${sortedPlayers.length} Heroes`}
-              </Text>
               <SegmentedControl
-                label="Rows per page"
-                size="sm"
-                value={pageSize}
+                label="Filter players by presence"
+                value={presenceFilter}
                 onChange={(val) => {
-                  setPageSize(val as PageSizeOption);
+                  setPresenceFilter(val as PresenceFilter);
                   setCurrentPage(1);
                 }}
+                size="sm"
               >
-                <SegmentedControlItem value="20" label="20" />
-                <SegmentedControlItem value="50" label="50" />
-                <SegmentedControlItem value="ALL" label="All" />
+                <SegmentedControlItem value="ALL" label={`All (${validPlayers.length})`} />
+                <SegmentedControlItem value="ONLINE" label={`Online (${presenceCounts.online})`} />
+                <SegmentedControlItem value="BATTLE" label={`In Battle (${presenceCounts.battle})`} />
+                <SegmentedControlItem value="OFFLINE" label={`Offline (${presenceCounts.offline})`} />
+                <SegmentedControlItem value="BANNED" label={`Banned (${presenceCounts.banned})`} />
               </SegmentedControl>
-            </HStack>
+            </div>
+
+            <Button
+              variant={showAdvancedFilters ? 'primary' : 'secondary'}
+              size="sm"
+              icon={<Icon icon={SlidersHorizontal} />}
+              label="Filters"
+              onClick={() => setShowAdvancedFilters((prev) => !prev)}
+            />
           </div>
+
+          {showAdvancedFilters && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[var(--color-border-subtle)]">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="w-[210px]">
+                  <Selector
+                    label="Sort players"
+                    isLabelHidden
+                    size="sm"
+                    value={sortBy}
+                    onChange={(val) => {
+                      if (val) {
+                        setSortBy(val as PlayerSortOrder);
+                        setCurrentPage(1);
+                      }
+                    }}
+                    options={SORT_OPTIONS}
+                    startIcon={ArrowDownUp}
+                  />
+                </div>
+
+                <InputGroup label="Load Player ID from database" isLabelHidden>
+                  <TextInput
+                    label="Player ID"
+                    isLabelHidden
+                    size="sm"
+                    value={newPlayerIdInput}
+                    onChange={setNewPlayerIdInput}
+                    placeholder="Paste Player ID or Account ID..."
+                    onEnter={handleAddPlayerById}
+                    width={260}
+                  />
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon={<Icon icon={UserPlus} />}
+                    label="Load ID"
+                    isDisabled={!newPlayerIdInput.trim()}
+                    onClick={handleAddPlayerById}
+                  />
+                </InputGroup>
+              </div>
+
+              <HStack gap={2} vAlign="center">
+                <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                  {sortedPlayers.length === 0
+                    ? '0 of 0 Heroes'
+                    : `${pageStart}–${pageEnd} of ${sortedPlayers.length} Heroes`}
+                </Text>
+                <SegmentedControl
+                  label="Rows per page"
+                  size="sm"
+                  value={pageSize}
+                  onChange={(val) => {
+                    setPageSize(val as PageSizeOption);
+                    setCurrentPage(1);
+                  }}
+                >
+                  <SegmentedControlItem value="20" label="20" />
+                  <SegmentedControlItem value="50" label="50" />
+                  <SegmentedControlItem value="ALL" label="All" />
+                </SegmentedControl>
+              </HStack>
+            </div>
+          )}
         </VStack>
       }
     >

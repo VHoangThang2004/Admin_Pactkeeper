@@ -9,6 +9,7 @@ import { WorkspacePrefsContext, type WorkspaceDensity } from './workspacePrefsSt
 const DENSITY_STORAGE_KEY = 'pk_admin_density';
 const AMBIENT_FX_STORAGE_KEY = 'pk_admin_ambient_fx';
 const NAV_LAYOUT_STORAGE_KEY = 'pk_admin_nav_layout_v1';
+const DEMO_STEPPER_STORAGE_KEY = 'pk_admin_demo_stepper';
 
 export const WorkspacePrefsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [density, setDensityState] = useState<WorkspaceDensity>(() => {
@@ -39,6 +40,15 @@ export const WorkspacePrefsProvider: React.FC<{ children: React.ReactNode }> = (
     }
   });
 
+  const [demoStepperOpen, setDemoStepperOpenState] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(DEMO_STEPPER_STORAGE_KEY);
+      return saved === 'true';
+    } catch {
+      return false;
+    }
+  });
+
   useEffect(() => {
     document.documentElement.dataset.density = density;
     try {
@@ -63,6 +73,14 @@ export const WorkspacePrefsProvider: React.FC<{ children: React.ReactNode }> = (
       // Ignore storage quota errors
     }
   }, [navLayout]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DEMO_STEPPER_STORAGE_KEY, String(demoStepperOpen));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [demoStepperOpen]);
 
   const setDensity = useCallback((next: WorkspaceDensity) => {
     setDensityState(next);
@@ -94,6 +112,14 @@ export const WorkspacePrefsProvider: React.FC<{ children: React.ReactNode }> = (
     setNavLayoutState(createDefaultNavLayout());
   }, []);
 
+  const setDemoStepperOpen = useCallback((next: boolean) => {
+    setDemoStepperOpenState(next);
+  }, []);
+
+  const toggleDemoStepper = useCallback(() => {
+    setDemoStepperOpenState((prev) => !prev);
+  }, []);
+
   return (
     <WorkspacePrefsContext.Provider
       value={{
@@ -106,6 +132,9 @@ export const WorkspacePrefsProvider: React.FC<{ children: React.ReactNode }> = (
         navLayout,
         setNavLayout,
         resetNavLayout,
+        demoStepperOpen,
+        setDemoStepperOpen,
+        toggleDemoStepper,
       }}
     >
       {children}

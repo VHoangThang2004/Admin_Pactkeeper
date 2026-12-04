@@ -11,6 +11,7 @@ import { Grid } from '@astryxdesign/core/Grid';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Heading } from '@astryxdesign/core/Heading';
 import { IconButton } from '@astryxdesign/core/IconButton';
+import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector, type SelectorOptionData } from '@astryxdesign/core/Selector';
@@ -510,7 +511,6 @@ export const ContentManagement: React.FC = () => {
   const [editingTrinket, setEditingTrinket] = useState<TrinketDefinition | null>(null);
   const [editingChapter, setEditingChapter] = useState<ChapterConfig | null>(null);
   const [editingClass, setEditingClass] = useState<ClassDefinition | null>(null);
-  const [editingSkill, setEditingSkill] = useState<SkillDefinition | null>(null);
 
   // Add Unit State
   const [isAddingUnit, setIsAddingUnit] = useState(false);
@@ -552,11 +552,6 @@ export const ContentManagement: React.FC = () => {
   const [newClassName, setNewClassName] = useState('');
   const [newClassMoveSkillId, setNewClassMoveSkillId] = useState(1001);
   const [newClassSkillId, setNewClassSkillId] = useState(3001);
-
-  // Add Skill State
-  const [isAddingSkill, setIsAddingSkill] = useState(false);
-  const [newSkillId, setNewSkillId] = useState(1001);
-  const [newSkillName, setNewSkillName] = useState('');
 
   // Chapter Scene Editor Subform State (used for both Add & Edit scene inside Chapter modal)
   const [editingSceneIndex, setEditingSceneIndex] = useState<number | null>(null);
@@ -1228,70 +1223,6 @@ export const ContentManagement: React.FC = () => {
     });
   };
 
-  // SKILL HANDLERS
-  const handleAddSkill = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const skillNum = Number(newSkillId);
-    if (!Number.isInteger(skillNum) || skillNum <= 0) {
-      setModalError('Skill ID must be a positive integer.');
-      return;
-    }
-    if (skills.some((s) => Number(s.skillId) === skillNum)) {
-      setModalError(`Skill #${skillNum} already exists.`);
-      return;
-    }
-    const trimmedName = newSkillName.trim();
-    const label = trimmedName ? `${trimmedName} (#${skillNum})` : `Skill #${skillNum}`;
-    await runContentMutation({
-      execute: () =>
-        adminClient.post('/SkillDefinition', { skillId: skillNum, name: trimmedName }).then(() => undefined),
-      auditAction: 'SKILL_DEFINITION_CREATED',
-      targetType: 'SkillDefinition',
-      targetLabel: label,
-      successTitle: 'Skill Definition Created',
-      successDetail: `Registered Combat Skill ${label}.`,
-      errorFallback: 'Failed to add skill definition.',
-      onSuccess: () => {
-        setIsAddingSkill(false);
-        setNewSkillId(1001);
-        setNewSkillName('');
-      },
-    });
-  };
-
-  const handleUpdateSkill = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingSkill?.id) return;
-    const skillNum = Number(editingSkill.skillId);
-    if (!Number.isInteger(skillNum) || skillNum <= 0) {
-      setModalError('Skill ID must be a positive integer.');
-      return;
-    }
-    if (skills.some((s) => s.id !== editingSkill.id && Number(s.skillId) === skillNum)) {
-      setModalError(`Skill #${skillNum} already exists.`);
-      return;
-    }
-    const trimmedName = (editingSkill.name ?? '').trim();
-    const label = trimmedName ? `${trimmedName} (#${skillNum})` : `Skill #${skillNum}`;
-    const payload: SkillDefinition = {
-      id: editingSkill.id,
-      skillId: skillNum,
-      name: trimmedName,
-    };
-    await runContentMutation({
-      execute: () =>
-        adminClient.put(`/SkillDefinition/${editingSkill.id}`, payload).then(() => undefined),
-      auditAction: 'SKILL_DEFINITION_UPDATED',
-      targetType: 'SkillDefinition',
-      targetId: editingSkill.id,
-      targetLabel: label,
-      successTitle: 'Skill Definition Updated',
-      successDetail: `Updated Skill ${label}.`,
-      errorFallback: 'Failed to update skill definition.',
-      onSuccess: () => setEditingSkill(null),
-    });
-  };
-
   // DataTable schemas
   const unitColumns = useMemo<TableColumn<UnitRow>[]>(
     () => [
@@ -1396,36 +1327,41 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'actions',
         header: 'Actions',
-        width: pixel(125),
+        width: pixel(80),
         align: 'end',
         renderCell: (u) => (
-          <HStack gap={1.5} justify="end">
-            <IconButton
-              size="sm"
-              variant="secondary"
-              label={`Edit ${u.unitName || `Hero #${u.uId}`}`}
-              icon={<Edit2 className="w-3.5 h-3.5" />}
-              onClick={() => {
-                setModalError(null);
-                setEditingUnit({
-                  ...u,
-                  unitName: u.unitName || u.name || '',
-                  classIds: Array.isArray(u.classIds) ? [...u.classIds] : [],
-                  statsByGrade:
-                    Array.isArray(u.statsByGrade) && u.statsByGrade.length > 0
-                      ? u.statsByGrade.map((g) => ({ ...g }))
-                      : createDefaultUnitGrades(),
-                });
-              }}
-            />
-            <IconButton
-              size="sm"
-              variant="destructive"
-              label={`Delete ${u.unitName || `Hero #${u.uId}`}`}
-              icon={<Trash2 className="w-3.5 h-3.5" />}
-              onClick={() => handleDelete('UnitDefinition', u.id, u.unitName || `Hero #${u.uId}`)}
-            />
-          </HStack>
+          <MoreMenu
+            size="sm"
+            variant="ghost"
+            label={`Actions for ${u.unitName || `Hero #${u.uId}`}`}
+            items={[
+              {
+                id: 'edit',
+                label: 'Edit Hero',
+                icon: Edit2,
+                onClick: () => {
+                  setModalError(null);
+                  setEditingUnit({
+                    ...u,
+                    unitName: u.unitName || u.name || '',
+                    classIds: Array.isArray(u.classIds) ? [...u.classIds] : [],
+                    statsByGrade:
+                      Array.isArray(u.statsByGrade) && u.statsByGrade.length > 0
+                        ? u.statsByGrade.map((g) => ({ ...g }))
+                        : createDefaultUnitGrades(),
+                  });
+                },
+              },
+              { type: 'divider' },
+              {
+                id: 'delete',
+                label: 'Delete Hero',
+                icon: Trash2,
+                variant: 'destructive',
+                onClick: () => handleDelete('UnitDefinition', u.id, u.unitName || `Hero #${u.uId}`),
+              },
+            ]}
+          />
         ),
       },
     ],
@@ -1499,41 +1435,45 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'actions',
         header: 'Actions',
-        width: pixel(125),
+        width: pixel(80),
         align: 'end',
         renderCell: (ch) => (
-          <HStack gap={1.5} justify="end">
-            <IconButton
-              size="sm"
-              variant="secondary"
-              label={`Edit Chapter #${ch.chapterId}`}
-              icon={<Edit2 className="w-3.5 h-3.5" />}
-              onClick={() => {
-                setModalError(null);
-                setEditingSceneIndex(null);
-                const nextSceneId =
-                  (ch.scenes || []).reduce((max, s) => Math.max(max, s.sceneId), -1) + 1;
-                setSceneDraft(createEmptyScene(nextSceneId, 'Battle', ch.mapId || 'MD_PVE_C0S1'));
-                setEditingChapter({
-                  ...ch,
-                  scenes: (ch.scenes || []).map((sc) => ({ ...sc })),
-                });
-              }}
-            />
-            <IconButton
-              size="sm"
-              variant="destructive"
-              label={`Delete Chapter #${ch.chapterId}`}
-              icon={<Trash2 className="w-3.5 h-3.5" />}
-              onClick={() =>
-                handleDelete(
-                  'ChapterConfig',
-                  ch.id,
-                  ch.title || `Chapter #${ch.chapterId}`
-                )
-              }
-            />
-          </HStack>
+          <MoreMenu
+            size="sm"
+            variant="ghost"
+            label={`Actions for Chapter #${ch.chapterId}`}
+            items={[
+              {
+                id: 'edit',
+                label: 'Edit Chapter',
+                icon: Edit2,
+                onClick: () => {
+                  setModalError(null);
+                  setEditingSceneIndex(null);
+                  const nextSceneId =
+                    (ch.scenes || []).reduce((max, s) => Math.max(max, s.sceneId), -1) + 1;
+                  setSceneDraft(createEmptyScene(nextSceneId, 'Battle', ch.mapId || 'MD_PVE_C0S1'));
+                  setEditingChapter({
+                    ...ch,
+                    scenes: (ch.scenes || []).map((sc) => ({ ...sc })),
+                  });
+                },
+              },
+              { type: 'divider' },
+              {
+                id: 'delete',
+                label: 'Delete Chapter',
+                icon: Trash2,
+                variant: 'destructive',
+                onClick: () =>
+                  handleDelete(
+                    'ChapterConfig',
+                    ch.id,
+                    ch.title || `Chapter #${ch.chapterId}`
+                  ),
+              },
+            ]}
+          />
         ),
       },
     ],
@@ -1610,31 +1550,37 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'actions',
         header: 'Actions',
-        width: pixel(125),
+        width: pixel(80),
         align: 'end',
         renderCell: (w) => (
-          <HStack gap={1.5} justify="end">
-            <IconButton
-              size="sm"
-              variant="secondary"
-              label={`Edit ${w.name || `Weapon #${w.weaponId}`}`}
-              icon={<Edit2 className="w-3.5 h-3.5" />}
-              onClick={() => {
-                setModalError(null);
-                setEditingWeapon({
-                  ...w,
-                  statModifiers: normalizeStatModifiers(w.statModifiers),
-                });
-              }}
-            />
-            <IconButton
-              size="sm"
-              variant="destructive"
-              label={`Delete ${w.name || `Weapon #${w.weaponId}`}`}
-              icon={<Trash2 className="w-3.5 h-3.5" />}
-              onClick={() => handleDelete('WeaponDefinition', w.id, w.name || `Weapon #${w.weaponId}`)}
-            />
-          </HStack>
+          <MoreMenu
+            size="sm"
+            variant="ghost"
+            label={`Actions for ${w.name || `Weapon #${w.weaponId}`}`}
+            items={[
+              {
+                id: 'edit',
+                label: 'Edit Weapon',
+                icon: Edit2,
+                onClick: () => {
+                  setModalError(null);
+                  setEditingWeapon({
+                    ...w,
+                    statModifiers: normalizeStatModifiers(w.statModifiers),
+                  });
+                },
+              },
+              { type: 'divider' },
+              {
+                id: 'delete',
+                label: 'Delete Weapon',
+                icon: Trash2,
+                variant: 'destructive',
+                onClick: () =>
+                  handleDelete('WeaponDefinition', w.id, w.name || `Weapon #${w.weaponId}`),
+              },
+            ]}
+          />
         ),
       },
     ],
@@ -1695,33 +1641,37 @@ export const ContentManagement: React.FC = () => {
       {
         key: 'actions',
         header: 'Actions',
-        width: pixel(125),
+        width: pixel(80),
         align: 'end',
         renderCell: (t) => (
-          <HStack gap={1.5} justify="end">
-            <IconButton
-              size="sm"
-              variant="secondary"
-              label={`Edit ${t.name || `Trinket #${t.trinketId}`}`}
-              icon={<Edit2 className="w-3.5 h-3.5" />}
-              onClick={() => {
-                setModalError(null);
-                setEditingTrinket({
-                  ...t,
-                  statModifiers: normalizeStatModifiers(t.statModifiers),
-                });
-              }}
-            />
-            <IconButton
-              size="sm"
-              variant="destructive"
-              label={`Delete ${t.name || `Trinket #${t.trinketId}`}`}
-              icon={<Trash2 className="w-3.5 h-3.5" />}
-              onClick={() =>
-                handleDelete('TrinketDefinition', t.id, t.name || `Trinket #${t.trinketId}`)
-              }
-            />
-          </HStack>
+          <MoreMenu
+            size="sm"
+            variant="ghost"
+            label={`Actions for ${t.name || `Trinket #${t.trinketId}`}`}
+            items={[
+              {
+                id: 'edit',
+                label: 'Edit Trinket',
+                icon: Edit2,
+                onClick: () => {
+                  setModalError(null);
+                  setEditingTrinket({
+                    ...t,
+                    statModifiers: normalizeStatModifiers(t.statModifiers),
+                  });
+                },
+              },
+              { type: 'divider' },
+              {
+                id: 'delete',
+                label: 'Delete Trinket',
+                icon: Trash2,
+                variant: 'destructive',
+                onClick: () =>
+                  handleDelete('TrinketDefinition', t.id, t.name || `Trinket #${t.trinketId}`),
+              },
+            ]}
+          />
         ),
       },
     ],
@@ -1884,13 +1834,10 @@ export const ContentManagement: React.FC = () => {
       default:
         return {
           endpoint: '/api/SkillDefinition',
-          addLabel: 'Add Skill',
+          addLabel: null,
           shown: filteredSkills.length,
           total: skills.length,
-          onAdd: () => {
-            setModalError(null);
-            setIsAddingSkill(true);
-          },
+          onAdd: null,
         };
     }
   }, [
@@ -1930,22 +1877,25 @@ export const ContentManagement: React.FC = () => {
       title="Game Content"
       subtitle="Create, edit, and organize Heroes, Chapters, Weapons, Trinkets, Classes, and Skills."
       actions={
-        <HStack gap={2} vAlign="center">
-          <Button
-            variant="secondary"
+        <HStack gap={1.5} vAlign="center">
+          <IconButton
+            variant="ghost"
             size="sm"
-            label={loading ? 'Refreshing...' : 'Refresh'}
+            label="Refresh game content"
+            tooltip="Refresh"
             icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
             onClick={() => void fetchContent()}
             isDisabled={loading}
           />
-          <Button
-            variant="primary"
-            size="sm"
-            label={activeTabMeta.addLabel}
-            icon={<Plus className="w-4 h-4" />}
-            onClick={activeTabMeta.onAdd}
-          />
+          {activeTabMeta.addLabel && activeTabMeta.onAdd && (
+            <Button
+              variant="primary"
+              size="sm"
+              label={activeTabMeta.addLabel}
+              icon={<Plus className="w-4 h-4" />}
+              onClick={activeTabMeta.onAdd}
+            />
+          )}
         </HStack>
       }
       banner={
@@ -2285,31 +2235,37 @@ export const ContentManagement: React.FC = () => {
                         </VStack>
 
                         <HStack justify="end" gap={1.5}>
-                          <Button
+                          <MoreMenu
                             size="sm"
-                            variant="secondary"
-                            label="Edit"
-                            icon={<Edit2 className="w-3.5 h-3.5" />}
-                            onClick={() => {
-                              setModalError(null);
-                              setEditingClass({ ...c });
-                            }}
-                          />
-                          <IconButton
-                            size="sm"
-                            variant="destructive"
-                            label={`Delete Class #${c.classId}`}
-                            icon={<Trash2 className="w-3.5 h-3.5" />}
-                            onClick={() =>
-                              handleDelete(
-                                'ClassDefinition',
-                                c.id,
-                                c.name || c.className || `Class #${c.classId}`,
-                                classRefs.length > 0
-                                  ? `Warning: Still referenced by ${classRefs.length} record(s): ${classRefs.slice(0, 4).join(', ')}${classRefs.length > 4 ? '...' : ''}.`
-                                  : undefined
-                              )
-                            }
+                            variant="ghost"
+                            label={`Actions for Class #${c.classId}`}
+                            items={[
+                              {
+                                id: 'edit',
+                                label: 'Edit Class',
+                                icon: Edit2,
+                                onClick: () => {
+                                  setModalError(null);
+                                  setEditingClass({ ...c });
+                                },
+                              },
+                              { type: 'divider' },
+                              {
+                                id: 'delete',
+                                label: 'Delete Class',
+                                icon: Trash2,
+                                variant: 'destructive',
+                                onClick: () =>
+                                  handleDelete(
+                                    'ClassDefinition',
+                                    c.id,
+                                    c.name || c.className || `Class #${c.classId}`,
+                                    classRefs.length > 0
+                                      ? `Warning: Still referenced by ${classRefs.length} record(s): ${classRefs.slice(0, 4).join(', ')}${classRefs.length > 4 ? '...' : ''}.`
+                                      : undefined
+                                  ),
+                              },
+                            ]}
                           />
                         </HStack>
                       </VStack>
@@ -2333,23 +2289,10 @@ export const ContentManagement: React.FC = () => {
                 }
                 description={
                   skills.length === 0
-                    ? 'Register combat and passive skill IDs referenced by units, weapons, and classes.'
+                    ? 'Read-only skill reference data synced from the game server for Heroes, Weapons, Trinkets, and Classes.'
                     : 'Clear search query to inspect all skill definitions.'
                 }
                 icon={<Zap className="w-8 h-8" />}
-                actions={
-                  skills.length === 0 ? (
-                    <Button
-                      variant="primary"
-                      label="Add Skill"
-                      icon={<Plus className="w-4 h-4" />}
-                      onClick={() => {
-                        setModalError(null);
-                        setIsAddingSkill(true);
-                      }}
-                    />
-                  ) : undefined
-                }
               />
             ) : (
               <Grid columns={{ minWidth: 195, max: 5, repeat: 'fit' }} gap={3}>
@@ -2386,34 +2329,6 @@ export const ContentManagement: React.FC = () => {
                             </>
                           )}
                         </div>
-                        <HStack gap={1.5} justify="center">
-                          <IconButton
-                            size="sm"
-                            variant="secondary"
-                            label={`Edit Skill #${s.skillId}`}
-                            icon={<Edit2 className="w-3.5 h-3.5" />}
-                            onClick={() => {
-                              setModalError(null);
-                              setEditingSkill({ ...s });
-                            }}
-                          />
-                          <IconButton
-                            size="sm"
-                            variant="destructive"
-                            label={`Delete Skill #${s.skillId}`}
-                            icon={<Trash2 className="w-3.5 h-3.5" />}
-                            onClick={() =>
-                              handleDelete(
-                                'SkillDefinition',
-                                s.id,
-                                `Skill #${s.skillId}`,
-                                refs.length > 0
-                                  ? `Warning: Still referenced by ${refs.length} record(s): ${refs.slice(0, 4).join(', ')}${refs.length > 4 ? '...' : ''}.`
-                                  : undefined
-                              )
-                            }
-                          />
-                        </HStack>
                       </VStack>
                     </Card>
                   );
@@ -3011,67 +2926,6 @@ export const ContentManagement: React.FC = () => {
         )}
       </Dialog>
 
-      {/* DIALOG: Edit Skill */}
-      <Dialog
-        isOpen={editingSkill !== null}
-        onOpenChange={(open) => {
-          if (!open) setEditingSkill(null);
-        }}
-        purpose="form"
-        width={420}
-        maxHeight="90dvh"
-      >
-        {editingSkill && (
-          <form onSubmit={handleUpdateSkill} className="flex flex-col flex-1 min-h-0 gap-3">
-            <div className="shrink-0">
-              <DialogHeader
-                title="Edit Skill ID"
-                subtitle="Skill ID ranges: 1xxx Move, 2xxx Weapon, 3xxx Class, 4xxx Trinket, 5xxx Passive."
-                startContent={<Zap className="w-5 h-5 text-amber-500" />}
-                onOpenChange={(open) => {
-                  if (!open) setEditingSkill(null);
-                }}
-              />
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-              <VStack gap={3}>
-                {modalError && (
-                  <Banner status="error" title="Update Failed" description={modalError} collapsible={false} />
-                )}
-
-                <NumberInput
-                  label="Combat Skill ID"
-                  value={Number(editingSkill.skillId ?? 1001)}
-                  min={1}
-                  onChange={(val) => setEditingSkill({ ...editingSkill, skillId: val })}
-                  isIntegerOnly
-                />
-
-                <TextInput
-                  label="Skill Display Name"
-                  placeholder="e.g. Dagger Thrust, Limit Break!"
-                  value={editingSkill.name ?? ''}
-                  onChange={(val) => setEditingSkill({ ...editingSkill, name: val })}
-                  width="100%"
-                />
-              </VStack>
-            </div>
-
-            <div className="shrink-0 pt-3 pb-1 border-t border-[var(--color-border-subtle)]">
-              <HStack justify="end" gap={2} wrap="wrap">
-                <Button
-                  variant="secondary"
-                  label="Cancel"
-                  onClick={() => setEditingSkill(null)}
-                />
-                <Button type="submit" variant="primary" label="Save Changes" isLoading={saving} />
-              </HStack>
-            </div>
-          </form>
-        )}
-      </Dialog>
-
       {/* ========================================================= */}
       {/* ADD DIALOGS                                               */}
       {/* ========================================================= */}
@@ -3470,61 +3324,6 @@ export const ContentManagement: React.FC = () => {
             <HStack justify="end" gap={2} wrap="wrap">
               <Button variant="secondary" label="Cancel" onClick={() => setIsAddingClass(false)} />
               <Button type="submit" variant="primary" label="Save Class" isLoading={saving} />
-            </HStack>
-          </div>
-        </form>
-      </Dialog>
-
-      {/* DIALOG: Add Skill */}
-      <Dialog
-        isOpen={isAddingSkill}
-        onOpenChange={(open) => {
-          if (!open) setIsAddingSkill(false);
-        }}
-        purpose="form"
-        width={420}
-        maxHeight="90dvh"
-      >
-        <form onSubmit={handleAddSkill} className="flex flex-col flex-1 min-h-0 gap-3">
-          <div className="shrink-0">
-            <DialogHeader
-              title="Add Skill Definition"
-              subtitle="Skill ID ranges: 1xxx Move, 2xxx Weapon, 3xxx Class, 4xxx Trinket, 5xxx Passive."
-              startContent={<Zap className="w-5 h-5 text-amber-500" />}
-              onOpenChange={(open) => {
-                if (!open) setIsAddingSkill(false);
-              }}
-            />
-          </div>
-
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-            <VStack gap={3}>
-              {modalError && (
-                <Banner status="error" title="Save Failed" description={modalError} collapsible={false} />
-              )}
-
-              <NumberInput
-                label="Combat Skill ID"
-                value={newSkillId}
-                min={1}
-                onChange={setNewSkillId}
-                isIntegerOnly
-              />
-
-              <TextInput
-                label="Skill Display Name"
-                placeholder="e.g. Dagger Thrust, Limit Break!"
-                value={newSkillName}
-                onChange={setNewSkillName}
-                width="100%"
-              />
-            </VStack>
-          </div>
-
-          <div className="shrink-0 pt-3 pb-1 border-t border-[var(--color-border-subtle)]">
-            <HStack justify="end" gap={2} wrap="wrap">
-              <Button variant="secondary" label="Cancel" onClick={() => setIsAddingSkill(false)} />
-              <Button type="submit" variant="primary" label="Save Skill" isLoading={saving} />
             </HStack>
           </div>
         </form>

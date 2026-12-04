@@ -15,52 +15,36 @@ import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
   ArrowUpDown,
-  Award,
-  CalendarClock,
   Check,
   ChevronDown,
   ChevronUp,
-  CreditCard,
-  Database,
+  Eye,
+  EyeOff,
   GripVertical,
-  LayoutDashboard,
-  LifeBuoy,
   LogOut,
-  Package,
+  Presentation,
   RotateCcw,
-  Scale,
-  Server,
-  ShieldAlert,
-  Sparkles,
-  Store,
-  Swords,
-  Users,
 } from 'lucide-react';
+import { getVisibleNavItems, type NavItemDef } from '../constants/navigation';
 import { useWorkspacePrefs } from '../context/workspacePrefsStore';
 import type { AdminPermissionKey } from '../types';
 import {
+  NAV_DEMO_PRESETS,
   NAV_GROUP_LABELS,
+  applyNavPreset,
   isDefaultNavLayout,
   moveNavGroupStep,
   moveNavItem,
   moveNavItemStep,
   reorderNavGroup,
+  toggleNavItemHidden,
   type NavGroupId,
 } from '../utils/navLayout';
-import { hasAnyPermission, hasPermission } from '../utils/permissions';
 
 interface SidebarProps {
   role: string;
   permissions: AdminPermissionKey[];
   onLogout: () => void;
-}
-
-interface NavItemDef {
-  path: string;
-  label: string;
-  icon: typeof LayoutDashboard;
-  permissions: AdminPermissionKey[];
-  group: NavGroupId;
 }
 
 type DragState =
@@ -73,107 +57,6 @@ type DropTarget =
   | { type: 'item'; groupId: NavGroupId; path: string; position: 'before' | 'after' }
   | { type: 'group-end'; groupId: NavGroupId }
   | null;
-
-const NAV_ITEMS: NavItemDef[] = [
-  {
-    path: '/',
-    label: 'Dashboard',
-    icon: LayoutDashboard,
-    permissions: ['dashboard.view'],
-    group: 'operations',
-  },
-  {
-    path: '/infrastructure',
-    label: 'Infrastructure',
-    icon: Server,
-    permissions: ['dashboard.view', 'server.killswitch', 'system.config'],
-    group: 'operations',
-  },
-  {
-    path: '/players',
-    label: 'Players',
-    icon: Users,
-    permissions: ['players.view'],
-    group: 'operations',
-  },
-  {
-    path: '/matches',
-    label: 'Matches',
-    icon: Swords,
-    permissions: ['matches.view'],
-    group: 'operations',
-  },
-  {
-    path: '/support',
-    label: 'Support',
-    icon: LifeBuoy,
-    permissions: ['support.chat'],
-    group: 'operations',
-  },
-  {
-    path: '/payments',
-    label: 'Payments',
-    icon: CreditCard,
-    permissions: ['payments.view', 'payments.troubleshoot'],
-    group: 'operations',
-  },
-  {
-    path: '/balance',
-    label: 'Balance & Versions',
-    icon: Scale,
-    permissions: ['balance.view', 'balance.manage'],
-    group: 'liveops',
-  },
-  {
-    path: '/rewards',
-    label: 'Quests & Rewards',
-    icon: Award,
-    permissions: ['rewards.view', 'rewards.manage'],
-    group: 'liveops',
-  },
-  {
-    path: '/events',
-    label: 'Events',
-    icon: CalendarClock,
-    permissions: ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
-    group: 'liveops',
-  },
-  {
-    path: '/shops',
-    label: 'Shops',
-    icon: Store,
-    permissions: ['shops.manage'],
-    group: 'liveops',
-  },
-  {
-    path: '/gacha',
-    label: 'Gacha Banners',
-    icon: Sparkles,
-    permissions: ['gacha.manage'],
-    group: 'liveops',
-  },
-  {
-    path: '/content',
-    label: 'Game Content',
-    icon: Database,
-    permissions: ['content.manage'],
-    group: 'liveops',
-  },
-  {
-    path: '/top-up',
-    label: 'Top-Up Packs',
-    icon: Package,
-    permissions: ['payments.manage'],
-    group: 'liveops',
-  },
-  {
-    path: '/security',
-    label: 'Security & Access',
-    icon: ShieldAlert,
-    permissions: ['security.accounts', 'security.roles', 'security.audit'],
-    group: 'governance',
-  },
-];
 
 function getRoleDeskLabel(role: string): string {
   const normalized = role.toLowerCase();
@@ -193,22 +76,18 @@ function getRoleBadgeVariant(role: string): 'yellow' | 'cyan' | 'purple' | 'blue
 
 export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout }) => {
   const location = useLocation();
-  const { navLayout, setNavLayout, resetNavLayout } = useWorkspacePrefs();
+  const { navLayout, setNavLayout, resetNavLayout, demoStepperOpen, toggleDemoStepper } =
+    useWorkspacePrefs();
   const [isEditingOrder, setIsEditingOrder] = useState(false);
   const [dragState, setDragState] = useState<DragState>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget>(null);
 
-  const canFullPayments = hasPermission(role, 'payments.view', permissions);
+  const visibleItems = useMemo(() => getVisibleNavItems(role, permissions), [role, permissions]);
 
-  const visibleItems = useMemo(
-    () =>
-      NAV_ITEMS.filter((item) => hasAnyPermission(role, item.permissions, permissions)).map(
-        (item) =>
-          item.path === '/payments' && !canFullPayments
-            ? { ...item, label: 'Payment Diagnostics', group: 'operations' as const }
-            : item,
-      ),
-    [role, permissions, canFullPayments],
+  const hiddenSet = useMemo(() => new Set(navLayout.hiddenPaths), [navLayout.hiddenPaths]);
+  const hasVisibleUnhidden = useMemo(
+    () => visibleItems.some((item) => !hiddenSet.has(item.path)),
+    [visibleItems, hiddenSet],
   );
 
   const sections = useMemo(() => {
@@ -221,13 +100,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout })
         title: NAV_GROUP_LABELS[groupId],
         items: navLayout.groupItems[groupId]
           .map((path) => visibleItemMap.get(path))
-          .filter((item): item is NavItemDef => Boolean(item)),
+          .filter((item): item is NavItemDef => {
+            if (!item) return false;
+            if (!isEditingOrder && hasVisibleUnhidden && hiddenSet.has(item.path)) {
+              return false;
+            }
+            return true;
+          }),
       }))
       .filter(
         (section) =>
           section.items.length > 0 || (isEditingOrder && permittedDefaultGroups.has(section.groupId)),
       );
-  }, [navLayout, visibleItems, isEditingOrder]);
+  }, [navLayout, visibleItems, isEditingOrder, hiddenSet, hasVisibleUnhidden]);
 
   const visibleGroupIds = useMemo(() => sections.map((s) => s.groupId), [sections]);
   const isDefaultOrder = isDefaultNavLayout(navLayout);
@@ -259,8 +144,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout })
             </HStack>
             <IconButton
               icon={<ArrowUpDown size={14} />}
-              label={isEditingOrder ? 'Done reordering tabs' : 'Reorder sidebar tabs'}
-              tooltip={isEditingOrder ? 'Done reordering' : 'Reorder tabs'}
+              label={isEditingOrder ? 'Done reordering tabs' : 'Customize & reorder sidebar tabs'}
+              tooltip={isEditingOrder ? 'Done' : 'Customize & Reorder'}
               variant={isEditingOrder ? 'primary' : 'ghost'}
               size="sm"
               onClick={toggleEditMode}
@@ -269,10 +154,34 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout })
 
           {isEditingOrder && (
             <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-background-card)] p-2">
-              <VStack gap={1.5}>
+              <VStack gap={2}>
                 <Text type="supporting" size="xsm" color="secondary">
-                  Drag tabs/groups or use arrows
+                  Drag, use arrows, or hide tabs for demo
                 </Text>
+
+                <div className="flex flex-wrap gap-1">
+                  {NAV_DEMO_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      title={preset.description}
+                      onClick={() => setNavLayout(applyNavPreset(preset.id))}
+                      className="rounded px-2 py-0.5 text-[11px] font-medium border border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)] cursor-pointer transition-colors"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                <Button
+                  variant={demoStepperOpen ? 'primary' : 'secondary'}
+                  size="sm"
+                  width="100%"
+                  label={demoStepperOpen ? 'Demo Bar: On' : 'Demo Bar'}
+                  icon={<Presentation size={13} />}
+                  onClick={toggleDemoStepper}
+                />
+
                 <HStack gap={1.5} justify="between" vAlign="center">
                   <Button
                     variant="ghost"
@@ -488,6 +397,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout })
                           ? dropTarget.position
                           : null;
                       const isActive = isRouteActive(item.path);
+                      const isHidden = hiddenSet.has(item.path);
 
                       return (
                         <div
@@ -532,7 +442,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout })
                             clearDrag();
                           }}
                           style={{
-                            opacity: isItemDragged ? 0.45 : 1,
+                            opacity: isItemDragged ? 0.45 : isHidden ? 0.5 : 1,
                             boxShadow:
                               itemDropPos === 'before'
                                 ? 'inset 0 2px 0 0 var(--color-accent)'
@@ -554,8 +464,29 @@ export const Sidebar: React.FC<SidebarProps> = ({ role, permissions, onLogout })
                             size={15}
                             className="shrink-0 text-[var(--color-text-secondary)]"
                           />
-                          <span className="flex-1 truncate text-sm">{item.label}</span>
+                          <span
+                            className={`flex-1 truncate text-sm ${
+                              isHidden ? 'line-through text-[var(--color-text-secondary)]' : ''
+                            }`}
+                          >
+                            {item.label}
+                          </span>
                           <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              aria-label={
+                                isHidden ? `Show ${item.label} in sidebar` : `Hide ${item.label} from sidebar`
+                              }
+                              title={isHidden ? 'Show tab in sidebar' : 'Hide tab from sidebar'}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setNavLayout((prev) => toggleNavItemHidden(prev, item.path));
+                              }}
+                              className="p-0.5 rounded text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-background-card)] cursor-pointer"
+                            >
+                              {isHidden ? <EyeOff size={13} /> : <Eye size={13} />}
+                            </button>
                             <button
                               type="button"
                               aria-label={`Move ${item.label} up`}

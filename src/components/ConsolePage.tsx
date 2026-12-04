@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, HelpCircle } from 'lucide-react';
 import { Badge, type BadgeVariant } from '@astryxdesign/core/Badge';
-import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Icon } from '@astryxdesign/core/Icon';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { resolvePageGuide, type PageGuideDefinition } from '../constants/pageGuides';
@@ -78,11 +78,12 @@ export const ConsolePage: React.FC<ConsolePageProps> = ({
             {(resolvedGuide || actions) && (
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {resolvedGuide && (
-                  <Button
-                    variant={showGuide ? 'primary' : 'secondary'}
+                  <IconButton
+                    variant={showGuide ? 'primary' : 'ghost'}
                     size="sm"
-                    label={showGuide ? 'Hide Guide' : 'Guide'}
-                    icon={<Icon icon={BookOpen} />}
+                    label={showGuide ? 'Hide page guide' : 'Show page guide'}
+                    tooltip={showGuide ? 'Hide Guide' : 'Guide'}
+                    icon={<Icon icon={HelpCircle} />}
                     onClick={() => setShowGuide((prev) => !prev)}
                   />
                 )}

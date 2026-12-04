@@ -3,7 +3,23 @@ export type NavGroupId = 'operations' | 'liveops' | 'governance';
 export interface NavLayoutConfig {
   groupOrder: NavGroupId[];
   groupItems: Record<NavGroupId, string[]>;
+  hiddenPaths: string[];
 }
+
+export type NavPresetId = 'full' | 'core-demo' | 'liveops-demo' | 'techops-demo';
+
+export interface NavPresetDef {
+  id: NavPresetId;
+  label: string;
+  description: string;
+}
+
+export const NAV_DEMO_PRESETS: readonly NavPresetDef[] = [
+  { id: 'full', label: 'Full', description: 'Show all tabs in default order' },
+  { id: 'core-demo', label: 'Core Demo', description: '6 key screens for fast end-to-end demo' },
+  { id: 'liveops-demo', label: 'LiveOps', description: 'Focus on Events, Gacha, Shops & Content' },
+  { id: 'techops-demo', label: 'Tech Ops', description: 'Focus on Infra, Matches, Support & Security' },
+];
 
 export const NAV_GROUP_LABELS: Record<NavGroupId, string> = {
   operations: 'Operations',
@@ -31,6 +47,8 @@ const DEFAULT_PATH_GROUP = new Map<string, NavGroupId>(
   ),
 );
 
+const ALL_KNOWN_PATHS = Array.from(DEFAULT_PATH_GROUP.keys());
+
 export function createDefaultNavLayout(): NavLayoutConfig {
   return {
     groupOrder: [...DEFAULT_NAV_GROUP_ORDER],
@@ -39,6 +57,7 @@ export function createDefaultNavLayout(): NavLayoutConfig {
       liveops: [...DEFAULT_NAV_GROUP_ITEMS.liveops],
       governance: [...DEFAULT_NAV_GROUP_ITEMS.governance],
     },
+    hiddenPaths: [],
   };
 }
 
@@ -98,10 +117,21 @@ export function normalizeNavLayout(raw: unknown): NavLayoutConfig {
     }
   }
 
-  return { groupOrder, groupItems };
+  const rawHidden = Array.isArray(candidate.hiddenPaths) ? candidate.hiddenPaths : [];
+  const hiddenPaths: string[] = [];
+  const seenHidden = new Set<string>();
+  for (const entry of rawHidden) {
+    if (typeof entry === 'string' && DEFAULT_PATH_GROUP.has(entry) && !seenHidden.has(entry)) {
+      seenHidden.add(entry);
+      hiddenPaths.push(entry);
+    }
+  }
+
+  return { groupOrder, groupItems, hiddenPaths };
 }
 
 export function isDefaultNavLayout(layout: NavLayoutConfig): boolean {
+  if (layout.hiddenPaths.length > 0) return false;
   if (layout.groupOrder.length !== DEFAULT_NAV_GROUP_ORDER.length) return false;
   for (let i = 0; i < DEFAULT_NAV_GROUP_ORDER.length; i += 1) {
     if (layout.groupOrder[i] !== DEFAULT_NAV_GROUP_ORDER[i]) return false;
@@ -223,4 +253,74 @@ export function moveNavItemStep(
     neighborPath,
     direction === 'up' ? 'before' : 'after',
   );
+}
+
+export function toggleNavItemHidden(layout: NavLayoutConfig, path: string): NavLayoutConfig {
+  if (!DEFAULT_PATH_GROUP.has(path)) return layout;
+  const isHidden = layout.hiddenPaths.includes(path);
+  return {
+    ...layout,
+    hiddenPaths: isHidden
+      ? layout.hiddenPaths.filter((p) => p !== path)
+      : [...layout.hiddenPaths, path],
+  };
+}
+
+function buildPresetLayout(
+  visiblePaths: readonly string[],
+  groupOrder: readonly NavGroupId[] = DEFAULT_NAV_GROUP_ORDER,
+): NavLayoutConfig {
+  const base = createDefaultNavLayout();
+  const visibleSet = new Set(visiblePaths);
+  const groupItems: Record<NavGroupId, string[]> = {
+    operations: [],
+    liveops: [],
+    governance: [],
+  };
+
+  for (const path of visiblePaths) {
+    const defaultGroup = DEFAULT_PATH_GROUP.get(path);
+    if (defaultGroup && !groupItems[defaultGroup].includes(path)) {
+      groupItems[defaultGroup].push(path);
+    }
+  }
+
+  for (const groupId of DEFAULT_NAV_GROUP_ORDER) {
+    for (const path of base.groupItems[groupId]) {
+      if (!groupItems[groupId].includes(path)) {
+        groupItems[groupId].push(path);
+      }
+    }
+  }
+
+  const hiddenPaths = ALL_KNOWN_PATHS.filter((path) => !visibleSet.has(path));
+
+  return normalizeNavLayout({
+    groupOrder: [...groupOrder],
+    groupItems,
+    hiddenPaths,
+  });
+}
+
+export function applyNavPreset(presetId: NavPresetId): NavLayoutConfig {
+  switch (presetId) {
+    case 'full':
+      return createDefaultNavLayout();
+    case 'core-demo':
+      return buildPresetLayout(['/', '/players', '/matches', '/payments', '/gacha', '/support']);
+    case 'liveops-demo':
+      return buildPresetLayout(
+        ['/', '/events', '/gacha', '/shops', '/rewards', '/content', '/top-up'],
+        ['liveops', 'operations', 'governance'],
+      );
+    case 'techops-demo':
+      return buildPresetLayout([
+        '/',
+        '/infrastructure',
+        '/matches',
+        '/balance',
+        '/support',
+        '/security',
+      ]);
+  }
 }

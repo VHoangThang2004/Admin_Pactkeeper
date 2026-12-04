@@ -19,9 +19,11 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
+import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector, type SelectorOptionData } from '@astryxdesign/core/Selector';
@@ -899,21 +901,57 @@ export const ShopManagement: React.FC = () => {
       icon={<Icon icon={Store} size="sm" />}
       title="Shops"
       actions={
-        <HStack gap={2} vAlign="center" wrap="wrap">
-          <Button
-            variant="secondary"
+        <HStack gap={1.5} vAlign="center" wrap="wrap">
+          <IconButton
+            variant="ghost"
             size="sm"
-            label={refreshing ? 'Refreshing...' : 'Refresh'}
+            label="Refresh shops"
+            tooltip="Refresh"
             icon={<Icon icon={RefreshCw} />}
             isLoading={refreshing}
             onClick={() => void loadData(true)}
           />
-          <Button
-            variant="primary"
-            size="sm"
-            label="New Shop"
-            icon={<Icon icon={Plus} />}
-            onClick={() => openCreateDialog()}
+          <DropdownMenu
+            placement="below"
+            alignment="end"
+            menuWidth={250}
+            button={{
+              variant: 'primary',
+              size: 'sm',
+              label: 'New Shop',
+              icon: <Icon icon={Plus} />,
+            }}
+            items={[
+              {
+                id: 'custom',
+                label: 'Custom Shop',
+                description: 'Start from blank configuration',
+                icon: Plus,
+                onClick: () => openCreateDialog(),
+              },
+              { type: 'divider' },
+              {
+                id: 'armory',
+                label: 'Equipment Shop',
+                description: 'Permanent Gem equipment template',
+                icon: Store,
+                onClick: () => openCreateDialog('armory'),
+              },
+              {
+                id: 'daily',
+                label: 'Daily Supply Exchange',
+                description: 'Daily reset template',
+                icon: Clock,
+                onClick: () => openCreateDialog('daily-deals'),
+              },
+              {
+                id: 'event',
+                label: 'Limited Event Shop',
+                description: '7-day seasonal event template',
+                icon: Package,
+                onClick: () => openCreateDialog('event-shop'),
+              },
+            ]}
           />
         </HStack>
       }
@@ -1108,47 +1146,50 @@ export const ShopManagement: React.FC = () => {
                         )}
                       </VStack>
 
-                      <HStack gap={1} vAlign="center" className="shrink-0">
-                        <IconButton
-                          icon={<Edit2 className="w-4 h-4" />}
-                          label={`Edit ${shop.name}`}
-                          variant="ghost"
+                      <div className="shrink-0">
+                        <MoreMenu
                           size="sm"
-                          onClick={() => openEditOrDuplicateDialog(shop, 'edit')}
-                        />
-                        <IconButton
-                          icon={<Copy className="w-4 h-4" />}
-                          label={`Duplicate ${shop.name}`}
                           variant="ghost"
-                          size="sm"
-                          onClick={() => openEditOrDuplicateDialog(shop, 'duplicate')}
+                          label={`Actions for ${shop.name || 'shop'}`}
+                          items={[
+                            {
+                              id: 'edit',
+                              label: 'Edit Shop',
+                              icon: Edit2,
+                              onClick: () => openEditOrDuplicateDialog(shop, 'edit'),
+                            },
+                            {
+                              id: 'duplicate',
+                              label: 'Duplicate Shop',
+                              icon: Copy,
+                              onClick: () => openEditOrDuplicateDialog(shop, 'duplicate'),
+                            },
+                            {
+                              id: 'toggle',
+                              label: shop.isActive ? 'Pause Shop' : 'Open Shop',
+                              icon: Power,
+                              onClick: () =>
+                                setPendingSensitive({
+                                  kind: 'toggle',
+                                  shop,
+                                  nextActive: !shop.isActive,
+                                }),
+                            },
+                            { type: 'divider' },
+                            {
+                              id: 'delete',
+                              label: 'Delete Shop',
+                              icon: Trash2,
+                              variant: 'destructive',
+                              onClick: () =>
+                                setPendingSensitive({
+                                  kind: 'delete',
+                                  shop,
+                                }),
+                            },
+                          ]}
                         />
-                        <IconButton
-                          icon={<Power className="w-4 h-4" />}
-                          label={shop.isActive ? `Pause ${shop.name}` : `Open ${shop.name}`}
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            setPendingSensitive({
-                              kind: 'toggle',
-                              shop,
-                              nextActive: !shop.isActive,
-                            })
-                          }
-                        />
-                        <IconButton
-                          icon={<Trash2 className="w-4 h-4" />}
-                          label={`Delete ${shop.name}`}
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            setPendingSensitive({
-                              kind: 'delete',
-                              shop,
-                            })
-                          }
-                        />
-                      </HStack>
+                      </div>
                     </HStack>
 
                     {/* Schedule & Reset Strip */}

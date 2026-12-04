@@ -12,6 +12,7 @@ import {
   Inbox,
   Layers,
   Plus,
+  Power,
   RefreshCw,
   Search,
   Sparkles,
@@ -28,6 +29,7 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
+import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector } from '@astryxdesign/core/Selector';
@@ -1267,10 +1269,11 @@ export const GachaManagement: React.FC = () => {
       title="Gacha Banners"
       subtitle="Manage gacha banners, reward pools, drop rates, pull costs, and pity settings."
       actions={
-        <HStack gap={2} vAlign="center">
-          <Button
-            label="Sync Banners"
-            variant="secondary"
+        <HStack gap={1.5} vAlign="center">
+          <IconButton
+            label="Sync banners"
+            tooltip="Sync Banners"
+            variant="ghost"
             size="sm"
             icon={<RefreshCw size={15} className={loading ? 'animate-spin' : ''} />}
             isLoading={loading}
@@ -1551,14 +1554,7 @@ export const GachaManagement: React.FC = () => {
                         Ref: #{banner.id.slice(-6).toUpperCase()}
                       </Text>
 
-                      <HStack gap={1.5} vAlign="center" wrap="wrap">
-                        <Button
-                          label="Pool"
-                          variant="ghost"
-                          size="sm"
-                          icon={<Eye size={14} />}
-                          onClick={() => openInspectModal(banner)}
-                        />
+                      <HStack gap={1} vAlign="center" wrap="wrap">
                         <Button
                           label="Edit"
                           variant="secondary"
@@ -1566,30 +1562,45 @@ export const GachaManagement: React.FC = () => {
                           icon={<Edit2 size={14} />}
                           onClick={() => openFormModal('edit', banner)}
                         />
-                        <Button
-                          label="Rerun"
-                          variant="secondary"
+                        <MoreMenu
                           size="sm"
-                          icon={<Copy size={14} />}
-                          onClick={() => openFormModal('rerun', banner)}
+                          variant="ghost"
+                          label={`Actions for ${banner.title}`}
+                          items={[
+                            {
+                              id: 'pool',
+                              label: 'Inspect Pool & Rates',
+                              icon: Eye,
+                              onClick: () => openInspectModal(banner),
+                            },
+                            {
+                              id: 'rerun',
+                              label: 'Duplicate as Rerun',
+                              icon: Copy,
+                              onClick: () => openFormModal('rerun', banner),
+                            },
+                            { type: 'divider' },
+                            {
+                              id: 'toggle',
+                              label: banner.isActive ? 'Deactivate Banner' : 'Activate Banner',
+                              icon: Power,
+                              isDisabled: togglingId === banner.id,
+                              variant: banner.isActive ? 'destructive' : undefined,
+                              onClick: () => handleToggleRequest(banner),
+                            },
+                            ...(!banner.isActive
+                              ? [
+                                  {
+                                    id: 'delete',
+                                    label: 'Delete Unused Banner',
+                                    icon: Trash2,
+                                    variant: 'destructive' as const,
+                                    onClick: () => handleDeleteRequest(banner),
+                                  },
+                                ]
+                              : []),
+                          ]}
                         />
-                        <Button
-                          label={banner.isActive ? 'Deactivate' : 'Activate'}
-                          variant={banner.isActive ? 'destructive' : 'primary'}
-                          size="sm"
-                          isLoading={togglingId === banner.id}
-                          onClick={() => handleToggleRequest(banner)}
-                        />
-                        {!banner.isActive && (
-                          <IconButton
-                            label={`Delete unused banner ${banner.title}`}
-                            tooltip="Delete unused banner"
-                            variant="ghost"
-                            size="sm"
-                            icon={<Icon icon={Trash2} color="error" />}
-                            onClick={() => handleDeleteRequest(banner)}
-                          />
-                        )}
                       </HStack>
                     </HStack>
                   </div>
@@ -1894,42 +1905,42 @@ export const GachaManagement: React.FC = () => {
             <div className="shrink-0 pt-3 border-t border-[var(--color-border-subtle)]">
               <HStack justify="end" gap={2} wrap="wrap">
                 <StackItem size="static">
-                  <Button
-                    label="Edit Settings"
+                  <MoreMenu
                     variant="secondary"
                     size="md"
-                    icon={<Edit2 size={14} />}
-                    onClick={() => {
-                      const banner = inspectingBanner;
-                      setInspectingBanner(null);
-                      openFormModal('edit', banner, 'general');
-                    }}
-                  />
-                </StackItem>
-                <StackItem size="static">
-                  <Button
-                    label="Edit Pool & Rates"
-                    variant="secondary"
-                    size="md"
-                    icon={<Layers size={14} />}
-                    onClick={() => {
-                      const banner = inspectingBanner;
-                      setInspectingBanner(null);
-                      openFormModal('edit', banner, 'pool');
-                    }}
-                  />
-                </StackItem>
-                <StackItem size="static">
-                  <Button
-                    label="Duplicate as Rerun"
-                    variant="secondary"
-                    size="md"
-                    icon={<Copy size={14} />}
-                    onClick={() => {
-                      const banner = inspectingBanner;
-                      setInspectingBanner(null);
-                      openFormModal('rerun', banner);
-                    }}
+                    label="Banner edit actions"
+                    items={[
+                      {
+                        id: 'edit-settings',
+                        label: 'Edit Settings',
+                        icon: Edit2,
+                        onClick: () => {
+                          const banner = inspectingBanner;
+                          setInspectingBanner(null);
+                          openFormModal('edit', banner, 'general');
+                        },
+                      },
+                      {
+                        id: 'edit-pool',
+                        label: 'Edit Pool & Rates',
+                        icon: Layers,
+                        onClick: () => {
+                          const banner = inspectingBanner;
+                          setInspectingBanner(null);
+                          openFormModal('edit', banner, 'pool');
+                        },
+                      },
+                      {
+                        id: 'rerun',
+                        label: 'Duplicate as Rerun',
+                        icon: Copy,
+                        onClick: () => {
+                          const banner = inspectingBanner;
+                          setInspectingBanner(null);
+                          openFormModal('rerun', banner);
+                        },
+                      },
+                    ]}
                   />
                 </StackItem>
                 <StackItem size="static">

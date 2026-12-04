@@ -5,6 +5,7 @@ import { useWorkspacePrefs } from '../context/workspacePrefsStore';
 import type { AdminPermissionKey } from '../types';
 import Header from './Header';
 import Sidebar from './Sidebar';
+import { DemoStepperBar } from './ui/DemoStepperBar';
 import { EmberAtmosphere } from './ui/EmberAtmosphere';
 
 interface LayoutProps {
@@ -63,6 +64,8 @@ export const Layout: React.FC<LayoutProps> = ({
           </div>
         </AppShell>
       </div>
+
+      <DemoStepperBar role={role} permissions={permissions} />
     </>
   );
 };

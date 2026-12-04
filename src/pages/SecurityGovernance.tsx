@@ -1083,11 +1083,12 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       title="Security & Access"
       subtitle="Manage staff accounts, role permissions, audit logs, and login history"
       actions={
-        <HStack gap={2} wrap="wrap" vAlign="center">
-          <Button
-            variant="secondary"
+        <HStack gap={1.5} wrap="wrap" vAlign="center">
+          <IconButton
+            variant="ghost"
             size="sm"
-            label="Refresh"
+            label="Refresh security data"
+            tooltip="Refresh"
             icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
             onClick={() => void loadSecuritySnapshot()}
             isDisabled={loading}
@@ -1187,19 +1188,9 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                     description={
                       loading
                         ? 'Loading staff accounts from the server.'
-                        : 'Try clearing your search filter or create a new account.'
+                        : 'Try clearing your search filter or use New Account above.'
                     }
                     icon={<Users className="w-8 h-8" />}
-                    actions={
-                      !loading ? (
-                        <Button
-                          variant="secondary"
-                          label="New Account"
-                          icon={<UserPlus className="w-4 h-4" />}
-                          onClick={() => setIsCreateAccountOpen(true)}
-                        />
-                      ) : undefined
-                    }
                   />
                 ) : (
                   <div className="pk-table-scroll rounded-lg border border-[var(--color-border-subtle)]">
