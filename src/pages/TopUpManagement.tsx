@@ -101,7 +101,7 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
   const canManagePacks = hasPermission(role, 'payments.manage', permissions);
   const canViewEvents = hasAnyPermission(
     role,
-    ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
+    ['events.view', 'events.manage'],
     permissions,
   );
   const navigate = useNavigate();

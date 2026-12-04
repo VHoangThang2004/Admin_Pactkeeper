@@ -40,18 +40,12 @@ import {
   getEventCatalogMeta,
 } from '../services/gameEventService';
 import type { AdminEventConfigDto, AdminPermissionKey, CounselRole } from '../types';
-import { hasAnyPermission, hasPermission } from '../utils/permissions';
+import { hasPermission } from '../utils/permissions';
 
 interface EventManagementProps {
   role: CounselRole | string;
   permissions: AdminPermissionKey[];
 }
-
-const TIMED_MANAGE_PERMS: AdminPermissionKey[] = [
-  'rewards.manage',
-  'content.manage',
-  'system.config',
-];
 
 const DURATION_PRESETS: Record<string, number[]> = {
   login_7_days: [7, 14, 20, 30],
@@ -102,7 +96,7 @@ function getStatusBadge(
 
 export const EventManagement: React.FC<EventManagementProps> = ({ role, permissions }) => {
   const navigate = useNavigate();
-  const canManage = hasAnyPermission(role, TIMED_MANAGE_PERMS, permissions);
+  const canManage = hasPermission(role, 'events.manage', permissions);
   const canViewPayments = hasPermission(role, 'payments.view', permissions);
 
   const [events, setEvents] = useState<AdminEventConfigDto[]>([]);

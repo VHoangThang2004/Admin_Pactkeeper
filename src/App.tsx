@@ -270,10 +270,7 @@ export const App: React.FC = () => {
             <Route
               path="/events"
               element={
-                canAccess('rewards.view') ||
-                canAccess('rewards.manage') ||
-                canAccess('content.manage') ||
-                canAccess('system.config') ? (
+                canAccess('events.view') || canAccess('events.manage') ? (
                   <EventManagement role={role} permissions={permissions} />
                 ) : (
                   <Navigate to={defaultLandingPath} replace />

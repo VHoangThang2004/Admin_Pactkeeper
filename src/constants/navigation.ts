@@ -87,7 +87,7 @@ export const NAV_ITEMS: NavItemDef[] = [
     path: '/events',
     label: 'Events',
     icon: CalendarClock,
-    permissions: ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
+    permissions: ['events.view', 'events.manage'],
     group: 'liveops',
   },
   {

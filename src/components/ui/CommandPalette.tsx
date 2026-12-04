@@ -149,7 +149,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         label: 'Events',
         description: 'Manage Login 7 Days, X2 First Top-Up, Ascension, and Website events',
         icon: CalendarClock,
-        perms: ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
+        perms: ['events.view', 'events.manage'],
         keywords: 'events login 7 days x2 first topup bonus ascension visit cycle reactivate',
       },
       {

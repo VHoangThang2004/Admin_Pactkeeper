@@ -549,6 +549,8 @@ export type AdminPermissionKey =
   | 'balance.manage'
   | 'rewards.view'
   | 'rewards.manage'
+  | 'events.view'
+  | 'events.manage'
   | 'shops.manage'
   | 'gacha.manage'
   | 'content.manage'

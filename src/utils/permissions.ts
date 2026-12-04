@@ -26,7 +26,7 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     key: 'dashboard.view',
     label: 'Dashboard & Server Health',
     group: 'Server & Infrastructure',
-    description: 'CCU, server health, database & diagnostics',
+    description: 'CCU, server health, ports & diagnostics',
     risk: 'LOW',
   },
   {
@@ -40,7 +40,7 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     key: 'system.config',
     label: 'System Configuration',
     group: 'Server & Infrastructure',
-    description: 'Maintenance, limits & feature flags',
+    description: 'Maintenance, game ports, limits & flags',
     risk: 'CRITICAL',
   },
   {
@@ -107,6 +107,20 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     risk: 'HIGH',
   },
   {
+    key: 'events.view',
+    label: 'View Live Events',
+    group: 'Game Content & Economy',
+    description: 'View live events, schedules & cycles',
+    risk: 'LOW',
+  },
+  {
+    key: 'events.manage',
+    label: 'Manage Live Events',
+    group: 'Game Content & Economy',
+    description: 'Activate, re-cycle & turn off events',
+    risk: 'HIGH',
+  },
+  {
     key: 'shops.manage',
     label: 'Manage Gem Shops',
     group: 'Game Content & Economy',
@@ -150,9 +164,9 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
   },
   {
     key: 'support.chat',
-    label: 'Live Support Chat',
+    label: 'Live Support Desk (Chat & Tickets)',
     group: 'Support',
-    description: 'Reply to player support tickets',
+    description: 'Reply to live chat & resolve tickets',
     risk: 'LOW',
   },
   {
@@ -287,7 +301,7 @@ const LANDING_ROUTE_ORDER: Array<{ path: string; permissions: AdminPermissionKey
   { path: '/rewards', permissions: ['rewards.view', 'rewards.manage'] },
   {
     path: '/events',
-    permissions: ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
+    permissions: ['events.view', 'events.manage'],
   },
   { path: '/shops', permissions: ['shops.manage'] },
   { path: '/support', permissions: ['support.chat'] },

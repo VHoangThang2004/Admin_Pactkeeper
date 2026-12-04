@@ -99,7 +99,8 @@ export const Header: React.FC<HeaderProps> = ({
   const roleMeta = getRoleMeta(role);
   const canSecurity =
     hasPermission(role, 'security.accounts', permissions) ||
-    hasPermission(role, 'security.roles', permissions);
+    hasPermission(role, 'security.roles', permissions) ||
+    hasPermission(role, 'security.audit', permissions);
 
   const accountMenuItems: DropdownMenuOption[] = [
     {
