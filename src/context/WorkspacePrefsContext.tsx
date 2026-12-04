@@ -1,8 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import {
+  createDefaultNavLayout,
+  normalizeNavLayout,
+  type NavLayoutConfig,
+} from '../utils/navLayout';
 import { WorkspacePrefsContext, type WorkspaceDensity } from './workspacePrefsStore';
 
 const DENSITY_STORAGE_KEY = 'pk_admin_density';
 const AMBIENT_FX_STORAGE_KEY = 'pk_admin_ambient_fx';
+const NAV_LAYOUT_STORAGE_KEY = 'pk_admin_nav_layout_v1';
 
 export const WorkspacePrefsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [density, setDensityState] = useState<WorkspaceDensity>(() => {
@@ -23,6 +29,16 @@ export const WorkspacePrefsProvider: React.FC<{ children: React.ReactNode }> = (
     }
   });
 
+  const [navLayout, setNavLayoutState] = useState<NavLayoutConfig>(() => {
+    try {
+      const saved = localStorage.getItem(NAV_LAYOUT_STORAGE_KEY);
+      if (!saved) return createDefaultNavLayout();
+      return normalizeNavLayout(JSON.parse(saved));
+    } catch {
+      return createDefaultNavLayout();
+    }
+  });
+
   useEffect(() => {
     document.documentElement.dataset.density = density;
     try {
@@ -40,6 +56,14 @@ export const WorkspacePrefsProvider: React.FC<{ children: React.ReactNode }> = (
     }
   }, [ambientFx]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(NAV_LAYOUT_STORAGE_KEY, JSON.stringify(navLayout));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [navLayout]);
+
   const setDensity = useCallback((next: WorkspaceDensity) => {
     setDensityState(next);
   }, []);
@@ -56,6 +80,20 @@ export const WorkspacePrefsProvider: React.FC<{ children: React.ReactNode }> = (
     setAmbientFxState((prev) => !prev);
   }, []);
 
+  const setNavLayout = useCallback(
+    (updater: NavLayoutConfig | ((prev: NavLayoutConfig) => NavLayoutConfig)) => {
+      setNavLayoutState((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        return normalizeNavLayout(next);
+      });
+    },
+    [],
+  );
+
+  const resetNavLayout = useCallback(() => {
+    setNavLayoutState(createDefaultNavLayout());
+  }, []);
+
   return (
     <WorkspacePrefsContext.Provider
       value={{
@@ -65,6 +103,9 @@ export const WorkspacePrefsProvider: React.FC<{ children: React.ReactNode }> = (
         ambientFx,
         setAmbientFx,
         toggleAmbientFx,
+        navLayout,
+        setNavLayout,
+        resetNavLayout,
       }}
     >
       {children}

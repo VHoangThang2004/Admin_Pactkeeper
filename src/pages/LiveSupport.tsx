@@ -265,18 +265,23 @@ export const LiveSupport: React.FC = () => {
     [],
   );
 
+  const loadSupportTicketsData = useCallback(async () => {
+    const res = await adminClient.get<SupportTicketDto[]>('/support/tickets/admin');
+    return Array.isArray(res.data) ? res.data : [];
+  }, []);
+
   const fetchTickets = useCallback(async () => {
     setTicketsLoading(true);
     try {
-      const res = await adminClient.get<SupportTicketDto[]>('/support/tickets/admin');
-      setTickets(Array.isArray(res.data) ? res.data : []);
+      const items = await loadSupportTicketsData();
+      setTickets(items);
       setTicketsError(null);
     } catch {
       setTicketsError('Unable to load structured support tickets from the server.');
     } finally {
       setTicketsLoading(false);
     }
-  }, []);
+  }, [loadSupportTicketsData]);
 
   const fetchPlayers = useCallback(async () => {
     setLoading(true);
@@ -299,11 +304,22 @@ export const LiveSupport: React.FC = () => {
       .catch(() => {
         if (active) setQueueError('Unable to connect to the support queue.');
       });
-    void fetchTickets();
+    loadSupportTicketsData()
+      .then((items) => {
+        if (active) {
+          setTickets(items);
+          setTicketsError(null);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setTicketsError('Unable to load structured support tickets from the server.');
+        }
+      });
     return () => {
       active = false;
     };
-  }, [loadSupportQueueData, applySupportQueue, fetchTickets]);
+  }, [loadSupportQueueData, applySupportQueue, loadSupportTicketsData]);
 
   useEffect(() => {
     if (!selectedPlayerId) return;

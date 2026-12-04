@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Bug,
   CheckCircle2,
@@ -110,10 +110,13 @@ export const SupportTicketsPanel: React.FC<SupportTicketsPanelProps> = ({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string>('');
-  const [responseDraft, setResponseDraft] = useState('');
+  const [draftState, setDraftState] = useState<{ ticketId: string; value: string } | null>(null);
   const [savingStatus, setSavingStatus] = useState<SupportTicketStatus | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
+  const [feedbackState, setFeedbackState] = useState<{
+    ticketId: string;
+    error: string | null;
+    success: string | null;
+  } | null>(null);
 
   const filteredTickets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -140,16 +143,35 @@ export const SupportTicketsPanel: React.FC<SupportTicketsPanelProps> = ({
     [filteredTickets, tickets, selectedId]
   );
 
-  useEffect(() => {
-    if (!selectedTicket) {
-      setResponseDraft('');
-      return;
-    }
-    setSelectedId(selectedTicket.id);
-    setResponseDraft(selectedTicket.adminResponse || '');
-    setSaveError(null);
-    setSaveSuccess(null);
-  }, [selectedTicket?.id]);
+  const activeTicketId = selectedTicket?.id ?? '';
+  const responseDraft =
+    selectedTicket == null
+      ? ''
+      : draftState?.ticketId === selectedTicket.id
+        ? draftState.value
+        : selectedTicket.adminResponse || '';
+  const saveError = feedbackState?.ticketId === activeTicketId ? feedbackState.error : null;
+  const saveSuccess = feedbackState?.ticketId === activeTicketId ? feedbackState.success : null;
+
+  const handleSelectTicket = useCallback(
+    (ticketId: string) => {
+      if (ticketId !== activeTicketId) {
+        setDraftState(null);
+        setFeedbackState(null);
+      }
+      setSelectedId(ticketId);
+    },
+    [activeTicketId]
+  );
+
+  const setResponseDraft = useCallback(
+    (value: string) => {
+      if (!activeTicketId) return;
+      setSelectedId((prev) => prev || activeTicketId);
+      setDraftState({ ticketId: activeTicketId, value });
+    },
+    [activeTicketId]
+  );
 
   const counts = useMemo(() => {
     let open = 0;
@@ -168,12 +190,13 @@ export const SupportTicketsPanel: React.FC<SupportTicketsPanelProps> = ({
   const handleTransition = useCallback(
     async (nextStatus: SupportTicketStatus) => {
       if (!selectedTicket || savingStatus) return;
+      const ticketId = selectedTicket.id;
+      setSelectedId((prev) => prev || ticketId);
       setSavingStatus(nextStatus);
-      setSaveError(null);
-      setSaveSuccess(null);
+      setFeedbackState(null);
       try {
         const res = await adminClient.patch<SupportTicketDto>(
-          `/support/tickets/admin/${selectedTicket.id}`,
+          `/support/tickets/admin/${ticketId}`,
           {
             status: nextStatus,
             adminResponse: responseDraft.trim(),
@@ -181,13 +204,19 @@ export const SupportTicketsPanel: React.FC<SupportTicketsPanelProps> = ({
         );
         if (res.data) {
           onTicketUpdated(res.data);
-          setResponseDraft(res.data.adminResponse || '');
-          setSaveSuccess(
-            `Ticket ${res.data.ticketCode} updated to ${STATUS_BADGE_MAP[res.data.status]?.label ?? res.data.status}.`
-          );
+          setDraftState({ ticketId, value: res.data.adminResponse || '' });
+          setFeedbackState({
+            ticketId,
+            error: null,
+            success: `Ticket ${res.data.ticketCode} updated to ${STATUS_BADGE_MAP[res.data.status]?.label ?? res.data.status}.`,
+          });
         }
       } catch {
-        setSaveError('Failed to update ticket status. Please check connection and try again.');
+        setFeedbackState({
+          ticketId,
+          error: 'Failed to update ticket status. Please check connection and try again.',
+          success: null,
+        });
       } finally {
         setSavingStatus(null);
       }
@@ -275,7 +304,7 @@ export const SupportTicketsPanel: React.FC<SupportTicketsPanelProps> = ({
                 <button
                   key={ticket.id}
                   type="button"
-                  onClick={() => setSelectedId(ticket.id)}
+                  onClick={() => handleSelectTicket(ticket.id)}
                   className="w-full text-left p-3.5 transition-colors cursor-pointer hover:bg-[var(--color-surface-hover)]"
                   style={{
                     borderLeftWidth: 3,
@@ -403,7 +432,7 @@ export const SupportTicketsPanel: React.FC<SupportTicketsPanelProps> = ({
                   title="Update Failed"
                   description={saveError}
                   isDismissable
-                  onDismiss={() => setSaveError(null)}
+                  onDismiss={() => setFeedbackState((prev) => (prev ? { ...prev, error: null } : null))}
                 />
               )}
               {saveSuccess && (
@@ -412,7 +441,7 @@ export const SupportTicketsPanel: React.FC<SupportTicketsPanelProps> = ({
                   title="Ticket Updated"
                   description={saveSuccess}
                   isDismissable
-                  onDismiss={() => setSaveSuccess(null)}
+                  onDismiss={() => setFeedbackState((prev) => (prev ? { ...prev, success: null } : null))}
                 />
               )}
 
