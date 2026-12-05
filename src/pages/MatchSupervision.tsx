@@ -162,7 +162,7 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
   }, [matches]);
 
   const executeForceStopMatch = async (rationale: string) => {
-    if (!pendingForceStop) return;
+    if (!pendingForceStop || !canForceStop) return;
     setForceStopLoading(true);
     setForceStopError(null);
     try {

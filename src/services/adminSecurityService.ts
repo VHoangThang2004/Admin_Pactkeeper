@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { adminClient } from '../api/adminClient';
-import { DEFAULT_ROLE_DEFINITIONS } from '../utils/permissions';
+import { DEFAULT_ROLE_DEFINITIONS, sanitizePermissions } from '../utils/permissions';
 import type {
   AdminAccountStatus,
   AdminAccountSummary,
@@ -230,7 +230,7 @@ export async function fetchAdminAccounts(): Promise<ApiCollectionResult<AdminAcc
       lastLoginAt: typeof raw.lastLoginAt === 'string' ? raw.lastLoginAt : undefined,
       lastLoginIp: typeof raw.lastLoginIp === 'string' ? raw.lastLoginIp : undefined,
       customPermissions: Array.isArray(raw.permissions)
-        ? (raw.permissions as AdminPermissionKey[])
+        ? sanitizePermissions(raw.permissions)
         : undefined,
       source: 'BACKEND_API',
     }));
@@ -479,9 +479,7 @@ export async function fetchRoleDefinitions(): Promise<ApiCollectionResult<RoleDe
       id: String(raw.id || raw.name || ''),
       name: String(raw.name || ''),
       description: String(raw.description || ''),
-      permissions: Array.isArray(raw.permissions)
-        ? (raw.permissions as AdminPermissionKey[])
-        : [],
+      permissions: sanitizePermissions(raw.permissions),
       isSystemDefault: Boolean(raw.isSystemDefault),
       accountCount: typeof raw.accountCount === 'number' ? raw.accountCount : undefined,
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
@@ -719,7 +717,7 @@ export async function fetchMyEffectivePermissions(): Promise<AdminPermissionKey[
   try {
     const res = await adminClient.get('/admin/security/me/permissions');
     const perms = res.data?.permissions;
-    return Array.isArray(perms) ? (perms as AdminPermissionKey[]) : null;
+    return Array.isArray(perms) ? sanitizePermissions(perms) : null;
   } catch {
     return null;
   }

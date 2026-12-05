@@ -281,7 +281,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
   };
 
   const handleSaveAdjustment = async () => {
-    if (!selectedPlayer) return;
+    if (!selectedPlayer || !canAdjustTreasury) return;
     const finalReason = compensationReason.trim() || 'Admin Manual Treasury Adjustment';
     const isLargeDelta = Math.abs(adjustGems) >= 10000 || Math.abs(adjustGold) >= 100000;
     setModalError(null);
@@ -332,7 +332,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
   };
 
   const handleConfirmBan = async () => {
-    if (!banTargetPlayer) return;
+    if (!banTargetPlayer || !canBanPlayers) return;
     if (!banReason.trim()) {
       setModalError('A reason is required to ban an account.');
       return;
@@ -370,7 +370,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
   };
 
   const handleConfirmUnban = async () => {
-    if (!unbanTargetPlayer) return;
+    if (!unbanTargetPlayer || !canBanPlayers) return;
     setModalError(null);
     setSubmitting(true);
     try {
@@ -399,6 +399,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
   };
 
   const openNotifyModal = (target: 'GLOBAL' | PlayerProfile) => {
+    if (target === 'GLOBAL' ? !canBroadcast : !canSendNotification) return;
     setNotifyTarget(target);
     setNotifyType(target === 'GLOBAL' ? 'Announcement' : 'Warning');
     setNotifyTitle('');
@@ -409,6 +410,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
 
   const handleSendNotification = async () => {
     if (!notifyTarget) return;
+    if (notifyTarget === 'GLOBAL' ? !canBroadcast : !canSendNotification) return;
     if (!notifyTitle.trim()) {
       setNotifyError('Notification title is required.');
       return;
@@ -586,8 +588,8 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
 
   const canAdjustTreasury = hasPermission(role, 'treasury.adjust', permissions);
   const canBanPlayers = hasPermission(role, 'players.ban', permissions);
-  const canSendNotification = canBanPlayers || role === 'Admin' || role === 'Server' || role === 'Moderator';
-  const canBroadcast = role === 'Admin' || role === 'Server';
+  const canSendNotification = canBanPlayers || canAdjustTreasury;
+  const canBroadcast = canBanPlayers && canAdjustTreasury;
   const canInspectLogs =
     hasPermission(role, 'matches.logs', permissions) ||
     hasPermission(role, 'matches.view', permissions);
@@ -775,14 +777,34 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
     },
   ];
 
+  const accessNotice = !canAdjustTreasury && !canBanPlayers
+    ? {
+        title: 'Read-Only Access',
+        description:
+          'Your role has view-only access to player profiles and match history. Account bans, warnings, and economy/stat edits require additional permissions.',
+      }
+    : !canAdjustTreasury && canBanPlayers
+      ? {
+          title: 'Moderation Access',
+          description:
+            'You can inspect player profiles, send warnings, and manage bans. Currency, stat, and inventory edits require Edit Player Economy & Stats permission.',
+        }
+      : canAdjustTreasury && !canBanPlayers
+        ? {
+            title: 'Economy & Stats Access',
+            description:
+              'You can inspect profiles and edit player economy, stats, and inventory. Account bans require Ban / Unban Players permission.',
+          }
+        : null;
+
   const topBanner =
-    role === 'Moderator' || notification ? (
+    accessNotice || notification ? (
       <VStack gap={2}>
-        {role === 'Moderator' && (
+        {accessNotice && (
           <Banner
             status="info"
-            title="Moderator View"
-            description="You can inspect player profiles, matches, and manage bans. Currency and stat edits require Admin permission."
+            title={accessNotice.title}
+            description={accessNotice.description}
           />
         )}
         {notification && (

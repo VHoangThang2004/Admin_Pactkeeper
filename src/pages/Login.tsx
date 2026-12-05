@@ -27,6 +27,11 @@ import { EmberAtmosphere } from '../components/ui/EmberAtmosphere';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { recordAuditEvent, recordLoginAttempt } from '../services/adminSecurityService';
 import type { AdminPermissionKey, CounselRole } from '../types';
+import {
+  isAdminExclusivePermission,
+  resolveDefaultRolePermissions,
+  sanitizePermissions,
+} from '../utils/permissions';
 import { extractClaimsFromToken, normalizeCounselRole } from '../utils/authSession';
 
 interface LoginProps {
@@ -34,7 +39,7 @@ interface LoginProps {
     token: string,
     username: string,
     role: CounselRole,
-    permissions?: AdminPermissionKey[]
+    permissions?: AdminPermissionKey[] | null
   ) => void;
 }
 
@@ -183,12 +188,14 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         return;
       }
 
-      const explicitPermissions = (
+      const hasServerExplicitPerms =
+        Array.isArray(apiPermissions) || Array.isArray(claims?.permissions);
+      const rawExplicitPermissions = sanitizePermissions(
         Array.isArray(apiPermissions) ? apiPermissions : claims?.permissions || []
-      ) as AdminPermissionKey[];
+      );
 
       const serverRole = normalizeCounselRole(rawRoleString);
-      if (!serverRole && explicitPermissions.length === 0) {
+      if (!serverRole && rawExplicitPermissions.length === 0) {
         const unauthorizedMsg =
           'Access Denied. Your account does not have Admin Portal permissions.';
         recordLoginAttempt({
@@ -214,6 +221,40 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         }
       }
 
+      // When simulating a non-Admin role in DEV mode with an Admin account, do not leak
+      // the underlying Admin account's permissions — resolve the target role's permissions instead.
+      const isSimulatedRole =
+        Boolean(serverRole) &&
+        normalizedRole.trim().toLowerCase() !== serverRole!.trim().toLowerCase();
+
+      let effectiveLoginPermissions: AdminPermissionKey[] | null = hasServerExplicitPerms
+        ? rawExplicitPermissions
+        : null;
+
+      if (isSimulatedRole) {
+        effectiveLoginPermissions = resolveDefaultRolePermissions(normalizedRole);
+        try {
+          const rolesRes = await adminClient.get('/admin/roles', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (Array.isArray(rolesRes.data)) {
+            const matchedRole = rolesRes.data.find(
+              (r: Record<string, unknown>) =>
+                String(r?.name || '').trim().toLowerCase() ===
+                normalizedRole.trim().toLowerCase()
+            );
+            if (matchedRole && Array.isArray(matchedRole.permissions)) {
+              const targetIsAdmin = normalizedRole.trim().toLowerCase() === 'admin';
+              effectiveLoginPermissions = sanitizePermissions(matchedRole.permissions).filter(
+                (perm) => targetIsAdmin || !isAdminExclusivePermission(perm)
+              );
+            }
+          }
+        } catch {
+          // Fall back to default permissions for the simulated role
+        }
+      }
+
       recordLoginAttempt({
         username: resolvedUser,
         attemptedRole: selectedRole,
@@ -232,7 +273,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         actorRole: normalizedRole,
       });
 
-      onLoginSuccess(token, resolvedUser, normalizedRole, explicitPermissions);
+      onLoginSuccess(token, resolvedUser, normalizedRole, effectiveLoginPermissions);
       return;
     } catch (err: any) {
       let failureMsg =

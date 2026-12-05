@@ -72,7 +72,7 @@ import { hasPermission } from '../utils/permissions';
 
 interface RewardManagementProps {
   role: CounselRole | string;
-  permissions: AdminPermissionKey[];
+  permissions?: AdminPermissionKey[];
 }
 
 type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
@@ -548,6 +548,7 @@ export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permis
   );
 
   const openCreateDialog = () => {
+    if (!canManage) return;
     setDialogMode('create');
     setEditingRuleId(null);
     setFormTitle('');
@@ -565,6 +566,7 @@ export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permis
   };
 
   const openEditOrCloneDialog = (rule: RewardRuleDto, mode: 'edit' | 'clone') => {
+    if (!canManage) return;
     setDialogMode(mode);
     setEditingRuleId(mode === 'edit' ? rule.id : null);
     setFormTitle(mode === 'clone' ? `${rule.title || getActionDisplayLabel(rule.actionType)} (Copy)` : rule.title);
@@ -841,7 +843,7 @@ export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permis
   };
 
   const executeToggleActive = async (rationale: string) => {
-    if (!pendingToggle) return;
+    if (!pendingToggle || !canManage) return;
     const { rule, nextActive } = pendingToggle;
     await setRewardRuleActive(rule.id, nextActive);
     void recordAuditEvent({
@@ -893,13 +895,25 @@ export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permis
         </HStack>
       }
       banner={
-        notice ? (
-          <Banner
-            status={notice.status}
-            title={notice.title}
-            description={notice.text}
-            collapsible={false}
-          />
+        notice || !canManage ? (
+          <VStack gap={2}>
+            {!canManage && (
+              <Banner
+                status="info"
+                title="Read-Only Access"
+                description="Your role has view-only access to Quests & Rewards. Creating, editing, or toggling quest rules requires Manage Quests & Rewards permission."
+                collapsible={false}
+              />
+            )}
+            {notice && (
+              <Banner
+                status={notice.status}
+                title={notice.title}
+                description={notice.text}
+                collapsible={false}
+              />
+            )}
+          </VStack>
         ) : undefined
       }
     >

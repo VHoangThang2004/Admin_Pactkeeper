@@ -4,17 +4,25 @@ import { Layout } from './components/Layout';
 import { Login } from './pages/Login';
 import {
   fetchMyEffectivePermissions,
+  fetchRoleDefinitions,
   logoutAdminSession,
   recordLoginAttempt,
 } from './services/adminSecurityService';
 import { stopPresenceSync } from './services/playerPresenceService';
 import {
   clearAdminSession,
+  extractClaimsFromToken,
   getStoredPermissions,
   isTokenExpired,
+  normalizeCounselRole,
   setStoredPermissions,
 } from './utils/authSession';
-import { getDefaultLandingPath, hasPermission } from './utils/permissions';
+import {
+  getDefaultLandingPath,
+  hasPermission,
+  isAdminExclusivePermission,
+  resolveDefaultRolePermissions,
+} from './utils/permissions';
 import type { AdminPermissionKey, CounselRole } from './types';
 
 // Route-level code splitting to keep initial bundle lean and fast
@@ -85,13 +93,15 @@ export const App: React.FC = () => {
   const [role, setRole] = useState<CounselRole>(
     (sessionStorage.getItem('adminRole') as CounselRole) || 'Admin',
   );
-  const [permissions, setPermissions] = useState<AdminPermissionKey[]>(() => getStoredPermissions());
+  const [permissions, setPermissions] = useState<AdminPermissionKey[] | null>(() =>
+    getStoredPermissions(),
+  );
 
   const handleLoginSuccess = (
     newToken: string,
     name: string,
     newRole: CounselRole,
-    nextPermissions: AdminPermissionKey[] = [],
+    nextPermissions: AdminPermissionKey[] | null = null,
   ) => {
     sessionStorage.setItem('adminToken', newToken);
     sessionStorage.setItem('adminName', name);
@@ -114,23 +124,44 @@ export const App: React.FC = () => {
     stopPresenceSync();
     clearAdminSession();
     setToken(null);
-    setPermissions([]);
+    setPermissions(null);
   };
 
-  // Sync live effective permissions from Backend on session load so RBAC changes apply immediately
+  // Sync live effective permissions from Backend on session load so RBAC changes apply immediately.
+  // If DEV mode is simulating another role with an Admin JWT, sync that target role's permissions
+  // rather than leaking the underlying Admin account's permissions.
   useEffect(() => {
     if (!token) return;
     let active = true;
-    fetchMyEffectivePermissions().then((fresh) => {
-      if (active && fresh && fresh.length > 0) {
-        setStoredPermissions(fresh);
-        setPermissions(fresh);
-      }
-    });
+    const tokenRole = normalizeCounselRole(extractClaimsFromToken(token)?.role);
+    const isSimulatedRole =
+      Boolean(tokenRole) && tokenRole!.trim().toLowerCase() !== role.trim().toLowerCase();
+
+    if (isSimulatedRole) {
+      fetchRoleDefinitions().then((rolesRes) => {
+        if (!active) return;
+        const matched = rolesRes.items.find(
+          (r) => r.name.trim().toLowerCase() === role.trim().toLowerCase(),
+        );
+        const targetIsAdmin = role.trim().toLowerCase() === 'admin';
+        const resolved = matched
+          ? matched.permissions.filter((p) => targetIsAdmin || !isAdminExclusivePermission(p))
+          : resolveDefaultRolePermissions(role);
+        setStoredPermissions(resolved);
+        setPermissions(resolved);
+      });
+    } else {
+      fetchMyEffectivePermissions().then((fresh) => {
+        if (active && fresh !== null) {
+          setStoredPermissions(fresh);
+          setPermissions(fresh);
+        }
+      });
+    }
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, role]);
 
   useEffect(() => {
     if (!token) return;
@@ -146,7 +177,7 @@ export const App: React.FC = () => {
         stopPresenceSync();
         clearAdminSession();
         setToken(null);
-        setPermissions([]);
+        setPermissions(null);
       }
     };
 
@@ -158,9 +189,12 @@ export const App: React.FC = () => {
     };
   }, [token, adminName, role]);
 
-  const defaultLandingPath = getDefaultLandingPath(role, permissions);
+  const effectivePermissions = permissions ?? undefined;
+  const defaultLandingPath = getDefaultLandingPath(role, effectivePermissions);
+  const hasAnyRouteAccess = defaultLandingPath !== '/login';
+  const fallbackPath = hasAnyRouteAccess ? defaultLandingPath : '/no-access';
 
-  const canAccess = (perm: AdminPermissionKey) => hasPermission(role, perm, permissions);
+  const canAccess = (perm: AdminPermissionKey) => hasPermission(role, perm, effectivePermissions);
   const canSecurity =
     canAccess('security.accounts') || canAccess('security.roles') || canAccess('security.audit');
 
@@ -174,7 +208,7 @@ export const App: React.FC = () => {
               !token ? (
                 <Login onLoginSuccess={handleLoginSuccess} />
               ) : (
-                <Navigate to={defaultLandingPath} replace />
+                <Navigate to={fallbackPath} replace />
               )
             }
           />
@@ -184,7 +218,7 @@ export const App: React.FC = () => {
                 <Layout
                   adminName={adminName}
                   role={role}
-                  permissions={permissions}
+                  permissions={effectivePermissions}
                   onLogout={handleLogout}
                 />
               ) : (
@@ -192,14 +226,39 @@ export const App: React.FC = () => {
               )
             }
           >
+            <Route
+              path="/no-access"
+              element={
+                hasAnyRouteAccess ? (
+                  <Navigate to={defaultLandingPath} replace />
+                ) : (
+                  <div className="flex flex-col items-center justify-center min-h-[320px] gap-4 text-center px-4">
+                    <div className="text-lg font-semibold text-[var(--color-text-primary)]">
+                      No Permissions Assigned
+                    </div>
+                    <p className="max-w-md text-sm text-[var(--color-text-secondary)]">
+                      Your role ({role}) currently has no enabled Admin Portal permissions. Contact
+                      an Administrator to grant access, or sign out and use another account.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="px-4 py-2 text-sm font-medium rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-background-card)] text-[var(--color-text-primary)] hover:opacity-90 cursor-pointer"
+                    >
+                      Sign Out
+                    </button>
+                  </div>
+                )
+              }
+            />
             {/* Dashboard / Executive Overview */}
             <Route
               path="/"
               element={
                 canAccess('dashboard.view') ? (
-                  <DashboardOverview role={role} permissions={permissions} />
+                  <DashboardOverview role={role} permissions={effectivePermissions} />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
@@ -211,9 +270,9 @@ export const App: React.FC = () => {
                 canAccess('dashboard.view') ||
                 canAccess('server.killswitch') ||
                 canAccess('system.config') ? (
-                  <InfrastructureOps role={role} permissions={permissions} />
+                  <InfrastructureOps role={role} permissions={effectivePermissions} />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
@@ -223,9 +282,9 @@ export const App: React.FC = () => {
               path="/players"
               element={
                 canAccess('players.view') ? (
-                  <PlayerManagement role={role} permissions={permissions} />
+                  <PlayerManagement role={role} permissions={effectivePermissions} />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
@@ -235,9 +294,9 @@ export const App: React.FC = () => {
               path="/matches"
               element={
                 canAccess('matches.view') ? (
-                  <MatchSupervision role={role} permissions={permissions} />
+                  <MatchSupervision role={role} permissions={effectivePermissions} />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
@@ -247,9 +306,9 @@ export const App: React.FC = () => {
               path="/balance"
               element={
                 canAccess('balance.view') || canAccess('balance.manage') ? (
-                  <BalanceAnalytics role={role} permissions={permissions} />
+                  <BalanceAnalytics role={role} permissions={effectivePermissions} />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
@@ -259,9 +318,9 @@ export const App: React.FC = () => {
               path="/rewards"
               element={
                 canAccess('rewards.view') || canAccess('rewards.manage') ? (
-                  <RewardManagement role={role} permissions={permissions} />
+                  <RewardManagement role={role} permissions={effectivePermissions} />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
@@ -271,9 +330,9 @@ export const App: React.FC = () => {
               path="/events"
               element={
                 canAccess('events.view') || canAccess('events.manage') ? (
-                  <EventManagement role={role} permissions={permissions} />
+                  <EventManagement role={role} permissions={effectivePermissions} />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
@@ -285,7 +344,7 @@ export const App: React.FC = () => {
                 canAccess('shops.manage') ? (
                   <ShopManagement />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
@@ -297,7 +356,7 @@ export const App: React.FC = () => {
                 canAccess('support.chat') ? (
                   <LiveSupport />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
@@ -309,7 +368,7 @@ export const App: React.FC = () => {
                 canAccess('gacha.manage') ? (
                   <GachaManagement />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
@@ -321,19 +380,19 @@ export const App: React.FC = () => {
                 canAccess('content.manage') ? (
                   <ContentManagement />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
 
-            {/* PayOS Financial Ledger (Admin) & Technical Order Diagnostics (Technical Support) */}
+            {/* PayOS Financial Ledger & Orders */}
             <Route
               path="/payments"
               element={
-                canAccess('payments.view') || canAccess('payments.troubleshoot') ? (
-                  <PaymentManagement role={role} permissions={permissions} />
+                canAccess('payments.view') ? (
+                  <PaymentManagement role={role} permissions={effectivePermissions} />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
@@ -343,9 +402,9 @@ export const App: React.FC = () => {
               path="/top-up"
               element={
                 canAccess('payments.manage') ? (
-                  <TopUpManagement role={role} permissions={permissions} />
+                  <TopUpManagement role={role} permissions={effectivePermissions} />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
@@ -361,12 +420,12 @@ export const App: React.FC = () => {
                     onCurrentPermissionsUpdated={handlePermissionsUpdated}
                   />
                 ) : (
-                  <Navigate to={defaultLandingPath} replace />
+                  <Navigate to={fallbackPath} replace />
                 )
               }
             />
           </Route>
-          <Route path="*" element={<Navigate to={defaultLandingPath} replace />} />
+          <Route path="*" element={<Navigate to={fallbackPath} replace />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

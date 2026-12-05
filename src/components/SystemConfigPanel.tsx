@@ -124,6 +124,7 @@ export const SystemConfigPanel: React.FC<SystemConfigPanelProps> = ({
   };
 
   const handleConfirmSave = async (rationale: string) => {
+    if (!canEdit) return;
     setSaving(true);
     setSaveError(null);
     try {

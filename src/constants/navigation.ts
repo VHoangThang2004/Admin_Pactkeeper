@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { AdminPermissionKey } from '../types';
 import type { NavGroupId, NavLayoutConfig } from '../utils/navLayout';
-import { hasAnyPermission, hasPermission } from '../utils/permissions';
+import { hasAnyPermission } from '../utils/permissions';
 
 export interface NavItemDef {
   path: string;
@@ -66,7 +66,7 @@ export const NAV_ITEMS: NavItemDef[] = [
     path: '/payments',
     label: 'Payments',
     icon: CreditCard,
-    permissions: ['payments.view', 'payments.troubleshoot'],
+    permissions: ['payments.view'],
     group: 'operations',
   },
   {
@@ -129,20 +129,14 @@ export const NAV_ITEMS: NavItemDef[] = [
 
 export function getVisibleNavItems(
   role: string,
-  permissions: AdminPermissionKey[],
+  permissions?: AdminPermissionKey[] | null,
 ): NavItemDef[] {
-  const canFullPayments = hasPermission(role, 'payments.view', permissions);
-  return NAV_ITEMS.filter((item) => hasAnyPermission(role, item.permissions, permissions)).map(
-    (item) =>
-      item.path === '/payments' && !canFullPayments
-        ? { ...item, label: 'Payment Diagnostics', group: 'operations' as const }
-        : item,
-  );
+  return NAV_ITEMS.filter((item) => hasAnyPermission(role, item.permissions, permissions));
 }
 
 export function getOrderedVisibleNavItems(
   role: string,
-  permissions: AdminPermissionKey[],
+  permissions: AdminPermissionKey[] | null | undefined,
   navLayout: NavLayoutConfig,
 ): NavItemDef[] {
   const visibleItems = getVisibleNavItems(role, permissions);

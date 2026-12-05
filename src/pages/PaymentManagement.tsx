@@ -51,7 +51,6 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { adminClient } from '../api/adminClient';
 import { ConsolePage } from '../components/ConsolePage';
-import { TechnicalPaymentDiagnostics } from '../components/TechnicalPaymentDiagnostics';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { recordAuditEvent } from '../services/adminSecurityService';
 import type {
@@ -275,18 +274,8 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
   role = 'Admin',
   permissions,
 }) => {
-  const canViewPayments = hasPermission(role, 'payments.view', permissions);
-  if (!canViewPayments) {
-    return <TechnicalPaymentDiagnostics />;
-  }
-  return <FullPaymentManagement role={role} permissions={permissions} />;
-};
-
-const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
-  role = 'Admin',
-  permissions,
-}) => {
   const canManagePacks = hasPermission(role, 'payments.manage', permissions);
+  const canViewPlayers = hasPermission(role, 'players.view', permissions);
   const navigate = useNavigate();
   const { mode } = useThemeMode();
   const isDark = mode === 'dark';
@@ -391,6 +380,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
   };
 
   const handleSyncOrder = async (order: PurchaseOrder) => {
+    if (!canManagePacks) return;
     setOrderActionLoading('sync');
     try {
       const res = await adminClient.post(`/Payment/sync/${order.orderCode}`);
@@ -407,6 +397,7 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
   };
 
   const handleCancelPendingOrder = async (order: PurchaseOrder) => {
+    if (!canManagePacks) return;
     setOrderActionLoading('cancel');
     try {
       const res = await adminClient.post(`/Payment/cancel-order/${order.orderCode}`);
@@ -779,8 +770,16 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
   const recentOrdersPreview = useMemo(() => filteredOrders.slice(0, 5), [filteredOrders]);
 
   const topBanner =
-    notice || syncError ? (
+    notice || syncError || !canManagePacks ? (
       <VStack gap={2}>
+        {!canManagePacks && (
+          <Banner
+            status="info"
+            title="Read-Only Access"
+            description="Your role has view-only access to PayOS revenue analytics and receipts. Reconciling or cancelling pending orders and managing Top-Up Packs require Manage Top-Up Packs permission."
+            collapsible={false}
+          />
+        )}
         {notice && (
           <Banner
             status={notice.status}
@@ -1404,18 +1403,20 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
             <div className="shrink-0 pt-3 border-t border-[var(--color-border-subtle)]">
               <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
                 <HStack gap={2} wrap="wrap">
-                  <Button
-                    label="Inspect Player"
-                    variant="secondary"
-                    size="md"
-                    icon={<UserCheck size={14} />}
-                    onClick={() => {
-                      const targetPlayerId = selectedOrder.playerId;
-                      setSelectedOrder(null);
-                      navigate(`/players?search=${encodeURIComponent(targetPlayerId)}`);
-                    }}
-                  />
-                  {selectedOrder.status === 'PENDING' && (
+                  {canViewPlayers && (
+                    <Button
+                      label="Inspect Player"
+                      variant="secondary"
+                      size="md"
+                      icon={<UserCheck size={14} />}
+                      onClick={() => {
+                        const targetPlayerId = selectedOrder.playerId;
+                        setSelectedOrder(null);
+                        navigate(`/players?search=${encodeURIComponent(targetPlayerId)}`);
+                      }}
+                    />
+                  )}
+                  {selectedOrder.status === 'PENDING' && canManagePacks && (
                     <>
                       <Button
                         label="Sync PayOS"
@@ -1426,17 +1427,15 @@ const FullPaymentManagement: React.FC<PaymentManagementProps> = ({
                         isDisabled={orderActionLoading !== null}
                         onClick={() => void handleSyncOrder(selectedOrder)}
                       />
-                      {canManagePacks && (
-                        <Button
-                          label="Cancel Order"
-                          variant="destructive"
-                          size="md"
-                          icon={<XCircle size={14} />}
-                          isLoading={orderActionLoading === 'cancel'}
-                          isDisabled={orderActionLoading !== null}
-                          onClick={() => void handleCancelPendingOrder(selectedOrder)}
-                        />
-                      )}
+                      <Button
+                        label="Cancel Order"
+                        variant="destructive"
+                        size="md"
+                        icon={<XCircle size={14} />}
+                        isLoading={orderActionLoading === 'cancel'}
+                        isDisabled={orderActionLoading !== null}
+                        onClick={() => void handleCancelPendingOrder(selectedOrder)}
+                      />
                     </>
                   )}
                 </HStack>

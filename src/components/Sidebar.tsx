@@ -43,7 +43,7 @@ import {
 
 interface SidebarProps {
   role: string;
-  permissions: AdminPermissionKey[];
+  permissions?: AdminPermissionKey[];
   onLogout: () => void;
 }
 

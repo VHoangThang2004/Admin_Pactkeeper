@@ -87,7 +87,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   role = 'Admin',
   permissions,
 }) => {
-  const isTechSupport = role === 'Technical Support' || role === 'Support';
   const canViewServerHealth = hasPermission(role, 'dashboard.view', permissions);
   const canManageSystemConfig = hasPermission(role, 'system.config', permissions);
   const canOverride = hasPermission(role, 'server.killswitch', permissions);
@@ -788,9 +787,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       icon={<Icon icon={Crown} size="md" color="accent" />}
       title="Dashboard"
       subtitle={
-        isTechSupport
-          ? 'Online players, active matches, and server health overview.'
-          : 'Online players, PayOS revenue summary, active matches, and server status.'
+        canViewPayments
+          ? 'Online players, PayOS revenue summary, active matches, and server status.'
+          : 'Online players, active matches, and server health overview.'
       }
       meta={
         <HStack gap={2} vAlign="center" wrap="wrap">

@@ -1,4 +1,5 @@
 import type { AdminPermissionKey, CounselRole } from '../types';
+import { sanitizePermissions } from './permissions';
 
 export interface DecodedJwtClaims {
   sub?: string;
@@ -117,23 +118,24 @@ export function normalizeCounselRole(rawRole?: string | null): CounselRole | nul
   return null;
 }
 
-export function getStoredPermissions(): AdminPermissionKey[] {
+export function getStoredPermissions(): AdminPermissionKey[] | null {
   try {
     const raw = sessionStorage.getItem('adminPermissions');
-    if (!raw) return [];
+    if (raw === null) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as AdminPermissionKey[]) : [];
+    return Array.isArray(parsed) ? sanitizePermissions(parsed) : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
-export function setStoredPermissions(permissions: AdminPermissionKey[]): void {
-  if (permissions.length === 0) {
+export function setStoredPermissions(permissions: AdminPermissionKey[] | null): void {
+  if (permissions === null) {
     sessionStorage.removeItem('adminPermissions');
     return;
   }
-  sessionStorage.setItem('adminPermissions', JSON.stringify(permissions));
+  const sanitized = sanitizePermissions(permissions);
+  sessionStorage.setItem('adminPermissions', JSON.stringify(sanitized));
 }
 
 export function clearAdminSession(): void {

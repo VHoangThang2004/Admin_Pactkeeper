@@ -434,11 +434,11 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
           'Filter all storefront packs by Gem denominations or item bundles and review active vs hidden status.',
       },
       {
-        badge: 'STEP 2 · CREATE & EDIT',
+        badge: 'STEP 2 · CREATE',
         badgeVariant: 'cyan',
-        title: 'Configure Pricing & Rewards',
+        title: 'Create Packs & Rewards',
         description:
-          'Set VND price, Astral Gems amount, and optional Hero, Weapon, or Trinket attachments for each pack.',
+          'Set VND price, Astral Gems amount, and optional Hero, Weapon, or Trinket attachments when adding a new pack.',
       },
       {
         badge: 'STEP 3 · AVAILABILITY',

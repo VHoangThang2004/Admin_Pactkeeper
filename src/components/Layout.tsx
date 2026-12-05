@@ -10,7 +10,7 @@ import { EmberAtmosphere } from './ui/EmberAtmosphere';
 
 interface LayoutProps {
   role: string;
-  permissions: AdminPermissionKey[];
+  permissions?: AdminPermissionKey[];
   adminName?: string;
   adminToken?: string;
   onLogout: () => void;

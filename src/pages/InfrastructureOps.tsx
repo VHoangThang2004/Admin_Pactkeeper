@@ -219,7 +219,7 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
   }, [applySnapshot, loadSnapshot]);
 
   const executePendingOverride = async () => {
-    if (!pendingOverride) return;
+    if (!pendingOverride || !canOverride) return;
     setOverrideError(null);
     setLoadingAction(pendingOverride);
     const defaultRationale = 'Confirmed via Emergency Access Controls';

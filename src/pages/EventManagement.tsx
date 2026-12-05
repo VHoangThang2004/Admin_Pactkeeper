@@ -44,7 +44,7 @@ import { hasPermission } from '../utils/permissions';
 
 interface EventManagementProps {
   role: CounselRole | string;
-  permissions: AdminPermissionKey[];
+  permissions?: AdminPermissionKey[];
 }
 
 const DURATION_PRESETS: Record<string, number[]> = {
@@ -251,6 +251,7 @@ export const EventManagement: React.FC<EventManagementProps> = ({ role, permissi
   }, [events, timedEvents.length, oneTimeEvents.length, getLiveRemaining]);
 
   const openActivateDialog = (ev: AdminEventConfigDto) => {
+    if (!canManage) return;
     const fallbackDays = ev.eventKey === 'x2_first_topup' ? 200 : 20;
     setActivateTarget(ev);
     setDurationDays(ev.defaultDurationDays > 0 ? ev.defaultDurationDays : fallbackDays);
@@ -260,7 +261,7 @@ export const EventManagement: React.FC<EventManagementProps> = ({ role, permissi
 
   const handleConfirmActivateTimed = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activateTarget) return;
+    if (!activateTarget || !canManage) return;
 
     const days = durationDays !== null && durationDays > 0 ? Math.floor(durationDays) : null;
     if (!days || days < 1) {
@@ -331,7 +332,7 @@ export const EventManagement: React.FC<EventManagementProps> = ({ role, permissi
   };
 
   const handleConfirmSensitiveToggle = async (rationale: string) => {
-    if (!pendingToggle) return;
+    if (!pendingToggle || !canManage) return;
     const { event, action } = pendingToggle;
     const beforeState = {
       isEnabled: event.isEnabled,

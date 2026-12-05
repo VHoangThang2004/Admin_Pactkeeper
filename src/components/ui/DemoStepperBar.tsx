@@ -11,7 +11,7 @@ import type { AdminPermissionKey } from '../../types';
 
 interface DemoStepperBarProps {
   role: string;
-  permissions: AdminPermissionKey[];
+  permissions?: AdminPermissionKey[];
 }
 
 export const DemoStepperBar: React.FC<DemoStepperBarProps> = ({ role, permissions }) => {

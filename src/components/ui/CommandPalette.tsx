@@ -38,7 +38,7 @@ interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
   role: string;
-  permissions: AdminPermissionKey[];
+  permissions?: AdminPermissionKey[];
   onOpenChangePassword: () => void;
 }
 
@@ -185,14 +185,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         label: 'Payments',
         description: 'Track PayOS orders, VND revenue analytics, and receipts',
         icon: CreditCard,
-        perms: ['payments.view', 'payments.troubleshoot'],
+        perms: ['payments.view'],
         keywords: 'revenue orders payos payments receipts billing',
       },
       {
         id: 'nav-topup',
         path: '/top-up',
         label: 'Top-Up Packs',
-        description: 'Create, edit, and toggle Gem packages and bundles on the Web Top-Up Store',
+        description: 'Create, delete, and toggle Gem packages and bundles on the Web Top-Up Store',
         icon: Package,
         perms: ['payments.manage'],
         keywords: 'topup top-up packs gems bundles store pricing catalog',

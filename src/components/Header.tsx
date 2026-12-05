@@ -31,7 +31,7 @@ import { CommandPalette } from './ui/CommandPalette';
 
 interface HeaderProps {
   role: string;
-  permissions: AdminPermissionKey[];
+  permissions?: AdminPermissionKey[];
   adminName: string;
   adminToken?: string;
   onLogout: () => void;
