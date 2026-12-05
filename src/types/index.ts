@@ -153,20 +153,6 @@ export interface TechnicalDiagnosticsSummary {
   api: ServerHealthApiMetrics;
 }
 
-export interface TechnicalPaymentOrder {
-  id: string;
-  orderCode: number;
-  gemsAmount: number;
-  status: 'PAID' | 'PENDING' | 'CANCELLED';
-  createdAt: string;
-  confirmedAt?: string | null;
-  playerId: string;
-  topUpPackId: string;
-  ageMinutes: number;
-  isExpiredWindow: boolean;
-  hasCheckoutUrl: boolean;
-}
-
 export type PlayerPresenceState = 'Online' | 'InBattle' | 'Offline';
 
 export interface OwnedUnitRecord {
@@ -549,12 +535,13 @@ export type AdminPermissionKey =
   | 'balance.manage'
   | 'rewards.view'
   | 'rewards.manage'
+  | 'events.view'
+  | 'events.manage'
   | 'shops.manage'
   | 'gacha.manage'
   | 'content.manage'
   | 'payments.view'
   | 'payments.manage'
-  | 'payments.troubleshoot'
   | 'support.chat'
   | 'security.accounts'
   | 'security.roles'

@@ -13,10 +13,8 @@ import {
   RotateCcw,
   Search,
   Server,
-  ShieldAlert,
   Swords,
   Terminal,
-  TrendingUp,
   Users,
 } from 'lucide-react';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -89,7 +87,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   role = 'Admin',
   permissions,
 }) => {
-  const isTechSupport = role === 'Technical Support' || role === 'Support';
   const canViewServerHealth = hasPermission(role, 'dashboard.view', permissions);
   const canManageSystemConfig = hasPermission(role, 'system.config', permissions);
   const canOverride = hasPermission(role, 'server.killswitch', permissions);
@@ -657,24 +654,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
         <Divider />
 
-        <VStack gap={1.5}>
-          <Button
-            href="/infrastructure"
-            variant="primary"
-            size="sm"
-            width="100%"
-            icon={<Icon icon={Network} />}
-            label="Manage Health & Game Ports"
-          />
-          <Button
-            href="/infrastructure?tab=controls"
-            variant="secondary"
-            size="sm"
-            width="100%"
-            icon={<Icon icon={ShieldAlert} />}
-            label="Emergency Controls"
-          />
-        </VStack>
+        <Button
+          href="/infrastructure"
+          variant="secondary"
+          size="sm"
+          width="100%"
+          icon={<Icon icon={Network} />}
+          label="Open Infrastructure"
+        />
       </VStack>
     </Card>
   ) : null;
@@ -800,9 +787,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       icon={<Icon icon={Crown} size="md" color="accent" />}
       title="Dashboard"
       subtitle={
-        isTechSupport
-          ? 'Online players, active matches, and server health overview.'
-          : 'Online players, PayOS revenue summary, active matches, and server status.'
+        canViewPayments
+          ? 'Online players, PayOS revenue summary, active matches, and server status.'
+          : 'Online players, active matches, and server health overview.'
       }
       meta={
         <HStack gap={2} vAlign="center" wrap="wrap">
@@ -821,25 +808,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </HStack>
       }
       actions={
-        <HStack gap={2} vAlign="center">
-          {canOpenInfra && (
-            <Button
-              href="/infrastructure"
-              variant="secondary"
-              size="md"
-              icon={<Icon icon={Server} />}
-              label="Infrastructure"
-            />
-          )}
-          <Button
-            variant="primary"
-            size="md"
-            isLoading={loading}
-            icon={<Icon icon={RotateCcw} />}
-            label="Refresh"
-            onClick={fetchRealTelemetry}
-          />
-        </HStack>
+        <IconButton
+          variant="ghost"
+          size="sm"
+          isLoading={loading}
+          icon={<Icon icon={RotateCcw} />}
+          label="Refresh dashboard"
+          tooltip="Refresh"
+          onClick={fetchRealTelemetry}
+        />
       }
       toolbar={
         <TabList value={activeView} onChange={handleTabChange} role="tablist">
@@ -902,13 +879,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                         {packsCount} Top-Up Packs • PayOS Active
                       </Text>
                     </VStack>
-                    <Button
-                      href="/payments"
-                      variant="primary"
-                      size="sm"
-                      icon={<Icon icon={TrendingUp} />}
-                      label="View Payments"
-                    />
                   </HStack>
                 </HStack>
               ) : (
@@ -936,15 +906,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                         {totalMatchesCount} Matches Recorded
                       </Text>
                     </VStack>
-                    {canOpenInfra && (
-                      <Button
-                        href="/infrastructure"
-                        variant="primary"
-                        size="sm"
-                        icon={<Icon icon={Network} />}
-                        label="Inspect Ports"
-                      />
-                    )}
                   </HStack>
                 </HStack>
               )}
@@ -1017,9 +978,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                         {activeMatchesCount} Live / {totalMatchesCount} Total
                       </Text>
                     </HStack>
-                    {canViewMatches && (
-                      <Button href="/matches" variant="ghost" size="sm" label="Inspect" />
-                    )}
                   </HStack>
                 </VStack>
               </Card>
@@ -1043,14 +1001,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       label={serverState.loginBlocked ? 'Login Blocked' : 'Auth Open'}
                       variant={serverState.loginBlocked ? 'error' : 'neutral'}
                     />
-                    {canOpenInfra && (
-                      <Button
-                        href="/infrastructure?tab=controls"
-                        variant="ghost"
-                        size="sm"
-                        label="Gates"
-                      />
-                    )}
                   </HStack>
                 </VStack>
               </Card>
@@ -1076,7 +1026,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       <Text type="supporting" size="sm" color="secondary" className="pk-tabular">
                         {totalOrdersCount} Total Orders
                       </Text>
-                      <Button href="/payments" variant="ghost" size="sm" label="View" />
                     </HStack>
                   </VStack>
                 </Card>
@@ -1103,9 +1052,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                           ? formatPortRangeLabel(gamePorts)
                           : 'Dedicated Match Servers'}
                       </Text>
-                      {canOpenInfra && (
-                        <Button href="/infrastructure" variant="ghost" size="sm" label="Ports" />
-                      )}
                     </HStack>
                   </VStack>
                 </Card>

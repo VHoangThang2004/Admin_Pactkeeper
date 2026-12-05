@@ -165,7 +165,7 @@ export const GamePortsPanel: React.FC<GamePortsPanelProps> = ({
   }, [mergedRows, filter, searchQuery]);
 
   const handleConfirmPortToggle = async (rationale: string) => {
-    if (!pendingPortToggle) return;
+    if (!pendingPortToggle || !canManagePorts) return;
     setActionLoading(true);
     setActionError(null);
     try {
@@ -190,7 +190,7 @@ export const GamePortsPanel: React.FC<GamePortsPanelProps> = ({
   };
 
   const handleConfirmForceStop = async (rationale: string) => {
-    if (!pendingForceStop) return;
+    if (!pendingForceStop || !canForceStop) return;
     setActionLoading(true);
     setActionError(null);
     try {

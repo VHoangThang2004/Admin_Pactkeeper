@@ -26,7 +26,7 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     key: 'dashboard.view',
     label: 'Dashboard & Server Health',
     group: 'Server & Infrastructure',
-    description: 'CCU, server health, database & diagnostics',
+    description: 'CCU, server health, ports & diagnostics',
     risk: 'LOW',
   },
   {
@@ -40,7 +40,7 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     key: 'system.config',
     label: 'System Configuration',
     group: 'Server & Infrastructure',
-    description: 'Maintenance, limits & feature flags',
+    description: 'Maintenance, game ports, limits & flags',
     risk: 'CRITICAL',
   },
   {
@@ -107,6 +107,20 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     risk: 'HIGH',
   },
   {
+    key: 'events.view',
+    label: 'View Live Events',
+    group: 'Game Content & Economy',
+    description: 'View live events, schedules & cycles',
+    risk: 'LOW',
+  },
+  {
+    key: 'events.manage',
+    label: 'Manage Live Events',
+    group: 'Game Content & Economy',
+    description: 'Activate, re-cycle & turn off events',
+    risk: 'HIGH',
+  },
+  {
     key: 'shops.manage',
     label: 'Manage Gem Shops',
     group: 'Game Content & Economy',
@@ -138,21 +152,14 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     key: 'payments.manage',
     label: 'Manage Top-Up Packs',
     group: 'Payments & Top-Up',
-    description: 'Create, edit & toggle packs',
+    description: 'Create, delete & toggle packs',
     risk: 'HIGH',
   },
   {
-    key: 'payments.troubleshoot',
-    label: 'Troubleshoot PayOS Orders',
-    group: 'Payments & Top-Up',
-    description: 'Re-sync & cancel stuck orders',
-    risk: 'MEDIUM',
-  },
-  {
     key: 'support.chat',
-    label: 'Live Support Chat',
+    label: 'Live Support Desk (Chat & Tickets)',
     group: 'Support',
-    description: 'Reply to player support tickets',
+    description: 'Reply to live chat & resolve tickets',
     risk: 'LOW',
   },
   {
@@ -179,6 +186,18 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
 ];
 
 const ALL_PERMISSIONS: AdminPermissionKey[] = PERMISSION_CATALOG.map((p) => p.key);
+const VALID_PERMISSION_SET = new Set<string>(ALL_PERMISSIONS);
+
+export function sanitizePermissions(raw: unknown): AdminPermissionKey[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<AdminPermissionKey>();
+  for (const item of raw) {
+    if (typeof item === 'string' && VALID_PERMISSION_SET.has(item)) {
+      seen.add(item as AdminPermissionKey);
+    }
+  }
+  return Array.from(seen);
+}
 
 export const ADMIN_EXCLUSIVE_PERMISSIONS: AdminPermissionKey[] = [
   'security.accounts',
@@ -222,7 +241,6 @@ export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
       'server.killswitch',
       'matches.view',
       'matches.logs',
-      'payments.troubleshoot',
       'support.chat',
     ],
     isSystemDefault: true,
@@ -263,8 +281,10 @@ export function hasPermission(
     return lower === 'admin';
   }
 
-  // All other permissions are configurable for Admin, Moderator, and Technical Support
-  if (explicitPermissions && explicitPermissions.length > 0) {
+  // All other permissions are configurable for Admin, Moderator, and Technical Support.
+  // When explicitPermissions is provided (including an empty array []), enforce it strictly;
+  // only fall back to default role permissions when explicitPermissions is null/undefined.
+  if (explicitPermissions != null) {
     return explicitPermissions.includes(permission);
   }
   return resolveDefaultRolePermissions(role).includes(permission);
@@ -287,13 +307,13 @@ const LANDING_ROUTE_ORDER: Array<{ path: string; permissions: AdminPermissionKey
   { path: '/rewards', permissions: ['rewards.view', 'rewards.manage'] },
   {
     path: '/events',
-    permissions: ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
+    permissions: ['events.view', 'events.manage'],
   },
   { path: '/shops', permissions: ['shops.manage'] },
   { path: '/support', permissions: ['support.chat'] },
   { path: '/gacha', permissions: ['gacha.manage'] },
   { path: '/content', permissions: ['content.manage'] },
-  { path: '/payments', permissions: ['payments.view', 'payments.troubleshoot'] },
+  { path: '/payments', permissions: ['payments.view'] },
   { path: '/top-up', permissions: ['payments.manage'] },
   { path: '/security', permissions: ['security.accounts', 'security.roles', 'security.audit'] },
 ];

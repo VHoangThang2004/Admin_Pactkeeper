@@ -7,13 +7,13 @@ import { Button } from '@astryxdesign/core/Button';
 import { DropdownMenu, type DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
-import { IconButton } from '@astryxdesign/core/IconButton';
 import {
   Clock,
   ExternalLink,
   KeyRound,
   LogOut,
   Moon,
+  Presentation,
   Rows2,
   Rows3,
   Search,
@@ -31,7 +31,7 @@ import { CommandPalette } from './ui/CommandPalette';
 
 interface HeaderProps {
   role: string;
-  permissions: AdminPermissionKey[];
+  permissions?: AdminPermissionKey[];
   adminName: string;
   adminToken?: string;
   onLogout: () => void;
@@ -71,7 +71,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const navigate = useNavigate();
   const { mode, toggleMode } = useThemeMode();
-  const { density, toggleDensity } = useWorkspacePrefs();
+  const { density, toggleDensity, demoStepperOpen, toggleDemoStepper } = useWorkspacePrefs();
   const isDevEnv = import.meta.env.DEV;
 
   const [serverTime, setServerTime] = useState<string>(() => formatServerTimeUtc7(new Date()));
@@ -99,7 +99,8 @@ export const Header: React.FC<HeaderProps> = ({
   const roleMeta = getRoleMeta(role);
   const canSecurity =
     hasPermission(role, 'security.accounts', permissions) ||
-    hasPermission(role, 'security.roles', permissions);
+    hasPermission(role, 'security.roles', permissions) ||
+    hasPermission(role, 'security.audit', permissions);
 
   const accountMenuItems: DropdownMenuOption[] = [
     {
@@ -120,6 +121,33 @@ export const Header: React.FC<HeaderProps> = ({
           } satisfies DropdownMenuOption,
         ]
       : []),
+    { type: 'divider' },
+    {
+      id: 'demo-stepper',
+      label: demoStepperOpen ? 'Hide Demo Stepper' : 'Show Demo Stepper',
+      description: 'Quick Prev/Next bar for live demos (Alt+←/→)',
+      icon: Presentation,
+      onClick: toggleDemoStepper,
+    },
+    {
+      id: 'toggle-density',
+      label: density === 'compact' ? 'Density: Compact → Comfortable' : 'Density: Comfortable → Compact',
+      icon: density === 'compact' ? Rows3 : Rows2,
+      onClick: toggleDensity,
+    },
+    {
+      id: 'toggle-theme',
+      label: mode === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode',
+      icon: mode === 'light' ? Moon : Sun,
+      onClick: toggleMode,
+    },
+    {
+      id: 'topup-portal',
+      label: 'Open Top-Up Portal',
+      description: 'Opens player web storefront in new tab',
+      icon: ExternalLink,
+      onClick: () => window.open(WEB_TOPUP_URL, '_blank', 'noopener,noreferrer'),
+    },
     { type: 'divider' },
     {
       id: 'sign-out',
@@ -171,36 +199,6 @@ export const Header: React.FC<HeaderProps> = ({
               <Clock className="w-3.5 h-3.5 opacity-75" />
               <span className="pk-tabular">{serverTime}</span>
             </div>
-
-            <div className="hidden lg:block">
-              <Button
-                variant="ghost"
-                size="sm"
-                label="Top-Up Portal"
-                href={WEB_TOPUP_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                icon={<Icon icon={ExternalLink} />}
-              />
-            </div>
-
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label={density === 'compact' ? 'Switch to comfortable density' : 'Switch to compact density'}
-              tooltip={density === 'compact' ? 'Density: Compact' : 'Density: Comfortable'}
-              icon={<Icon icon={density === 'compact' ? Rows3 : Rows2} />}
-              onClick={toggleDensity}
-            />
-
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label={mode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-              tooltip={mode === 'light' ? 'Dark Mode' : 'Light Mode'}
-              icon={<Icon icon={mode === 'light' ? Moon : Sun} />}
-              onClick={toggleMode}
-            />
 
             <DropdownMenu
               placement="below"

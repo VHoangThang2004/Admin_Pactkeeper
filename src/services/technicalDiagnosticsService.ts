@@ -4,7 +4,6 @@ import type {
   TechnicalDiagnosticEvent,
   TechnicalDiagnosticSeverity,
   TechnicalDiagnosticsSummary,
-  TechnicalPaymentOrder,
 } from '../types';
 
 export interface DiagnosticEventQuery {
@@ -43,18 +42,4 @@ export async function forceStopSingleMatch(
     reason: reason?.trim() || undefined,
   });
   return res.data;
-}
-
-export async function fetchTechnicalPaymentIssues(options?: {
-  status?: 'ALL' | 'ISSUES' | 'PENDING' | 'CANCELLED' | 'PAID';
-  search?: string;
-  limit?: number;
-}): Promise<TechnicalPaymentOrder[]> {
-  const params = new URLSearchParams();
-  if (options?.status && options.status !== 'ALL') params.set('status', options.status);
-  if (options?.search?.trim()) params.set('search', options.search.trim());
-  if (options?.limit !== undefined) params.set('limit', String(options.limit));
-  const qs = params.toString();
-  const res = await adminClient.get(`/payment/technical/issues${qs ? `?${qs}` : ''}`);
-  return Array.isArray(res.data) ? (res.data as TechnicalPaymentOrder[]) : [];
 }

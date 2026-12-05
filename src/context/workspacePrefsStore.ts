@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { NavLayoutConfig } from '../utils/navLayout';
 
 export type WorkspaceDensity = 'comfortable' | 'compact';
 
@@ -9,6 +10,12 @@ export interface WorkspacePrefsContextValue {
   ambientFx: boolean;
   setAmbientFx: (next: boolean) => void;
   toggleAmbientFx: () => void;
+  navLayout: NavLayoutConfig;
+  setNavLayout: (updater: NavLayoutConfig | ((prev: NavLayoutConfig) => NavLayoutConfig)) => void;
+  resetNavLayout: () => void;
+  demoStepperOpen: boolean;
+  setDemoStepperOpen: (next: boolean) => void;
+  toggleDemoStepper: () => void;
 }
 
 export const WorkspacePrefsContext = createContext<WorkspacePrefsContextValue | null>(null);

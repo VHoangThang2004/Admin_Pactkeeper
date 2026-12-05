@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ChevronRight,
-  Edit2,
   ExternalLink,
   Gem,
   Package,
@@ -101,7 +100,7 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
   const canManagePacks = hasPermission(role, 'payments.manage', permissions);
   const canViewEvents = hasAnyPermission(
     role,
-    ['rewards.view', 'rewards.manage', 'content.manage', 'system.config'],
+    ['events.view', 'events.manage'],
     permissions,
   );
   const navigate = useNavigate();
@@ -115,9 +114,8 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
   const [togglingPackId, setTogglingPackId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; status: 'success' | 'error' } | null>(null);
 
-  // Create / Edit / Delete Top-Up Pack state
+  // Create / Delete Top-Up Pack state
   const [isPackModalOpen, setIsPackModalOpen] = useState(false);
-  const [editingPack, setEditingPack] = useState<TopUpPackDto | null>(null);
   const [packName, setPackName] = useState('');
   const [packPriceVnd, setPackPriceVnd] = useState<number>(20000);
   const [packGemsAmount, setPackGemsAmount] = useState<number>(300);
@@ -234,7 +232,7 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
   };
 
   const openCreatePackDialog = async () => {
-    setEditingPack(null);
+    if (!canManagePacks) return;
     setPackName('');
     setPackPriceVnd(20000);
     setPackGemsAmount(300);
@@ -247,21 +245,7 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
     await ensureCatalogDefinitionsLoaded();
   };
 
-  const openEditPackDialog = async (pack: TopUpPackDto) => {
-    setEditingPack(pack);
-    setPackName(pack.name || '');
-    setPackPriceVnd(pack.priceVnd ?? 0);
-    setPackGemsAmount(pack.gemsAmount ?? 0);
-    setPackIsAvailable(Boolean(pack.isAvailable));
-    setSelectedUnitIds(pack.unitDefinitionIds ?? []);
-    setSelectedWeaponIds(pack.weaponDefinitionIds ?? []);
-    setSelectedTrinketIds(pack.trinketDefinitionIds ?? []);
-    setPackModalError(null);
-    setIsPackModalOpen(true);
-    await ensureCatalogDefinitionsLoaded();
-  };
-
-  const handleSavePack = async () => {
+  const handleCreatePack = async () => {
     if (!canManagePacks) return;
     const trimmedName = packName.trim();
     if (!trimmedName) {
@@ -290,82 +274,27 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
     };
 
     try {
-      if (editingPack) {
-        try {
-          await adminClient.put(`/topuppack/${editingPack.id}`, payload);
-        } catch (putErr: any) {
-          const status = putErr?.response?.status;
-          const sameCoreFields =
-            trimmedName === editingPack.name &&
-            payload.priceVnd === editingPack.priceVnd &&
-            payload.gemsAmount === editingPack.gemsAmount &&
-            JSON.stringify(selectedUnitIds) ===
-              JSON.stringify(editingPack.unitDefinitionIds ?? []) &&
-            JSON.stringify(selectedWeaponIds) ===
-              JSON.stringify(editingPack.weaponDefinitionIds ?? []) &&
-            JSON.stringify(selectedTrinketIds) ===
-              JSON.stringify(editingPack.trinketDefinitionIds ?? []);
-
-          if (
-            (status === 404 || status === 405) &&
-            sameCoreFields &&
-            packIsAvailable !== editingPack.isAvailable
-          ) {
-            await adminClient.patch(`/topuppack/${editingPack.id}/availability`, {
-              isAvailable: packIsAvailable,
-            });
-          } else {
-            throw putErr;
-          }
-        }
-
-        void recordAuditEvent({
-          action: 'TOPUP_PACK_UPDATED',
-          category: 'PAYMENT',
-          severity: 'HIGH',
-          targetType: 'TopUpPack',
-          targetId: editingPack.id,
-          targetLabel: trimmedName,
-          beforeState: {
-            name: editingPack.name,
-            priceVnd: editingPack.priceVnd,
-            gemsAmount: editingPack.gemsAmount,
-            isAvailable: editingPack.isAvailable,
-          },
-          afterState: payload,
+      const res = await adminClient.post('/topuppack', payload);
+      const created = res.data as TopUpPackDto;
+      if (!packIsAvailable && created?.id) {
+        await adminClient.patch(`/topuppack/${created.id}/availability`, {
+          isAvailable: false,
         });
-        setIsPackModalOpen(false);
-        setEditingPack(null);
-        showNotice(`Updated Top-Up Pack "${trimmedName}".`);
-      } else {
-        const res = await adminClient.post('/topuppack', payload);
-        const created = res.data as TopUpPackDto;
-        if (!packIsAvailable && created?.id) {
-          await adminClient.patch(`/topuppack/${created.id}/availability`, {
-            isAvailable: false,
-          });
-        }
-        void recordAuditEvent({
-          action: 'TOPUP_PACK_CREATED',
-          category: 'PAYMENT',
-          severity: 'HIGH',
-          targetType: 'TopUpPack',
-          targetId: created?.id,
-          targetLabel: trimmedName,
-          afterState: payload,
-        });
-        setIsPackModalOpen(false);
-        showNotice(`Created new Top-Up Pack "${trimmedName}" (${formatVnd(payload.priceVnd)}).`);
       }
+      void recordAuditEvent({
+        action: 'TOPUP_PACK_CREATED',
+        category: 'PAYMENT',
+        severity: 'HIGH',
+        targetType: 'TopUpPack',
+        targetId: created?.id,
+        targetLabel: trimmedName,
+        afterState: payload,
+      });
+      setIsPackModalOpen(false);
+      showNotice(`Created new Top-Up Pack "${trimmedName}" (${formatVnd(payload.priceVnd)}).`);
       await handleRefresh(true);
     } catch (err: any) {
-      const status = err?.response?.status;
-      setPackModalError(
-        editingPack && (status === 404 || status === 405)
-          ? 'Updating Top-Up Packs is currently unavailable on the server.'
-          : err.response?.data?.message ||
-              (editingPack ? 'Failed to update Top-Up Pack.' : 'Failed to create Top-Up Pack.'),
-      );
+      setPackModalError(err.response?.data?.message || 'Failed to create Top-Up Pack.');
     } finally {
       setSavingPack(false);
     }
@@ -620,29 +549,18 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
                           <StackItem size="static">
                             <HStack gap={1.5} vAlign="center">
                               {canManagePacks && (
-                                <>
-                                  <IconButton
-                                    label={`Edit ${pack.name}`}
-                                    tooltip="Edit Pack"
-                                    variant="secondary"
-                                    size="sm"
-                                    icon={<Icon icon={Edit2} />}
-                                    isDisabled={togglingPackId !== null || deletingPack}
-                                    onClick={() => void openEditPackDialog(pack)}
-                                  />
-                                  <IconButton
-                                    label={`Delete ${pack.name}`}
-                                    tooltip="Delete Pack"
-                                    variant="ghost"
-                                    size="sm"
-                                    icon={<Icon icon={Trash2} color="error" />}
-                                    isDisabled={togglingPackId !== null || deletingPack}
-                                    onClick={() => {
-                                      setDeletePackError(null);
-                                      setPendingDeletePack(pack);
-                                    }}
-                                  />
-                                </>
+                                <IconButton
+                                  label={`Delete ${pack.name}`}
+                                  tooltip="Delete Pack"
+                                  variant="ghost"
+                                  size="sm"
+                                  icon={<Icon icon={Trash2} color="error" />}
+                                  isDisabled={togglingPackId !== null || deletingPack}
+                                  onClick={() => {
+                                    setDeletePackError(null);
+                                    setPendingDeletePack(pack);
+                                  }}
+                                />
                               )}
                               <Button
                                 label={
@@ -672,13 +590,12 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
         </Card>
       </VStack>
 
-      {/* Create / Edit Top-Up Pack Dialog */}
+      {/* Create Top-Up Pack Dialog */}
       <Dialog
         isOpen={isPackModalOpen}
         onOpenChange={(open) => {
           if (!open && !savingPack) {
             setIsPackModalOpen(false);
-            setEditingPack(null);
             setPackModalError(null);
           }
         }}
@@ -690,17 +607,12 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
         <div className="flex flex-col flex-1 min-h-0 gap-4">
           <div className="shrink-0">
             <DialogHeader
-              title={editingPack ? `EDIT TOP-UP PACK — ${editingPack.name}` : 'CREATE TOP-UP PACK'}
-              subtitle={
-                editingPack
-                  ? 'Modify pack pricing, gem amount, availability, or bundled rewards.'
-                  : 'Create a new gem package or hero/equipment bundle for the storefront.'
-              }
+              title="CREATE TOP-UP PACK"
+              subtitle="Create a new gem package or hero/equipment bundle for the storefront."
               startContent={<Icon icon={Package} size="md" color="accent" />}
               onOpenChange={(open) => {
                 if (!open && !savingPack) {
                   setIsPackModalOpen(false);
-                  setEditingPack(null);
                   setPackModalError(null);
                 }
               }}
@@ -711,7 +623,7 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
               {packModalError && (
                 <Banner
                   status="error"
-                  title={editingPack ? 'Update Failed' : 'Creation Failed'}
+                  title="Creation Failed"
                   description={packModalError}
                 />
               )}
@@ -868,16 +780,15 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
                 isDisabled={savingPack}
                 onClick={() => {
                   setIsPackModalOpen(false);
-                  setEditingPack(null);
                   setPackModalError(null);
                 }}
               />
               <Button
                 variant="primary"
-                label={editingPack ? 'Save Pack Changes' : 'Create Pack'}
-                icon={editingPack ? <Edit2 size={14} /> : <Plus size={14} />}
+                label="Create Pack"
+                icon={<Plus size={14} />}
                 isLoading={savingPack}
-                onClick={() => void handleSavePack()}
+                onClick={() => void handleCreatePack()}
               />
             </HStack>
           </div>

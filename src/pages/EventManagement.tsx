@@ -40,18 +40,12 @@ import {
   getEventCatalogMeta,
 } from '../services/gameEventService';
 import type { AdminEventConfigDto, AdminPermissionKey, CounselRole } from '../types';
-import { hasAnyPermission, hasPermission } from '../utils/permissions';
+import { hasPermission } from '../utils/permissions';
 
 interface EventManagementProps {
   role: CounselRole | string;
-  permissions: AdminPermissionKey[];
+  permissions?: AdminPermissionKey[];
 }
-
-const TIMED_MANAGE_PERMS: AdminPermissionKey[] = [
-  'rewards.manage',
-  'content.manage',
-  'system.config',
-];
 
 const DURATION_PRESETS: Record<string, number[]> = {
   login_7_days: [7, 14, 20, 30],
@@ -102,7 +96,7 @@ function getStatusBadge(
 
 export const EventManagement: React.FC<EventManagementProps> = ({ role, permissions }) => {
   const navigate = useNavigate();
-  const canManage = hasAnyPermission(role, TIMED_MANAGE_PERMS, permissions);
+  const canManage = hasPermission(role, 'events.manage', permissions);
   const canViewPayments = hasPermission(role, 'payments.view', permissions);
 
   const [events, setEvents] = useState<AdminEventConfigDto[]>([]);
@@ -257,6 +251,7 @@ export const EventManagement: React.FC<EventManagementProps> = ({ role, permissi
   }, [events, timedEvents.length, oneTimeEvents.length, getLiveRemaining]);
 
   const openActivateDialog = (ev: AdminEventConfigDto) => {
+    if (!canManage) return;
     const fallbackDays = ev.eventKey === 'x2_first_topup' ? 200 : 20;
     setActivateTarget(ev);
     setDurationDays(ev.defaultDurationDays > 0 ? ev.defaultDurationDays : fallbackDays);
@@ -266,7 +261,7 @@ export const EventManagement: React.FC<EventManagementProps> = ({ role, permissi
 
   const handleConfirmActivateTimed = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activateTarget) return;
+    if (!activateTarget || !canManage) return;
 
     const days = durationDays !== null && durationDays > 0 ? Math.floor(durationDays) : null;
     if (!days || days < 1) {
@@ -337,7 +332,7 @@ export const EventManagement: React.FC<EventManagementProps> = ({ role, permissi
   };
 
   const handleConfirmSensitiveToggle = async (rationale: string) => {
-    if (!pendingToggle) return;
+    if (!pendingToggle || !canManage) return;
     const { event, action } = pendingToggle;
     const beforeState = {
       isEnabled: event.isEnabled,
