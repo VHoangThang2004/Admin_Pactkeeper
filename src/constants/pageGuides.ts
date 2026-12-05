@@ -447,13 +447,6 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
         description:
           'Enable or hide packs on the Web Top-Up Store immediately without affecting historical payment records.',
       },
-      {
-        badge: 'STEP 4 · PROMOTIONS',
-        badgeVariant: 'success',
-        title: 'Monitor X2 First Top-Up',
-        description:
-          'Check live X2 First Top-Up cycle status at the top of the page or jump to Events to schedule a new bonus cycle.',
-      },
     ],
   },
   '/security': {
