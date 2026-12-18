@@ -805,7 +805,8 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       {
         key: 'actions',
         header: 'Action',
-        width: pixel(145),
+        width: pixel(168),
+        align: 'end',
         renderCell: (row) => {
           const isSkill = row.entityType === 'skill';
           if (isSkill) {

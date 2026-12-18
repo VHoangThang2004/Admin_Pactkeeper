@@ -35,6 +35,7 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Icon } from '@astryxdesign/core/Icon';
+import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { Selector, type SelectorOptionData } from '@astryxdesign/core/Selector';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Table, pixel, proportional, type TableColumn } from '@astryxdesign/core/Table';
@@ -73,17 +74,27 @@ function formatDateTime(iso?: string): string {
   if (!iso) return '—';
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleString();
+  return parsed.toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 function formatShortWindow(start?: string, end?: string): string {
-  const fmt = (iso?: string) => {
+  const fmtDate = (iso?: string) => {
     if (!iso) return 'Start';
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso;
-    return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    return d.toLocaleDateString('vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
   };
-  return `${fmt(start)} → ${fmt(end)}`;
+  return `${fmtDate(start)} → ${fmtDate(end)}`;
 }
 
 function getTriggerBadge(trigger: string): { label: string; variant: BadgeVariant } {
@@ -467,7 +478,7 @@ export const BalanceVersionComparePanel: React.FC<BalanceVersionComparePanelProp
       {
         key: 'status',
         header: 'Balance Impact',
-        width: pixel(155),
+        width: pixel(175),
         renderCell: (row) => {
           const badge = getOutlierTransitionBadge(row.outlierStatus);
           const icon =
@@ -495,12 +506,12 @@ export const BalanceVersionComparePanel: React.FC<BalanceVersionComparePanelProp
       {
         key: 'version',
         header: 'Version & Label',
-        width: proportional(1.6, { minWidth: 230 }),
+        width: proportional(1.65, { minWidth: 260 }),
         renderCell: (row) => {
           const trig = getTriggerBadge(row.triggerType);
           return (
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex flex-col items-start gap-1 text-left">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <Badge label={`v${row.patchVersion}`} variant="yellow" />
                 <Badge label={trig.label} variant={trig.variant} />
               </div>
@@ -514,13 +525,13 @@ export const BalanceVersionComparePanel: React.FC<BalanceVersionComparePanelProp
       {
         key: 'window',
         header: 'Captured Window',
-        width: proportional(1.5, { minWidth: 220 }),
+        width: proportional(1.25, { minWidth: 215 }),
         renderCell: (row) => (
-          <div className="flex flex-col leading-tight">
-            <Text type="code" size="sm" hasTabularNumbers>
+          <div className="flex flex-col items-start gap-0.5 text-left leading-snug">
+            <Text type="code" size="sm" weight="medium" hasTabularNumbers>
               {formatShortWindow(row.windowStartUtc, row.windowEndUtc)}
             </Text>
-            <Text size="sm" color="secondary">
+            <Text size="sm" color="secondary" hasTabularNumbers>
               Mode: {row.mode} · Saved {formatDateTime(row.createdAt)}
             </Text>
           </div>
@@ -529,65 +540,76 @@ export const BalanceVersionComparePanel: React.FC<BalanceVersionComparePanelProp
       {
         key: 'stats',
         header: 'Sample / Outliers',
-        width: proportional(0.9, { minWidth: 140 }),
+        width: pixel(155),
         renderCell: (row) => (
-          <div className="flex items-center gap-2 whitespace-nowrap">
-            <Text size="sm" weight="medium" hasTabularNumbers>
-              {row.totalMatches} matches
+          <div className="flex flex-col items-start gap-1 whitespace-nowrap">
+            <Text size="sm" weight="semibold" hasTabularNumbers>
+              {row.totalMatches} {row.totalMatches === 1 ? 'match' : 'matches'}
             </Text>
             <Badge
-              label={`${row.outlierCount} outliers`}
+              label={`${row.outlierCount} ${row.outlierCount === 1 ? 'outlier' : 'outliers'}`}
               variant={row.outlierCount > 0 ? 'error' : 'success'}
             />
           </div>
         ),
       },
       {
-        key: 'author',
-        header: 'Created By',
-        width: pixel(120),
-        renderCell: (row) => (
-          <Text size="sm" color="secondary">
-            {row.createdBy}
-          </Text>
-        ),
-      },
-      {
         key: 'actions',
-        header: 'Actions',
-        width: pixel(260),
-        renderCell: (row) => (
-          <HStack gap={1} vAlign="center" hAlign="end">
-            <Button
-              variant={effectiveBaseId === row.id ? 'primary' : 'secondary'}
-              size="sm"
-              label="Base"
-              onClick={() => setBaseSnapshotId(row.id)}
-            />
-            <Button
-              variant={effectiveTarget === row.id ? 'primary' : 'secondary'}
-              size="sm"
-              label="Target"
-              onClick={() => setTargetSelection(row.id)}
-            />
-            <Button
-              variant="ghost"
-              size="sm"
-              label="CSV"
-              icon={<Icon icon={Download} />}
-              onClick={() => void handleExportSnapshotCsv(row)}
-            />
-            {canManageBalance && (
-              <Button
-                variant="ghost"
-                size="sm"
-                label="Delete"
-                icon={<Icon icon={Trash2} />}
-                onClick={() => setPendingDelete(row)}
-              />
-            )}
-          </HStack>
-        ),
+        header: 'Compare & Actions',
+        width: pixel(290),
+        align: 'end',
+        renderCell: (row) => {
+          const isBase = effectiveBaseId === row.id;
+          const isTarget = effectiveTarget === row.id;
+          const menuItems: React.ComponentProps<typeof MoreMenu>['items'] = [
+            {
+              id: 'export-csv',
+              label: 'Export CSV',
+              icon: Download,
+              onClick: () => void handleExportSnapshotCsv(row),
+            },
+          ];
+          if (canManageBalance) {
+            menuItems.push(
+              { type: 'divider' },
+              {
+                id: 'delete',
+                label: 'Delete Snapshot',
+                icon: Trash2,
+                variant: 'destructive',
+                onClick: () => setPendingDelete(row),
+              }
+            );
+          }
+          return (
+            <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+              <div className="shrink-0">
+                <Button
+                  variant={isBase ? 'primary' : 'secondary'}
+                  size="sm"
+                  label={isBase ? 'Base ✓' : 'Set Base'}
+                  onClick={() => setBaseSnapshotId(row.id)}
+                />
+              </div>
+              <div className="shrink-0">
+                <Button
+                  variant={isTarget ? 'primary' : 'secondary'}
+                  size="sm"
+                  label={isTarget ? 'Target ✓' : 'Set Target'}
+                  onClick={() => setTargetSelection(row.id)}
+                />
+              </div>
+              <div className="shrink-0">
+                <MoreMenu
+                  size="sm"
+                  variant="ghost"
+                  label={`More actions for v${row.patchVersion}`}
+                  items={menuItems}
+                />
+              </div>
+            </div>
+          );
+        },
       },
     ],
     [effectiveBaseId, effectiveTarget, canManageBalance, handleExportSnapshotCsv]
@@ -894,7 +916,7 @@ export const BalanceVersionComparePanel: React.FC<BalanceVersionComparePanelProp
             />
           ) : (
             <div className="pk-scrollable-panel pk-sticky-table rounded-lg border border-[var(--color-border-subtle)]">
-              <div className="min-w-[1020px]">
+              <div className="min-w-[940px]">
                 <Table
                   data={snapshotRows}
                   columns={snapshotColumns}
