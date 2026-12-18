@@ -645,6 +645,32 @@ export type BalanceEntityType = 'unit' | 'weapon' | 'trinket' | 'skill';
 
 export type BalanceModeFilter = 'ALL' | 'PVP' | 'RANKED' | 'FRIENDLY';
 
+export type BalanceTimeWindowPreset =
+  | 'SINCE_LAST_UPDATE'
+  | '7D'
+  | '14D'
+  | '30D'
+  | 'CUSTOM'
+  | 'ALL_TIME';
+
+export type BalanceWindowScope =
+  | 'SINCE_LAST_UPDATE'
+  | 'VERSION_WINDOW'
+  | 'CUSTOM_RANGE'
+  | 'ALL_TIME';
+
+export type BalanceSnapshotTriggerType =
+  | 'AUTO_ON_VERSION_PUBLISH'
+  | 'BACKFILL_HISTORY'
+  | 'MANUAL'
+  | 'HOTFIX_BASELINE';
+
+export type BalanceOutlierTransition =
+  | 'RESOLVED'
+  | 'PERSISTING'
+  | 'NEW_OUTLIER'
+  | 'BALANCED';
+
 export interface BalanceTelemetryMetric {
   entityType: BalanceEntityType;
   entityId: string;
@@ -668,10 +694,27 @@ export interface BalanceTelemetryResponse {
   mode: string;
   totalMatches: number;
   generatedAt: string;
+  activeVersion?: string;
+  activeVersionUpdatedAt?: string;
+  balanceWindowStartUtc?: string;
+  balanceBaselineNote?: string;
+  appliedFromDate?: string;
+  appliedToDate?: string;
+  windowScope?: BalanceWindowScope;
   units: BalanceTelemetryMetric[];
   weapons: BalanceTelemetryMetric[];
   trinkets: BalanceTelemetryMetric[];
   skills: BalanceTelemetryMetric[];
+}
+
+export interface GameVersionReleaseEntry {
+  version: string;
+  fileName: string;
+  fileSizeLabel: string;
+  downloadUrl: string;
+  releasedAtUtc: string;
+  endedAtUtc?: string;
+  patchNotes: string;
 }
 
 export interface GameVersionConfig {
@@ -680,7 +723,12 @@ export interface GameVersionConfig {
   downloadUrl: string;
   patchNotes: string;
   updatedAt?: string;
+  balanceWindowStartUtc?: string;
+  balanceBaselineNote?: string;
+  archivedSnapshotId?: string;
+  archivedPatchVersion?: string;
   updatedBy?: string;
+  releaseHistory?: GameVersionReleaseEntry[];
 }
 
 export interface UpdateGameVersionPayload {
@@ -688,6 +736,88 @@ export interface UpdateGameVersionPayload {
   minSupportedVersion: string;
   downloadUrl: string;
   patchNotes: string;
+  snapshotPreviousVersion?: boolean;
+}
+
+export interface CreateBalanceSnapshotPayload {
+  patchVersion?: string;
+  label?: string;
+  mode?: string;
+  fromDate?: string;
+  toDate?: string;
+  sinceLastUpdate?: boolean;
+  resetBalanceBaseline?: boolean;
+  patchNotes?: string;
+}
+
+export interface BalanceSnapshotSummary {
+  id: string;
+  patchVersion: string;
+  label: string;
+  mode: string;
+  windowStartUtc?: string;
+  windowEndUtc: string;
+  triggerType: BalanceSnapshotTriggerType | string;
+  patchNotes?: string;
+  totalMatches: number;
+  outlierCount: number;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface BalanceSnapshotDetail extends BalanceSnapshotSummary {
+  units: BalanceTelemetryMetric[];
+  weapons: BalanceTelemetryMetric[];
+  trinkets: BalanceTelemetryMetric[];
+  skills: BalanceTelemetryMetric[];
+}
+
+export interface BalanceComparisonEndpoint {
+  source: 'SNAPSHOT' | 'LIVE_CURRENT' | string;
+  snapshotId?: string;
+  patchVersion: string;
+  label: string;
+  windowStartUtc?: string;
+  windowEndUtc?: string;
+  totalMatches: number;
+  outlierCount: number;
+}
+
+export interface BalanceComparisonItem {
+  id: number;
+  name: string;
+  category: string;
+  basePickCount: number;
+  targetPickCount: number;
+  basePickRate: number;
+  targetPickRate: number;
+  pickRateDelta: number;
+  baseWinRate: number;
+  targetWinRate: number;
+  winRateDelta: number;
+  baseAvgDamage: number;
+  targetAvgDamage: number;
+  avgDamageDelta: number;
+  baseIsOutlier: boolean;
+  targetIsOutlier: boolean;
+  outlierStatus: BalanceOutlierTransition;
+}
+
+export interface BalanceComparisonSummary {
+  outliersResolved: number;
+  outliersPersisting: number;
+  newOutliers: number;
+  matchVolumeDelta: number;
+}
+
+export interface BalanceComparisonResponse {
+  base: BalanceComparisonEndpoint;
+  target: BalanceComparisonEndpoint;
+  summary: BalanceComparisonSummary;
+  units: BalanceComparisonItem[];
+  weapons: BalanceComparisonItem[];
+  trinkets: BalanceComparisonItem[];
+  skills: BalanceComparisonItem[];
 }
 
 export type RewardActionType =

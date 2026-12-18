@@ -189,25 +189,25 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
     tagVariant: 'purple',
     steps: [
       {
-        badge: 'STEP 1 · METRICS',
+        badge: 'STEP 1 · POST-UPDATE WINDOW',
         badgeVariant: 'neutral',
-        title: 'Review Match Winrates',
+        title: 'Analyze Bounded Version Telemetry',
         description:
-          'Check winrate, pickrate, and average damage across Units, Weapons, Trinkets, and Skills. Outliers (≥60% or ≤40%) are highlighted automatically.',
+          'Telemetry defaults to the active version since the latest game update (or hotfix baseline). Switch to 7d/14d/30d, Custom Date Range, or All Time whenever needed.',
       },
       {
-        badge: 'STEP 2A · LIVE STATS',
+        badge: 'STEP 2 · SNAPSHOTS & COMPARE',
         badgeVariant: 'cyan',
-        title: 'Adjust Stats in Game Content',
+        title: 'Save & Compare Version Snapshots',
         description:
-          'Click "Edit Stats" on any Unit, Weapon, or Trinket to tune balance numbers. Updates apply to the next match without a game update.',
+          'Save version snapshots (or reset baseline after DB stat hotfixes) and compare Base vs Target or Live Current versions to verify resolved and new outliers.',
       },
       {
-        badge: 'STEP 2B · RELEASE',
+        badge: 'STEP 3 · RELEASE & ROLLOVER',
         badgeVariant: 'yellow',
-        title: 'Publish a New Game Version',
+        title: 'Publish Version & Auto-Archive',
         description:
-          'After releasing a new game build, update the latest version, minimum supported version, download link, and patch notes in Tab 2.',
+          'Publishing a new game version automatically archives the closing version snapshot and anchors Flow 5 telemetry to the new post-update timestamp.',
       },
     ],
   },
