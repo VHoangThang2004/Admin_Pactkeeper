@@ -1,140 +1,437 @@
-# PactKeeper Admin Portal (High Counsel) ⚔️👑
-
-> **Central Administration, Governance & Live Operations System** for the Tactical Strategy Role-Playing Game **PactKeeper (SRPG)**.  
-> Capstone Project | SEP490 — FPT University | Release: **v3.0.0**
-
----
-
-## 📌 1. Project Overview & Vision
-
-**PactKeeper Admin Portal (High Counsel)** is the command-and-control operations platform designed for Game Masters, System Administrators, and Technical Support Specialists managing the live service of **PactKeeper**. 
-
-The dashboard adopts a **HoYoverse AAA Gaming Portal** aesthetic (Cosmic Obsidian glassmorphism, Cinzel typography, glowing Gold/Cyan/Emerald accents, and SVG crystalline shaders) while operating on an enterprise web architecture with 100% real backend telemetry and data synchronization via RESTful APIs (.NET 9) and SignalR WebSockets.
-
-### 🌟 Core Architectural Pillars:
-1. **Server Governance & Telemetry:** Real-time visibility into Concurrent Users (CCU), active PvP matches, Netcode for GameObjects (NGO) headless dedicated servers (ports 7777–7800), and instantaneous emergency killswitches.
-2. **Unified Player Presence Engine:** Cross-service aggregation linking database records (`/player/all`), active combat sessions (`/Match/history`), Google OAuth support accounts (`/support/admin/players`), and PayOS transactions (`/payment/history`).
-3. **Role-Based Access Control (RBAC):** Strict operational segregation aligned with SRS Report 3, Context Diagrams, and Use Case specifications for **Administrators**, **Moderators**, and **Technical Support**.
-4. **Dedicated Server Diagnostics & Match Supervision:** Turn-by-turn combat replay, anti-cheat audit trails, and raw Ubuntu VPS log streaming with syntax highlighting and dynamic pagination.
-5. **Full Game Definition CMS:** In-browser CRUD manipulation for 6 core SRPG game catalogs (Heroes, Chapters/Scenes, Weapons, Trinkets, Classes, and Skills).
-6. **PayOS Financial Ledger:** Complete monetization tracking with HMAC-SHA256 signature auditing and 6-tier prismatic crystal graphics (`GemArt`).
-7. **Bidirectional SignalR Support Desk:** Real-time player ticket resolution over WebSocket connections with instant operator messaging.
+<div align="center">
+  <img src="public/logo.png" alt="PactKeeper Logo" width="96" />
+  <h1>PactKeeper Admin Portal (High Counsel)</h1>
+  <p>
+    <strong>Central Administration, Governance &amp; Live Operations System</strong> for the Tactical Strategy RPG <strong>PactKeeper (SRPG)</strong><br />
+    SEP490 — Software Engineering Capstone Project (FPT University) · Active Branch Scope: <code>develop</code>
+  </p>
+</div>
 
 ---
 
-## 🛡️ 2. Dynamic Role-Based Access Control (RBAC) Matrix
+## Visual Walkthrough & Demo Media
 
-The portal enforces **Dynamic Permission-Based RBAC** synchronized live between MongoDB (`AdminRoles`), Backend `.NET 9` (`[RequirePermission]`), and Frontend routes/controls across **3 managed staff roles** (`Admin`, `Moderator`, `Technical Support`; internal `Server` accounts are hidden from Staff Accounts):
+> Watch the animated tour below covering the core Operations, LiveOps, and Security Governance modules (12 screens). All published media has browser chrome removed and sensitive infrastructure identifiers (host IPs, server paths) redacted.
 
-- **Security & Governance (`/security` — `security.accounts`, `security.roles`, `security.audit`):** Strictly exclusive to **Admin**.
-- **All other operational modules:** Configurable dynamically in `/security` for **all 3 roles (`Admin`, `Moderator`, `Technical Support`)**, taking effect immediately on both Backend APIs and UI.
+<div align="center">
+  <img src="docs/media/admin-portal-tour.gif" alt="PactKeeper Admin Portal Animated Walkthrough" width="100%" />
+</div>
 
-| Module / Capability | Route | Default: Admin | Default: Moderator | Default: Technical Support | Primary Purpose & Guardrails |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **Command Overview, VPS Health & Technical Diagnostics** | `/` | Full Access | Configurable | Full Access | Live CCU, VPS CPU/RAM, MongoDB ping, API latency/4xx/5xx, diagnostics logs, emergency killswitches |
-| **Global System Configuration** | `/` (`Controls & System Config`) | Full Access | Configurable | Read-only (Configurable) | Maintenance banner/message, matchmaking queue/capacity limits, global feature flags (`GET /api/system/config`) |
-| **Player Directory, Story Progress & Sanctions** | `/players` | Full Access | Full Access | Configurable | Inspect profile, story progress, ranked rating deltas, units/gear, pity, warn/notify, Ban/Unban |
-| **Treasury & Full Stats Editing** | `/players` | Full Access | Configurable | Configurable | Adjust Gold/Gems, edit stats/EXP/rank, grant/revoke units, weapons, trinkets, pity & story checkpoints |
-| **Dedicated Server Diagnostics & Match Logs** | `/matches` | Full Access | View Matches (Logs Configurable) | Full Access | Unified VPS battle log viewer with combatants/mode/Story inference, unlimited log list (`50/100/200/500/All`), single-match Force Stop |
-| **Balance Analytics & Version Releases** | `/balance` | Full Access | View Telemetry | Configurable | Winrate/pickrate telemetry by patch & mode, publish latest/minimum client versions |
-| **Quests & Reward Rules** | `/rewards` | Full Access | View & Rule Tester | Configurable | Manage live quests, milestones, player action logs, and interactive Rule Tester |
-| **In-Game Gem Shops** | `/shops` | Full Access | Configurable | Configurable | Schedule and manage in-game Gem shops, item catalogs, and purchase limits |
-| **Gacha Banner Orchestration** | `/gacha` | Full Access | Configurable | Configurable | Schedule summons, pity rates, featured pools, and draw statistics |
-| **SRPG Game Content Codex (6 Catalogs)** | `/content` | Full Access | Configurable | Configurable | Full CRUD for Units, Chapters/Scenes, Weapons, Trinkets, Classes, and Skills |
-| **PayOS Treasury & Payment Diagnostics** | `/payments` | Full Finance + Storefront | Configurable | Technical Order Diagnostics (VND Hidden) | Admin: VND revenue, receipts, Top-Up Pack CRUD; Tech Support: non-financial stuck order Re-Sync/Cancel |
-| **Live Player Support Desk (SignalR)** | `/support` | Full Access | Configurable | Full Access | Real-time player chat via `/hubs/support` with image attachments and match deep links |
-| **Security & Governance** | `/security` | **Admin Exclusive** | ❌ Admin Only | ❌ Admin Only | Staff accounts (3-role scope), Dynamic RBAC Matrix, Audit Logs, and Login History |
+- **Full HD Walkthrough Video (MP4, 1280×704, crossfade transitions):** [Watch / Download `docs/media/admin-portal-tour.mp4`](docs/media/admin-portal-tour.mp4)
+- **Full-Resolution Screenshots (13 sanitized screens):** See [Visual Showcase (UI Gallery)](#visual-showcase-ui-gallery) or browse [`docs/media/screenshots/`](docs/media/screenshots/).
 
 ---
 
-## 🚀 3. Deep Feature Walkthrough
+## 1. Project Overview & System Context
 
-### 🏰 1. Realm Telemetry & Emergency Command (`/`)
-- **Unified Presence Telemetry:** Categorizes active players into `ONLINE`, `IN BATTLE` (cross-referenced to match IDs and dedicated server ports), and `OFFLINE`.
-- **Live Battle Monitoring:** Instant visibility into active PvP duels, combatant IDs, game modes, and host server allocations.
-- **Emergency Overrides (Killswitches):**
-  - **Block Player Logins:** Prevents incoming player authentication sessions (`POST /api/admin/update-login-status`).
-  - **Block Matchmaking:** Halts match finding queues while preserving active combat sessions (`POST /api/admin/update-queue-status`).
-  - **Force Stop All:** Terminates all active match servers and locks the gateway for critical maintenance (`POST /api/admin/force-stop-all`).
-  - State persistence backed by `sessionStorage` and `localStorage` to preserve override toggle states across page reloads.
+**PactKeeper Admin Portal** is the internal operations and governance web application used by **Administrators**, **Moderators**, and **Technical Support** specialists to monitor live services, moderate player accounts, operate LiveOps content, reconcile PayOS billing, and handle real-time player support for **PactKeeper**.
 
-### ⚔️ 2. Match Supervision & Server Diagnostics (`/matches`) — Screens 33 & 34
-- **Dedicated Esports & Telemetry Console:** Centralized hub for reviewing ongoing and archived PvP battles hosted on Netcode for GameObjects (NGO) instances (ports 7777–7800).
-- **Match Telemetry Quick Badges:** Live counters for Active Battles, Total Recorded Matches, Log Archives, and Dedicated VPS Status.
-- **Match Log Inspector (`MatchLogInspector.tsx`):**
-  - Direct connection to backend VPS endpoint (`GET /api/Match/{matchId}/logs`).
-  - **Dual Source Modes:** Browse logs by raw server log files (`GET /api/Match/logs/files`) or completed match history (`GET /api/Match/history`).
-  - **Chronological Sorting:** Automatic date-descending sort (newest logs at the top).
-  - **Dynamic Pagination:** Flexible display limits (50, 100, 150, 200, ... ALL) scaled to total log volume.
-  - **Syntax Parsing & Highlighting:** Color-coded classification for `ERROR` (Crimson), `WARN` (Amber), `SYSTEM` (Indigo), and `INFO` (Cyan).
-  - **Productivity Tools:** Instant substring search, level filtering, auto-refresh polling, auto-scroll to latest entry, and one-click clipboard copy.
+### System Architecture & Integration Boundaries
 
-### 👥 3. User Directory & Account Discipline (`/players`) — Screens 29 & 30
-- **Multi-Source Aggregation Engine (`playerPresenceService.ts`):** Combines database player records, active NGO match participants, support chat sessions, and PayOS orders.
-- **Display Name Resolution:** Automatically enriches database UUIDs with Google OAuth display names or sanitized traveler aliases (e.g., `Traveler #A3F9`).
-- **Disciplinary Enforcement:** One-click Ban / Unban actions with modal justification inputs (`PERMANENT`, `TEMPORARY_24H`, `TEMPORARY_7D`).
-- **Treasury Adjustment Modal (Admin-Only):** Safely grant or deduct Gold and Gems with numeric bounds checking and audit trail justification.
-- **Manual Player Lookup:** Instant ID-based query to inspect unlisted accounts directly from the database.
-
-### ✨ 4. Gacha Banner Management (`/gacha`)
-- **Active Summon Pools:** Displays live banners, schedule windows, summon costs, and currency types.
-- **Pity & Featured Roster:** Visual inspection of rate-up Heroes and Weapons with guaranteed pity thresholds (90 hard pity, 50/50 soft pity).
-- **Banner Creation Modal:** Form-driven creation of summoning events (`POST /api/gachabanner`).
-- **Status Toggle:** Instantly activate or deactivate banners via `PATCH /api/gachabanner/{id}/activate` and `/deactivate`.
-
-### 📜 5. SRPG Game Content Archives (`/content`)
-Centralized CMS for game balance and asset definitions, organized into 6 interactive catalogs with complete in-browser CRUD (Create, Read, Update, Delete) and interactive edit modals:
-1. **Heroes / Units (`/api/UnitDefinition`):** Base HP, ATK, DEF, Speed, rarity, class bindings, passive skills, and creation/edit modals.
-2. **Chapters & Scenes (`/api/ChapterConfig`):** Story progression, scene sequencing, stamina consumption, and recommended levels.
-3. **Weapons (`/api/WeaponDefinition`):** Weapon archetypes, base attack, rarity tiers, and stat modifiers (HP, SP, Speed) respecting BR-04 class restrictions.
-4. **Trinkets (`/api/TrinketDefinition`):** Defensive accessories, passive skill triggers, and equipment stats.
-5. **Classes (`/api/ClassDefinition`):** SRPG class archetypes, base movement ranges, and class skill IDs.
-6. **Skills (`/api/SkillDefinition`):** Skill library, SP casting costs, and combat effect descriptions.
-
-### 💰 6. PayOS Treasury & Transaction Ledger (`/payments`) — Screen 32
-- **Revenue Analytics:** Aggregated KPI metrics for total gross revenue (VND), successful orders, and completion percentages.
-- **Real-Time Transaction Ledger:** Searchable and filterable order log (`ALL`, `PAID`, `PENDING`, `CANCELLED`) with PayOS `orderCode`, player ID, and transaction values.
-- **Screen 32 Transaction Details Modal:** Comprehensive inspection modal featuring HMAC-SHA256 webhook signature verification badge.
-- **Top-Up Pack Catalog:** Live management of Gem packs and bundled hero gifts with instant availability toggles (`PATCH /api/topuppack/{id}/availability`).
-- **High-Fidelity GemArt:** Custom 6-tier SVG crystal art component inspired by Genshin Impact Genesis Crystals and Honkai: Star Rail Oneiric Shards.
-- **Direct Portal Shortcut:** Quick navigation link to the player-facing Web Top-Up portal (`/profile/topup`).
-
-### 💬 7. Player Support Desk (`/support`) — Screens 45 & 46
-- **Bidirectional WebSocket Engine:** Direct connection to backend ASP.NET SignalR Hub (`/hubs/support`) delivering low-latency two-way communication between players and support agents.
-- **Active Player Queue:** Prioritized roster displaying player aliases, latest message snippets, and relative timestamps.
-- **Combat Ticket Cross-Linking:** Deep link directly to `/matches?matchId=...` for instant investigation of in-battle disconnects or gameplay disputes.
-
----
-
-## 🔒 4. Security Architecture & Environment Configuration
-
-To prevent **Reconnaissance & Information Disclosure (CWE-200)**, the production repository is hardened against credential leaks:
-- Production backend hostnames, IP addresses, and private gateway ports are decoupled from source control.
-- Sensitive environment files (`.env`) and deployment rewrites (`vercel.json`) are strictly ignored by Git.
-- Administrative authentication uses scoped session tokens stored in `sessionStorage` (automatically cleared on tab closure).
-
-### 📄 Local Environment Setup
-
-#### 1. Create `.env` (Development Proxy)
-Create `.env` in the root folder of `Admin_Pactkeeper`:
-```env
-# .env (Do NOT commit to Git)
-VITE_BACKEND_TARGET=http://your-backend-host:5276
+```mermaid
+flowchart LR
+    Staff["Staff Operator\n(Admin / Moderator / Tech Support)"] --> SPA["Admin_Pactkeeper SPA\nReact 19 · TypeScript · Astryx UI"]
+    SPA -->|"HTTPS /api/* & /hubs/*"| Proxy["Reverse Proxy\nVite Dev Proxy (3001) / Vercel Edge"]
+    Proxy -->|"REST + JWT Bearer"| API["Backend_Pactkeeper\n.NET 9 API + RBAC"]
+    Proxy <-->|"SignalR WebSocket"| Hubs["SignalR Hubs\nLobbyHub · SupportHub"]
+    API <--> DB[("MongoDB\nGameInventoryDb & GridFS")]
+    API <--> PayOS["PayOS Gateway\nOrders & HMAC Webhooks"]
+    API <--> Ports["Dedicated Match Servers\nGame Ports Pool"]
 ```
-> `vite.config.ts` dynamically loads `VITE_BACKEND_TARGET` via `loadEnv()`, forwarding `/api` and `/hubs` traffic to your backend without hardcoded IP addresses.
 
-#### 2. Create `vercel.json` (Production Deployment Proxy)
-Create `vercel.json` in the root folder of `Admin_Pactkeeper`:
+- **Frontend SPA:** React 19 + TypeScript + Vite single-page application built on the **Astryx Design** component system (`@astryxdesign/core`, `@stylexjs/stylex`) and **Tailwind CSS v4** with a custom `pactkeeper` Light/Dark theme.
+- **Backend API & Realtime Transport:** Communicates exclusively with the PactKeeper `.NET 9` Backend through relative reverse-proxied paths:
+  - REST API: `/api/*` (configurable via `VITE_API_BASE_URL`, defaults to `/api`)
+  - SignalR Hubs: `/hubs/*` (Lobby presence & Live Support / Ticket sync)
+- **Reverse Proxy Isolation:** Local development proxies `/api` and `/hubs` via `vite.config.ts` (`VITE_BACKEND_TARGET`); production routes through Vercel Edge rewrites (`vercel.json`, excluded from Git) so upstream server origins remain decoupled from source control.
+- **Workspace Productivity Features:** Role-aware sidebar with customizable tab/group ordering, `Ctrl+K` Command Palette (`CommandPalette`), built-in per-route operator guides (`pageGuides.ts`), Light/Dark theme toggle, and guided Demo Stepper presets (`DemoStepperBar`).
+
+---
+
+## 2. Security Architecture & Access Control
+
+This portal operates over live player data, financial ledgers, and server infrastructure. All engineering and operational workflows follow strict defense-in-depth practices.
+
+### 2.1 Authentication & Session Lifecycle
+- **Credential-Only Sign-In:** Staff authenticate at `/login` via `POST /api/Auth/login` using provisioned credentials. Hardcoded default credentials and dev quick-fill shortcuts are intentionally excluded from source code.
+- **Scoped Session Storage:** Active sessions store `adminToken`, `adminName`, `adminRole`, `adminPermissions`, and `adminLoginAt` in browser `sessionStorage` (cleared automatically when the browser tab closes or on explicit logout).
+- **Automatic Session Invalidation:**
+  - Client-side JWT expiry (`exp`) is verified before every outgoing Axios request (`src/api/adminClient.ts`) and polled every 30 seconds in `src/App.tsx`.
+  - Any `HTTP 401 Unauthorized` response immediately clears session state, records a `SESSION_EXPIRED` event, and redirects to `/login`.
+- **Self-Service Password Rotation:** Authenticated staff can update their own password through `ChangePasswordModal` in the portal header.
+
+```mermaid
+sequenceDiagram
+    actor Staff as Staff Operator
+    participant SPA as Admin Portal SPA
+    participant API as Backend Auth / Security API
+    participant Cache as RolePermissionCache
+    participant DB as MongoDB
+
+    Staff->>SPA: Submit credentials at /login
+    SPA->>API: POST /api/Auth/login
+    API->>DB: Load staff account & verify PBKDF2-SHA256 hash
+    alt Invalid credentials or LOCKED / BANNED
+        API->>DB: Write AdminLoginHistory (FAILED)
+        API-->>SPA: 401 Unauthorized / 403 Forbidden
+    else Valid credentials & ACTIVE
+        API->>DB: Resolve AdminRoleDefinitions & log SUCCESS
+        API-->>SPA: 200 OK (JWT + role + effective permissions)
+        SPA->>SPA: Persist token & sanitized permissions in sessionStorage
+        SPA->>API: GET /api/admin/security/me/permissions (on session load)
+        API->>Cache: Validate JWT & fetch live role permissions
+        API-->>SPA: Active permission keys (enforced on routes & actions)
+    end
+```
+
+### 2.2 Dynamic Role-Based Access Control (RBAC)
+Permissions are synchronized live from the backend (`GET /api/admin/security/me/permissions`) on session load and enforced simultaneously by backend `[RequirePermission]` attributes and frontend route/action guards (`src/utils/permissions.ts`).
+
+- **Managed Staff Roles (3):** `Admin`, `Moderator`, and `Technical Support` (internal `Server` accounts are hidden from staff management views).
+- **Admin-Exclusive Security Boundary:** `security.accounts`, `security.roles`, and `security.audit` (`/security`) are strictly locked to `Admin` and cannot be granted to non-Admin roles.
+- **Strict View-Only Enforcement:** Operational modules distinguish `.view` and `.manage` permissions (e.g., `balance.view` vs `balance.manage`, `rewards.view` vs `rewards.manage`, `events.view` vs `events.manage`, `payments.view` vs `payments.manage`) and render read-only states when write privileges are absent.
+- **Permission Sanitization:** Stored and fetched permission lists are validated against the canonical 23-key `PERMISSION_CATALOG`; unknown or retired keys (such as the deprecated `payments.troubleshoot`) are stripped.
+
+#### Complete Permission & Default Role Matrix (23 Permissions / 8 Groups)
+
+| Permission Group | Permission Key | Risk Level | Route(s) | Default: Admin | Default: Moderator | Default: Tech Support | Scope |
+| :--- | :--- | :---: | :--- | :---: | :---: | :---: | :--- |
+| **Server & Infrastructure** | `dashboard.view` | `LOW` | `/`, `/infrastructure` | Yes | Configurable | Yes | CCU, server health, game ports & overview |
+| **Server & Infrastructure** | `server.killswitch` | `CRITICAL` | `/infrastructure` | Yes | Configurable | Yes | Block logins, pause matchmaking, force-stop all |
+| **Server & Infrastructure** | `system.config` | `CRITICAL` | `/infrastructure` | Yes | Configurable | Configurable | Maintenance controls, game ports, limits & flags |
+| **Players & Balances** | `players.view` | `LOW` | `/players` | Yes | Yes | Configurable | Inspect profiles, story progress, inventory & history |
+| **Players & Balances** | `players.ban` | `HIGH` | `/players` | Yes | Yes | Configurable | Temporary/permanent Ban, Unban & moderation notices |
+| **Players & Balances** | `treasury.adjust` | `CRITICAL` | `/players` | Yes | Configurable | Configurable | Adjust Gold/Gems, stats, units, weapons, trinkets & pity |
+| **Matches & Logs** | `matches.view` | `LOW` | `/matches` | Yes | Yes | Yes | View live & historical match sessions |
+| **Matches & Logs** | `matches.logs` | `MEDIUM` | `/matches` | Yes | Configurable | Yes | Read, filter, copy & download match server logs |
+| **Balance & Versions** | `balance.view` | `LOW` | `/balance` | Yes | Yes | Configurable | View winrate, pickrate & patch telemetry |
+| **Balance & Versions** | `balance.manage` | `CRITICAL` | `/balance` | Yes | Configurable | Configurable | Publish latest/minimum versions, download URLs & notes |
+| **Game Content & Economy** | `rewards.view` | `LOW` | `/rewards` | Yes | Yes | Configurable | Browse quests & reward rules (read-only) |
+| **Game Content & Economy** | `rewards.manage` | `HIGH` | `/rewards` | Yes | Configurable | Configurable | Create, edit & toggle quest/reward rules |
+| **Game Content & Economy** | `events.view` | `LOW` | `/events` | Yes | Configurable | Configurable | View live events, schedules & cycle status |
+| **Game Content & Economy** | `events.manage` | `HIGH` | `/events` | Yes | Configurable | Configurable | Activate, re-cycle, reset progress & disable events |
+| **Game Content & Economy** | `shops.manage` | `HIGH` | `/shops` | Yes | Configurable | Configurable | Schedule & manage in-game Gem shops and limits |
+| **Game Content & Economy** | `gacha.manage` | `HIGH` | `/gacha` | Yes | Configurable | Configurable | Manage banners, drop-weight pools & pity thresholds |
+| **Game Content & Economy** | `content.manage` | `HIGH` | `/content` | Yes | Configurable | Configurable | Manage Units, Chapters, Weapons, Trinkets & Classes (Skills read-only) |
+| **Payments & Top-Up** | `payments.view` | `MEDIUM` | `/payments` | Yes | Configurable | Configurable | View PayOS VND revenue, charts, receipts & CSV export |
+| **Payments & Top-Up** | `payments.manage` | `HIGH` | `/payments`, `/top-up` | Yes | Configurable | Configurable | Reconcile/cancel pending orders; create, toggle & delete Top-Up Packs |
+| **Support** | `support.chat` | `LOW` | `/support` | Yes | Configurable | Yes | Reply in live SignalR chat & resolve support tickets |
+| **Security & Access** | `security.accounts` | `CRITICAL` | `/security` | **Admin Only** | No | No | Create, assign role, lock/unlock & reset staff accounts |
+| **Security & Access** | `security.roles` | `CRITICAL` | `/security` | **Admin Only** | No | No | Edit dynamic RBAC permission matrix |
+| **Security & Access** | `security.audit` | `HIGH` | `/security` | **Admin Only** | No | No | Inspect server-authoritative Audit Logs & Login History |
+
+### 2.3 Sensitive Action Guardrails & Server-Only Audit Trail
+- **Confirmation & Rationale Modal (`SensitiveActionModal`):** High- and critical-risk operations (bans, currency edits, emergency killswitches, destructive deletions, live event/banner mutations) require a documented audit reason (minimum 5 characters or curated operational preset) and optional keyword confirmation for `CRITICAL` actions.
+- **Server-Authoritative Logging:** Audit events (`POST /api/admin/audit-logs`) and login histories are sourced strictly from the backend API rather than local browser storage, recording actor identity, role, target entity, rationale, and before/after state snapshots.
+
+### 2.4 Secret Management & Reconnaissance Prevention (CWE-200)
+To prevent infrastructure enumeration and credential leakage:
+- **Never commit** `.env`, `.env.*`, `*.local`, `vercel.json`, or `.vercel/` (all enforced in `.gitignore`).
+- **Never store** real backend IP addresses, private VPS hostnames, internal ports, JWT signing keys, or production staff passwords in source files, comments, commit messages, or documentation.
+- **Production Proxy Safety:** Always terminate client traffic over HTTPS on Vercel and forward `/api/*` and `/hubs/*` through server-side rewrites; SignalR automatically switches to proxy-safe transports in production builds (`!import.meta.env.DEV`).
+- **Operational Hygiene:** Follow least-privilege role assignment, verify settled PayOS receipts before issuing Gem compensation, and rotate affected staff credentials immediately if accidental exposure is suspected.
+
+---
+
+## 3. Functional Modules & Capabilities
+
+The portal exposes **14 protected operational routes** (plus `/login` and `/no-access`), grouped into three sidebar sections defined in `src/constants/navigation.ts`:
+
+### Group 1: Operations
+1. **Dashboard (`/`) — `DashboardOverview.tsx`**
+   - Live KPI strip (online/in-battle players, active matches, revenue overview, server health summary) and game ports overview.
+   - Unified multi-source player presence tracker (`ONLINE`, `IN BATTLE`, `OFFLINE`) powered by `playerPresenceService.ts` and `useRealtimePresence`.
+2. **Infrastructure (`/infrastructure`) — `InfrastructureOps.tsx`**
+   - **Health & Game Ports:** Real-time VPS CPU/RAM metrics, MongoDB status, and `GamePortsPanel` (lock/unlock ports for new matches, auto-refresh intervals 5s–30s, detection of externally occupied ports, single-match Force Stop).
+   - **Emergency Access Controls:** Toggle **Block Player Logins**, **Block Matchmaking Queues**, or trigger **Force Stop All Active Matches** with audit logging.
+3. **Players (`/players`) — `PlayerManagement.tsx`**
+   - Searchable multi-source player directory with `PlayerInspectorModal` (account status, Gold/Gems, rank stats, owned Units/Weapons/Trinkets, gacha pity, story progress, match history).
+   - Account moderation (temporary/permanent Ban & Unban), targeted or global player notifications (`Warning`, `Moderation`, `System`, `Announcement` with expiry presets), and audited currency/stats adjustments.
+4. **Matches (`/matches`) — `MatchSupervision.tsx`**
+   - Browse live and archived PvP, Ranked, Friendly, and Story matches by mode, player, date, or Match ID.
+   - `MatchLogInspector`: Inspect raw server log files or match history logs with severity filtering (`ERROR`, `WARN`, `SYSTEM`, `INFO`), search, pagination, clipboard copy, local download, and Force Stop for hung sessions.
+5. **Support (`/support`) — `LiveSupport.tsx`**
+   - **Live Chat Desk:** Bidirectional SignalR messaging (`/hubs/support`) with image attachments, quick-reply templates, and deep links to related match logs.
+   - **Support Tickets Workspace (`SupportTicketsPanel`):** Track player-submitted tickets, update resolution statuses, inspect CSAT ratings, and receive live SignalR updates.
+6. **Payments (`/payments`) — `PaymentManagement.tsx`**
+   - PayOS VND revenue analytics, daily sales trend charts (`recharts`), and status filters (`PAID`, `PENDING`, `CANCELLED`).
+   - Receipt detail inspection, pending order reconciliation/cancellation (`payments.manage`), and audited **CSV export** (UTF-8 BOM formatted).
+
+### Group 2: LiveOps & Game Management
+7. **Balance & Versions (`/balance`) — `BalanceAnalytics.tsx`**
+   - Match telemetry across Units, Weapons, Trinkets, and Skills with automatic outlier highlighting (`>= 60%` or `<= 40%` winrate) and direct jump links to tune stats in `/content`.
+   - Client version publishing: update latest version, minimum supported version, download link, and patch notes (`balance.manage`).
+8. **Quests & Rewards (`/rewards`) — `RewardManagement.tsx`**
+   - Manage quest and reward rules bound to player activities (PvP/Ranked, Story, Gacha, Top-Up, Shop), target counts, conditions, and live Active/Paused toggles.
+9. **Events (`/events`) — `EventManagement.tsx`**
+   - Monitor and control live events (**Login 7 Days**, **X2 First Top-Up**, **Ascension Rewards**, **Visit Website**).
+   - Start new custom-duration event cycles with optional player progress reset; toggling X2 First Top-Up synchronizes immediately with in-game and Web Top-Up storefronts.
+10. **Shops (`/shops`) — `ShopManagement.tsx`**
+    - Create and schedule permanent or limited-time Gem shops, stock Units/Weapons/Trinkets/Gems, configure `Lifetime` / `Daily (00:00 UTC)` / `Weekly (Monday UTC)` purchase limits, and toggle draft/open visibility.
+11. **Gacha Banners (`/gacha`) — `GachaManagement.tsx`**
+    - Create, schedule, activate, or pause summon banners and inspect draw statistics.
+    - `GachaPoolEditor` + `gachaPoolValidation.ts`: Enforces exact `10,000` basis-point (`100.00%`) drop-weight balancing, duplicate reward detection, and pity threshold configuration.
+12. **Game Content (`/content`) — `ContentManagement.tsx`**
+    - Manages 6 SRPG definition catalogs:
+      - **Editable (CRUD with guarded deletions):** Heroes/Units, Chapters/Scenes, Weapons, Trinkets, and Classes. Combat stat edits apply on the next match without a client patch.
+      - **Read-Only:** **Skills** is intentionally read-only and synced directly from server reference data to prevent broken combat bindings.
+13. **Top-Up Packs (`/top-up`) — `TopUpManagement.tsx`**
+    - Manage storefront Gem packs and item bundles (`payments.manage`) with 6-tier `GemArt` crystal icons and shortcut to the player Web Top-Up portal.
+    - Supports filtering (`All` / `Gems` / `Bundles`), creating new packs, toggling storefront availability, and guarded deletion. **In-place editing of existing packs is intentionally disabled** to preserve historical order integrity.
+
+### Group 3: Governance (Admin Exclusive)
+14. **Security & Access (`/security`) — `SecurityGovernance.tsx`**
+    - Staff Account Management (create accounts, assign roles across the 3 staff tiers, lock/unlock, reset passwords).
+    - Dynamic RBAC Matrix Editor (live updates synced to backend & active sessions).
+    - Server-only Audit Log Viewer with before/after diff inspection and filtered CSV export.
+    - Login History Monitor (successful logins, failed attempts, expired sessions, blocked access).
+
+---
+
+### Visual Showcase (UI Gallery)
+
+All screenshots below are captured from the live PactKeeper Admin Portal interface and sanitized for public documentation (browser chrome stripped; host IP and server filesystem path redacted).
+
+#### Operations Modules
+
+| Executive Dashboard (`/`) | Infrastructure & Game Ports (`/infrastructure`) |
+| :---: | :---: |
+| ![Executive Dashboard](docs/media/screenshots/01-dashboard.png) | ![Infrastructure and Game Ports](docs/media/screenshots/02-infrastructure-ports.png) |
+| *Live KPIs, PayOS revenue summary, game data & presence overview* | *VPS CPU/RAM, database ping & dedicated server port pool management* |
+
+| Emergency Access Controls (`/infrastructure?tab=controls`) | Player Directory & Moderation (`/players`) |
+| :---: | :---: |
+| ![Emergency Access Controls](docs/media/screenshots/03-emergency-controls.png) | ![Player Management](docs/media/screenshots/04-players.png) |
+| *Instant login gate, matchmaking queue pause & Force Stop All* | *Multi-source presence filters, broadcast notices & CSV export* |
+
+| Match Supervision & Server Logs (`/matches`) | Live Support Desk (`/support`) |
+| :---: | :---: |
+| ![Match Supervision and Server Logs](docs/media/screenshots/05-matches-logs.png) | ![Live Support Desk](docs/media/screenshots/06-live-support.png) |
+| *Match directory with live syntax-highlighted VPS log stream (host redacted)* | *Real-time SignalR support queue, quick replies & player profile jump* |
+
+#### Monetization & LiveOps Modules
+
+| PayOS Revenue & Ledger (`/payments`) | Balance Analytics & Releases (`/balance`) |
+| :---: | :---: |
+| ![PayOS Revenue Analytics](docs/media/screenshots/07-payments-revenue.png) | ![Balance Analytics](docs/media/screenshots/08-balance-analytics.png) |
+| *Paid VND revenue, daily trends, order ledger & audited CSV export* | *Winrate/pickrate telemetry with automatic ≥60% / ≤40% outlier alerts* |
+
+| Quests & Rewards (`/rewards`) | Live Events Control (`/events`) |
+| :---: | :---: |
+| ![Quests and Rewards](docs/media/screenshots/09-quests-rewards.png) | ![Live Events Control](docs/media/screenshots/10-events.png) |
+| *Rule-driven quests with live player progress & completion tracking* | *Timed cycles for Login 7 Days & X2 First Top-Up with instant sync* |
+
+<details>
+<summary><strong>Expand Gacha Banner Editor &amp; Security Governance Screenshots (3 screens)</strong></summary>
+
+<br />
+
+| Gacha Banner Editor (`/gacha`) | Dynamic RBAC Matrix (`/security`) |
+| :---: | :---: |
+| ![Gacha Banner Editor](docs/media/screenshots/11-gacha-banners.png) | ![Dynamic RBAC Permissions](docs/media/screenshots/12-rbac-permissions.png) |
+| *Schedule windows, hard pity guarantee &amp; 100.00% balanced reward pools* | *Role-based permission matrix with risk-level badges across 3 staff tiers* |
+
+| Server-Authoritative Audit Log (`/security`) |
+| :---: |
+| ![Server-Authoritative Audit Log](docs/media/screenshots/13-audit-log.png) |
+| *Filterable operator action trail with severity levels &amp; CSV export* |
+
+</details>
+
+---
+
+## 4. Tech Stack & Project Structure
+
+### Technology Stack (verified from `package.json`)
+
+| Layer | Technology | Version | Purpose |
+| :--- | :--- | :---: | :--- |
+| **UI Runtime** | React / React DOM | `^19.2.8` | Component-based SPA rendering & `React.lazy` code splitting |
+| **Language** | TypeScript | `~6.0.2` | Strict static typing & DTO contracts |
+| **Build Tool** | Vite | `^8.2.0` | Dev server (port `3001`), proxy & production bundler |
+| **Design System** | `@astryxdesign/core` + `@stylexjs/stylex` | `^0.7.16` / `^0.19.2` | Standardized enterprise UI primitives & theme tokens |
+| **Styling** | Tailwind CSS v4 (`@tailwindcss/vite`) | `^4.3.3` | Utility styling & layout composition |
+| **Routing** | React Router DOM | `^7.18.2` | Nested SPA routing & RBAC route guards |
+| **State Management** | Zustand + React Context | `^5.0.15` | Client state, workspace preferences & theme mode |
+| **HTTP Client** | Axios | `^1.19.0` | REST transport with JWT & 401 expiry interceptors |
+| **Realtime** | `@microsoft/signalr` | `^10.0.11` | Live player presence, support chat & ticket sync |
+| **Data Visualization** | Recharts | `^3.10.1` | Revenue trends & telemetry charts |
+| **Icons** | Lucide React | `^1.33.0` | Consistent vector iconography |
+| **Static Linter** | Oxlint | `^1.75.0` | Fast lint verification (`.oxlintrc.json`) |
+
+### Directory Structure
+
+```text
+Admin_Pactkeeper/
+├── docs/
+│   └── media/
+│       ├── admin-portal-tour.gif        # Auto-playing animated walkthrough (12 screens)
+│       ├── admin-portal-tour.mp4        # Full HD H.264 walkthrough video (1280x704)
+│       └── screenshots/                 # 13 sanitized full-resolution UI screenshots
+├── public/                              # Static public assets & game imagery
+├── themes/                              # Astryx theme source configuration
+├── src/
+│   ├── api/
+│   │   ├── adminClient.ts               # Axios instance, JWT attachment & 401/expiry guard
+│   │   └── matchLogApi.ts               # Match server log retrieval & formatting API
+│   ├── components/
+│   │   ├── ui/                          # CommandPalette, DemoStepperBar, KpiSummaryStrip,
+│   │   │                                # CopyableIdChip, EmberAtmosphere, ImageLightboxModal,
+│   │   │                                # ScrollableDataPanel, ScrollReveal, SkeletonBlock
+│   │   ├── AstryxRoot.tsx               # Theme & Astryx provider root
+│   │   ├── ChangePasswordModal.tsx      # Staff self-service password change dialog
+│   │   ├── ConsolePage.tsx              # Standard page header, guide trigger & action bar
+│   │   ├── GachaPoolEditor.tsx          # Basis-point balanced gacha pool editor
+│   │   ├── GamePortsPanel.tsx           # Dedicated server port pool & lock controls
+│   │   ├── GemArt.tsx                   # 6-tier SVG crystal graphics
+│   │   ├── Header.tsx                   # Top bar, role badge, Ctrl+K & account actions
+│   │   ├── Layout.tsx                   # Shell combining Sidebar, Header & DemoStepperBar
+│   │   ├── LogTerminalView.tsx          # Syntax-highlighted server log renderer
+│   │   ├── MatchLogInspector.tsx        # Dual-source match/VPS log explorer
+│   │   ├── PlayerInspectorModal.tsx     # Full player profile, gear, story & history modal
+│   │   ├── RouterLinkAdapter.tsx        # Astryx Link <-> React Router adapter
+│   │   ├── SensitiveActionModal.tsx     # Mandatory audit rationale & keyword confirmation
+│   │   ├── Sidebar.tsx                  # Permission-filtered & reorderable navigation
+│   │   ├── SupportTicketsPanel.tsx      # Support ticket queue, status & CSAT panel
+│   │   ├── SystemConfigPanel.tsx        # Standalone system configuration component
+│   │   └── TechnicalDiagnosticsPanel.tsx# Standalone diagnostics component
+│   ├── constants/                       # links.ts, navigation.ts, pageGuides.ts, rewardSchema.ts
+│   ├── context/                         # ThemeModeProvider, WorkspacePrefsContext
+│   ├── hooks/                           # useRealtimePresence, useKeyboardShortcuts,
+│   │                                    # useInteractiveFeel, useThemeMode
+│   ├── pages/                           # 15 page modules:
+│   │   ├── Login.tsx                    # Staff authentication gateway
+│   │   ├── DashboardOverview.tsx        # /
+│   │   ├── InfrastructureOps.tsx        # /infrastructure
+│   │   ├── PlayerManagement.tsx         # /players
+│   │   ├── MatchSupervision.tsx         # /matches
+│   │   ├── LiveSupport.tsx              # /support
+│   │   ├── PaymentManagement.tsx        # /payments
+│   │   ├── BalanceAnalytics.tsx         # /balance
+│   │   ├── RewardManagement.tsx         # /rewards
+│   │   ├── EventManagement.tsx          # /events
+│   │   ├── ShopManagement.tsx           # /shops
+│   │   ├── GachaManagement.tsx          # /gacha
+│   │   ├── ContentManagement.tsx        # /content
+│   │   ├── TopUpManagement.tsx          # /top-up
+│   │   └── SecurityGovernance.tsx       # /security
+│   ├── services/                        # 8 domain service modules (adminSecurityService,
+│   │                                    # balanceService, gameEventService, playerPresenceService,
+│   │                                    # rewardRuleService, shopService, systemConfigService,
+│   │                                    # technicalDiagnosticsService)
+│   ├── styles/                          # Custom interaction styles
+│   ├── themes/pactkeeper/               # Compiled Astryx PactKeeper theme artifacts
+│   ├── types/                           # Shared TypeScript interfaces & union types
+│   ├── utils/                           # authSession, gachaPoolValidation, logFormat,
+│   │                                    # navLayout, permissions, presence, presenceAstryx
+│   ├── App.tsx                          # Root router, session watcher & RBAC guards
+│   └── main.tsx                         # Application bootstrap
+├── .gitignore                           # Excludes .env*, vercel.json, .vercel, dist, node_modules
+├── .oxlintrc.json                       # Oxlint rule configuration
+├── package.json                         # Dependencies & npm scripts
+├── tsconfig.json                        # TypeScript project references
+└── vite.config.ts                       # Vite dev server (port 3001) & dynamic API/Hub proxy
+```
+
+---
+
+## 5. Environment Configuration & Local Development
+
+### Prerequisites
+- **Node.js:** LTS `v18+` (recommended `v20+` or `v22+`) and **npm**
+- A running instance of **PactKeeper Backend** (`.NET 9` API, default local port `5276`)
+
+### Step-by-Step Setup
+
+1. **Clone and switch to `develop`:**
+   ```bash
+   git clone https://github.com/VHoangThang2004/Admin_Pactkeeper.git
+   cd Admin_Pactkeeper
+   git checkout develop
+   ```
+
+2. **Install dependencies:**
+   ```bash
+   npm install
+   ```
+
+3. **Create a local `.env` file (never commit this file):**
+   ```env
+   # Target backend origin used by Vite's dev proxy for /api and /hubs
+   VITE_BACKEND_TARGET=http://localhost:5276
+
+   # Optional: override client API base path (defaults to /api)
+   # VITE_API_BASE_URL=/api
+   ```
+   > On Windows PowerShell:
+   > ```powershell
+   > Set-Content -Path .env -Value "VITE_BACKEND_TARGET=http://localhost:5276"
+   > ```
+
+4. **Start the development server:**
+   ```bash
+   npm run dev
+   ```
+   The portal starts at `http://localhost:3001` with automatic proxying for `/api` and WebSocket `/hubs`.
+
+### Available NPM Scripts
+
+| Script | Command | Purpose |
+| :--- | :--- | :--- |
+| `npm run dev` | `vite` | Start local development server on port `3001` |
+| `npm run lint` | `oxlint` | Run static lint checks across all TypeScript/TSX files |
+| `npm run build` | `tsc -b && vite build` | Run full TypeScript project build check and bundle production assets into `dist/` |
+| `npm run preview` | `vite preview` | Preview the compiled production bundle locally |
+| `npm run astryx` | Astryx CLI | Design system theme CLI tooling |
+
+---
+
+## 6. Software Development Process, Quality Gates & Security Checklist
+
+### Branching & Release Workflow
+- **`develop`:** Primary active integration branch for feature work, bug fixes, and UI/RBAC refinements.
+- **`main`:** Production-ready release branch merged from `develop` via reviewed Pull Requests.
+- **Commit Convention:** Conventional Commits (`feat(...)`, `fix(...)`, `refactor(...)`, `docs(...)`).
+
+### Pre-Commit / Pre-PR Verification Gates
+Run these checks locally before opening a Pull Request:
+```bash
+# 1. TypeScript strict compilation check (no output emitted)
+npx tsc -b --noEmit
+
+# 2. Static lint check (must report 0 warnings and 0 errors)
+npm run lint
+
+# 3. Full production bundle verification
+npm run build
+```
+
+> **Testing Scope Transparency:** Automated static verification (`tsc -b` and `oxlint`) runs directly inside this repository. Automated backend unit tests (xUnit) and API integration tests live in `Backend_Pactkeeper/Tests`. Frontend automated unit/E2E tests (e.g., Vitest / Playwright) are not yet configured in `package.json`; UI and RBAC flows are currently verified through manual role-based test scenarios.
+
+### Pre-Deployment Security Checklist
+- [ ] Run `git status` and confirm `.env`, `.env.*`, `vercel.json`, and `.vercel/` are untracked/ignored.
+- [ ] Confirm no real backend IP addresses, private hostnames, tokens, or staff credentials were added to source code or docs.
+- [ ] Verify RBAC enforcement across all 3 roles (`Admin`, `Moderator`, `Technical Support`), including view-only restrictions and `/security` Admin-only blocking.
+- [ ] Verify `HTTP 401` and expired JWT handling redirects cleanly to `/login` and clears `sessionStorage`.
+- [ ] Verify `npm run lint` and `npm run build` pass with zero errors.
+
+---
+
+## 7. Production Deployment Guide (Vercel CLI)
+
+Because `vercel.json` contains the upstream proxy destination and is intentionally excluded from Git, configure it locally (or in a secured CI environment) before deploying via the **Vercel CLI**.
+
+### Template `vercel.json` (Do NOT commit)
 ```json
 {
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "http://your-backend-host:5276/api/:path*"
+      "destination": "https://<your-backend-host>/api/:path*"
     },
     {
       "source": "/hubs/:path*",
-      "destination": "http://your-backend-host:5276/hubs/:path*"
+      "destination": "https://<your-backend-host>/hubs/:path*"
     },
     {
       "source": "/(.*)",
@@ -143,184 +440,62 @@ Create `vercel.json` in the root folder of `Admin_Pactkeeper`:
   ]
 }
 ```
-> Vercel Edge rewrites route API calls and SignalR WebSocket requests directly to the HTTP backend server, preventing Mixed Content blocking over HTTPS.
+> Replace `<your-backend-host>` with your actual backend origin only in your local/ignored `vercel.json`. Prefer HTTPS between Vercel and the upstream backend whenever TLS is configured.
 
----
-
-## ⚙️ 5. Installation & Local Development Walkthrough
-
-### Prerequisites
-- **Node.js:** Version 18.x or later (LTS recommended)
-- **NPM** (bundled with Node.js) or **PNPM / Yarn**
-- Running instance of the PactKeeper ASP.NET Core Backend (.NET 9)
-
-### Step-by-Step Setup
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/VHoangThang2004/Admin_Pactkeeper.git
-   cd Admin_Pactkeeper
-   ```
-
-2. **Install project dependencies:**
-   ```bash
-   npm install
-   ```
-
-3. **Configure local environment:**
-   ```bash
-   # Windows PowerShell:
-   Set-Content -Path .env -Value "VITE_BACKEND_TARGET=http://localhost:5276"
-   ```
-
-4. **Launch development server:**
-   ```bash
-   npm run dev
-   ```
-   The portal boots at `http://localhost:3001` with automated proxying configured for `/api` and `/hubs`.
-
-5. **Code validation and build verification:**
-   ```bash
-   # Static analysis with Oxlint
-   npm run lint
-
-   # TypeScript compilation & production bundling
-   npm run build
-   ```
-
----
-
-## 🚢 6. Operations & Deployment Guide (Vercel CLI)
-
-Because `vercel.json` is withheld from source control for security, deployments are published directly via the **Vercel CLI**:
-
+### Deploy Commands
 ```bash
-# 1. Install Vercel CLI (if not already installed)
 npm i -g vercel
-
-# 2. Authenticate
 vercel login
-
-# 3. Deploy to production with local proxy rewrites
 vercel --prod
 ```
 
 ---
 
-## 📖 7. User Guide & Live-Ops Runbook
+## 8. Operator Quick Runbook
 
-### Authenticating via High Counsel Gateway (`/login`)
-1. Open the portal URL in your browser.
-2. Select your designated role badge (**Admin**, **Moderator**, or **Technical Support**).
-3. Use the **1-Click Sample Credentials** buttons for rapid local verification or enter administrative credentials.
-4. Click **"ENTER HIGH COUNSEL"** to authenticate and land on your role's primary operations dashboard.
-
-### Supervising Live Matches & Investigating Logs (`/matches`)
-1. Navigate to **Match Supervision** (`/matches`).
-2. Review active battles in the telemetry banner.
-3. Switch between **Server Log Files** (raw `.log` files from the Ubuntu VPS) or **Match History** (completed PvP sessions).
-4. Use the dynamic limit selector (50, 100, 150, 200, ... ALL) and level filter (`ERROR`, `WARN`, `SYSTEM`, `INFO`) to isolate game server anomalies.
-5. Enable **Auto-Scroll** or **Auto-Refresh** to monitor live turns in real time.
-
-### Modifying Game Content Definitions (`/content`)
-1. Navigate to **Item & Reward Config** (`/content`).
-2. Select any of the 6 tabs (**Heroes**, **Chapters**, **Weapons**, **Trinkets**, **Classes**, **Skills**).
-3. Click **"New [Item]"** to open the creation modal, or click the **Edit** pencil icon on any existing item.
-4. Modify stats, equipment bindings, or skill attributes, then confirm to commit updates directly to the database.
-
-### Auditing PayOS Orders & Managing Top-Up Packs (`/payments`)
-1. Navigate to **PayOS Revenue Ledger** (`/payments`).
-2. Inspect the gross revenue, paid orders, and completion percentage.
-3. Filter orders by status (`PAID`, `PENDING`, `CANCELLED`) or search by player ID / PayOS `orderCode`.
-4. Click any order row to inspect full receipt metadata and HMAC-SHA256 signature verification in the **Screen 32 Modal**.
-5. Toggle Top-Up pack availability switches to instantly enable/disable store packages.
+1. **Signing In (`/login`):** Select your staff role (`Admin`, `Moderator`, or `Tech Support`) and sign in with credentials provisioned by an Administrator. If your account has no assigned permissions, the portal routes to `/no-access`.
+2. **Handling Live Incidents (`/infrastructure` & `/matches`):**
+   - Inspect VPS CPU/RAM, database latency, and port allocation in **Infrastructure**.
+   - Lock problematic game ports, Force Stop individual stuck matches in **Matches**, or engage emergency killswitches (`Block Logins`, `Block Matchmaking`, `Force Stop All`) with a documented audit rationale.
+3. **Player Moderation & Billing Support (`/players`, `/payments`, `/support`):**
+   - Cross-check PayOS receipts in **Payments** before adjusting Gem balances in **Players**.
+   - Record the related ticket ID or order code in the mandatory audit reason modal when applying bans or treasury adjustments.
+4. **LiveOps Rotations (`/events`, `/gacha`, `/shops`, `/content`, `/top-up`):**
+   - Validate gacha pools to exactly `100.00%` (`10,000` bp) before activating banners.
+   - To replace an active Top-Up Pack, disable storefront visibility on the old pack and create a new pack entry rather than mutating historical SKUs.
 
 ---
 
-## 🛠️ 8. Tech Stack & Directory Structure
+## 9. Implementation Progress & Roadmap
 
-### Technology Stack
-| Layer | Framework / Library | Version | Role in Architecture |
+### Current Status on `develop`
+
+| Module / Area | Route / Scope | Status | Primary Codebase Evidence |
 | :--- | :--- | :---: | :--- |
-| **Runtime & Core** | React | `^19.2.8` | High-performance UI rendering |
-| **Language** | TypeScript | `~6.0.2` | Static typing and interface contracts |
-| **Build Engine** | Vite | `^8.2.0` | Development server and bundling pipeline |
-| **Styling** | Tailwind CSS v4 | `^4.3.3` | Custom HoYoverse obsidian glassmorphism design system |
-| **Routing** | React Router DOM | `^7.18.2` | Client-side SPA routing and RBAC route guards |
-| **HTTP Transport** | Axios | `^1.19.0` | REST API client with JWT interceptors |
-| **Realtime WebSockets** | Microsoft SignalR | `^10.0.11` | Bidirectional Support chat & Lobby presence |
-| **Visual Analytics** | Recharts | `^3.10.1` | Financial analytics and performance charts |
-| **Iconography** | Lucide React | `^1.33.0` | Vector iconography |
-| **Linter** | Oxlint | `^1.75.0` | High-speed JavaScript/TypeScript linter |
+| **Auth, Session Expiry & Dynamic RBAC (23 permissions)** | `/login`, `/security`, global guards | **Implemented** | `Login.tsx`, `App.tsx`, `adminClient.ts`, `permissions.ts`, `authSession.ts` |
+| **Dashboard & Multi-Source Presence** | `/` | **Implemented** | `DashboardOverview.tsx`, `playerPresenceService.ts`, `useRealtimePresence.ts` |
+| **Infrastructure, Game Ports & Killswitches** | `/infrastructure` | **Implemented** | `InfrastructureOps.tsx`, `GamePortsPanel.tsx`, `systemConfigService.ts` |
+| **Player Directory, Inspector, Bans & Notifications** | `/players` | **Implemented** | `PlayerManagement.tsx`, `PlayerInspectorModal.tsx` |
+| **Match Supervision & Server Log Inspector** | `/matches` | **Implemented** | `MatchSupervision.tsx`, `MatchLogInspector.tsx`, `matchLogApi.ts` |
+| **Live Support Chat & Support Tickets (SignalR + CSAT)** | `/support` | **Implemented** | `LiveSupport.tsx`, `SupportTicketsPanel.tsx` |
+| **PayOS Ledger, Reconciliation & CSV Export** | `/payments` | **Implemented** | `PaymentManagement.tsx` |
+| **Top-Up Packs Storefront Catalog** | `/top-up` | **Implemented** | `TopUpManagement.tsx`, `GemArt.tsx` |
+| **Balance Analytics & Version Releases** | `/balance` | **Implemented** | `BalanceAnalytics.tsx`, `balanceService.ts` |
+| **Quests & Reward Rules** | `/rewards` | **Implemented** | `RewardManagement.tsx`, `rewardRuleService.ts` |
+| **Live Events Control & Cycle Management** | `/events` | **Implemented** | `EventManagement.tsx`, `gameEventService.ts` |
+| **In-Game Gem Shops** | `/shops` | **Implemented** | `ShopManagement.tsx`, `shopService.ts` |
+| **Gacha Banners & Basis-Point Pool Validation** | `/gacha` | **Implemented** | `GachaManagement.tsx`, `GachaPoolEditor.tsx`, `gachaPoolValidation.ts` |
+| **SRPG Game Content CMS (5 CRUD + Read-Only Skills)** | `/content` | **Implemented** | `ContentManagement.tsx` |
+| **Security Governance & Server-Only Audit/Login Logs** | `/security` | **Implemented** | `SecurityGovernance.tsx`, `adminSecurityService.ts`, `SensitiveActionModal.tsx` |
+| **Workspace UX (Theme, Nav Reorder, Ctrl+K, Guides)** | Global shell | **Implemented** | `Sidebar.tsx`, `Header.tsx`, `CommandPalette.tsx`, `pageGuides.ts` |
 
-### Folder Organization
-```text
-Admin_Pactkeeper/
-├── public/                     # Static public assets (Favicon, emblems)
-├── src/
-│   ├── api/
-│   │   ├── adminClient.ts      # Axios client, baseURL resolution, and JWT auth interceptors
-│   │   └── matchLogApi.ts      # Dedicated server log retrieval, parsing, and syntax tagging
-│   ├── assets/                 # Brand assets, illustrations, and textures
-│   ├── components/
-│   │   ├── GemArt.tsx          # 6-tier custom SVG prismatic crystal graphics
-│   │   ├── Header.tsx          # Floating cosmic glass bar, server clock, role badges
-│   │   ├── Layout.tsx          # Master layout container (Sidebar + Content + Header)
-│   │   ├── MatchLogInspector.tsx # Terminal console for VPS dedicated server logs & filters
-│   │   └── Sidebar.tsx         # Role-filtered navigation menu enforcing RBAC permissions
-│   ├── hooks/
-│   │   └── useRealtimePresence.ts # Custom hook for live player presence subscriptions
-│   ├── pages/
-│   │   ├── ContentManagement.tsx   # Game CMS with full CRUD for 6 SRPG definition catalogs
-│   │   ├── DashboardOverview.tsx   # Real-time CCU, battle metrics, and emergency switches
-│   │   ├── GachaManagement.tsx     # Summon banner scheduling and rate configurations
-│   │   ├── LiveSupport.tsx         # Real-time player support chat over SignalR
-│   │   ├── Login.tsx               # Role authority selection and 1-click sample credentials
-│   │   ├── MatchSupervision.tsx    # Screen 33 & 34: Tactical esports and NGO diagnostics
-│   │   ├── PaymentManagement.tsx   # Screen 32: PayOS ledger, HMAC-SHA256 seal, GemArt packs
-│   │   └── PlayerManagement.tsx    # Screen 29 & 30: Multi-source player roster, bans, audits
-│   ├── services/
-│   │   └── playerPresenceService.ts # Unified multi-source presence aggregation engine
-│   ├── types/
-│   │   └── index.ts            # TypeScript interfaces, DTOs, and CounselRole union types
-│   ├── utils/
-│   │   └── presence.ts         # Presence state analyzer (Online / In-Battle / Offline)
-│   ├── App.css
-│   ├── App.tsx                 # Root routing configuration, role persistence, and auth guards
-│   ├── index.css               # Tailwind CSS directives, typography, and HoYoverse styling
-│   └── main.tsx                # React application entry point
-├── .gitignore                  # Protects .env, vercel.json, and node_modules from Git
-├── index.html                  # HTML shell with Cinzel / Serif font integrations
-├── package.json                # Scripts, project metadata, and dependency declarations
-├── tsconfig.json               # TypeScript compilation configuration
-└── vite.config.ts              # Vite configuration with dynamic environment proxy loading
-```
+### Planned / Future Enhancements
+- [ ] **Automated Frontend Test Suite:** Add Vitest unit tests (for RBAC guards, pool validators, CSV formatters) and Playwright E2E regression tests.
+- [ ] **Mass Item / Compensation Mailer:** Extend global broadcast notifications to support bulk item/currency gift attachments with batch audit tracking.
+- [ ] **Merge & Release Synchronization:** Sync latest `develop` refinements into `main` prior to final release cut.
 
 ---
 
-## 🗺️ 9. Project Progress & Milestone Assessment
+## License & Attribution
 
-### 📊 Implementation Status by Module:
-
-| Module / Requirement | Specification | Status | Evidence in Codebase |
-| :--- | :--- | :---: | :--- |
-| **Authentication & RBAC** | Admin, Moderator, Tech Support roles | **100% Complete** | `src/pages/Login.tsx`, `src/App.tsx`, `src/components/Sidebar.tsx` |
-| **Realm Overview & Telemetry** | Real-time CCU, active matches, killswitches | **100% Complete** | `src/pages/DashboardOverview.tsx` |
-| **User Directory & Sanctions** | Multi-source aggregation, Ban/Unban, Wallets | **100% Complete** | `src/pages/PlayerManagement.tsx`, `src/services/playerPresenceService.ts` |
-| **Match Supervision & Diagnostics** | Screen 33 & 34: NGO logs, combat replay, limits | **100% Complete** | `src/pages/MatchSupervision.tsx`, `src/components/MatchLogInspector.tsx` |
-| **Gacha Banner Orchestration** | 90 hard pity, 50-50 soft pity, activations | **100% Complete** | `src/pages/GachaManagement.tsx` |
-| **SRPG Game Definition CMS** | 6 catalogs, full interactive CRUD modals | **100% Complete** | `src/pages/ContentManagement.tsx` |
-| **PayOS Revenue & Ledger** | Screen 32: HMAC-SHA256 receipt modal, GemArt | **100% Complete** | `src/pages/PaymentManagement.tsx`, `src/components/GemArt.tsx` |
-| **Player Support Desk** | Real-time SignalR WebSocket chat, ticket queue | **100% Complete** | `src/pages/LiveSupport.tsx` |
-| **Security Hardening** | CWE-200 prevention, gitignored secrets, session auth | **100% Complete** | `src/api/adminClient.ts`, `.gitignore`, `sessionStorage` |
-| **UI/UX Aesthetics** | HoYoverse AAA Cosmic Obsidian glassmorphism | **100% Complete** | `src/index.css`, `src/components/Header.tsx`, `src/components/Sidebar.tsx` |
-
-### 🔮 Remaining / Future Enhancements
-- [ ] **Global Server Mail & Mass Compensation:** Mass distribution engine for broadcasting apologems and gifts directly to player inboxes.
-- [ ] **Advanced Revenue Analytics Export:** Date range picker and CSV export for PayOS transaction logs.
-- [ ] **Automated E2E Testing:** End-to-end integration test suite using Playwright.
-
----
-
-## 📜 License & Acknowledgments
-
-This project is developed as an academic capstone project for **SEP490 — Software Engineering Capstone Project** at **FPT University**. All rights reserved by the PactKeeper Development Team.
+Developed for **SEP490 — Software Engineering Capstone Project** at **FPT University** by the **PactKeeper Development Team**. All rights reserved.
