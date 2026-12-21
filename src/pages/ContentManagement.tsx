@@ -1961,6 +1961,14 @@ export const ContentManagement: React.FC = () => {
             />
           </TabList>
 
+          {(activeTab === 'units' || activeTab === 'weapons' || activeTab === 'trinkets') && (
+            <Banner
+              status="info"
+              title="Live-Ops Balance Policy (Flow 5)"
+              description="For competitive balance tuning, stage stat changes in Balance & Versions → Stage Balance (prioritising Speed/SP before HP) and publish atomically during scheduled maintenance instead of hot-editing live production."
+            />
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 flex-1">
               <TextInput

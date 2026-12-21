@@ -2,13 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
-  ArrowUpRight,
   Bookmark,
   CalendarClock,
   CheckCircle2,
   ChevronRight,
   Database,
-  ExternalLink,
+  FileEdit,
   Filter,
   Flame,
   GitCompare,
@@ -28,11 +27,8 @@ import { Badge, type BadgeVariant } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { Divider } from '@astryxdesign/core/Divider';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
-import { Grid } from '@astryxdesign/core/Grid';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Icon } from '@astryxdesign/core/Icon';
@@ -47,18 +43,22 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { BalanceVersionComparePanel } from '../components/BalanceVersionComparePanel';
 import { ConsolePage } from '../components/ConsolePage';
+import { MaintenanceReleasePanel } from '../components/MaintenanceReleasePanel';
+import { StageBalanceDraftModal } from '../components/StageBalanceDraftModal';
 import { recordAuditEvent } from '../services/adminSecurityService';
 import {
   createBalanceSnapshot,
+  fetchActiveBalanceDraft,
   fetchBalanceSnapshots,
   fetchBalanceTelemetry,
   fetchGameVersion,
-  updateGameVersion,
+  fetchMaintenanceStatus,
 } from '../services/balanceService';
 import type {
   AdminPermissionKey,
   BalanceEntityType,
   BalanceModeFilter,
+  BalancePatchDraft,
   BalanceSnapshotSummary,
   BalanceTelemetryMetric,
   BalanceTelemetryResponse,
@@ -66,6 +66,7 @@ import type {
   CounselRole,
   GameVersionConfig,
   GameVersionReleaseEntry,
+  MaintenanceStatusResponse,
 } from '../types';
 import { hasPermission } from '../utils/permissions';
 
@@ -91,19 +92,6 @@ const WINDOW_PRESET_OPTIONS: SelectorOptionData[] = [
   { value: 'CUSTOM', label: 'Custom Date Range' },
   { value: 'ALL_TIME', label: 'All Time (Selected Patch)' },
 ];
-
-function entityTypeToCmsTab(entityType: BalanceEntityType): 'units' | 'weapons' | 'trinkets' | 'skills' {
-  switch (entityType) {
-    case 'unit':
-      return 'units';
-    case 'weapon':
-      return 'weapons';
-    case 'trinket':
-      return 'trinkets';
-    case 'skill':
-      return 'skills';
-  }
-}
 
 function isOutOfBalance(metric: BalanceTelemetryMetric): boolean {
   if (typeof metric.isOutlier === 'boolean') return metric.isOutlier;
@@ -143,15 +131,6 @@ function formatShortDate(iso?: string): string {
     month: '2-digit',
     year: 'numeric',
   });
-}
-
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
 }
 
 function resolveWindowQueryParams(
@@ -214,26 +193,18 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
   const [isSnapshotModalOpen, setIsSnapshotModalOpen] = useState<boolean>(false);
   const [snapshotLabelInput, setSnapshotLabelInput] = useState<string>('');
   const [snapshotNotesInput, setSnapshotNotesInput] = useState<string>('');
-  const [resetBaselineChecked, setResetBaselineChecked] = useState<boolean>(false);
   const [savingSnapshot, setSavingSnapshot] = useState<boolean>(false);
   const [snapshotModalError, setSnapshotModalError] = useState<string | null>(null);
   const [snapshotSuccessBanner, setSnapshotSuccessBanner] = useState<string | null>(null);
 
-  // Game Version & Release Panel state
+  // Staged Balance Draft & Maintenance Workflow state (Flow 5 Stages 3-6)
+  const [activeDraft, setActiveDraft] = useState<BalancePatchDraft | null>(null);
+  const [maintenanceStatus, setMaintenanceStatus] = useState<MaintenanceStatusResponse | null>(null);
+  const [stagingMetric, setStagingMetric] = useState<BalanceTelemetryMetric | null>(null);
+
+  // Game Version state
   const [currentVersion, setCurrentVersion] = useState<GameVersionConfig | null>(null);
   const [versionLoading, setVersionLoading] = useState<boolean>(true);
-  const [versionNotice, setVersionNotice] = useState<string | null>(null);
-  const [latestVersionInput, setLatestVersionInput] = useState<string>('');
-  const [minSupportedInput, setMinSupportedInput] = useState<string>('');
-  const [downloadUrlInput, setDownloadUrlInput] = useState<string>('');
-  const [patchNotesInput, setPatchNotesInput] = useState<string>('');
-  const [autoArchivePrevious, setAutoArchivePrevious] = useState<boolean>(true);
-  const [publishingVersion, setPublishingVersion] = useState<boolean>(false);
-  const [publishFeedback, setPublishFeedback] = useState<{
-    status: 'success' | 'error' | 'warning';
-    title: string;
-    detail: string;
-  } | null>(null);
 
   const applyTelemetryResult = useCallback(
     (result: Awaited<ReturnType<typeof fetchBalanceTelemetry>>) => {
@@ -257,26 +228,32 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
     (result: Awaited<ReturnType<typeof fetchGameVersion>>) => {
       if (result.backendConnected && result.data) {
         setCurrentVersion(result.data);
-        setVersionNotice(null);
-        setLatestVersionInput(result.data.latestVersion || '');
-        setMinSupportedInput(result.data.minSupportedVersion || '');
-        setDownloadUrlInput(result.data.downloadUrl || '');
-        setPatchNotesInput(result.data.patchNotes || '');
         if (!userChangedPatchRef.current && result.data.latestVersion) {
           setPatchFilter(result.data.latestVersion);
         }
       } else {
         setCurrentVersion(null);
-        setVersionNotice(
-          result.statusCode === 404
-            ? 'Game version configuration is not yet available on the server.'
-            : result.error || 'Could not load current game version information.'
-        );
       }
       setVersionLoading(false);
     },
     []
   );
+
+  const loadDraftAndMaintenance = useCallback(async () => {
+    const [draftRes, maintRes] = await Promise.all([
+      fetchActiveBalanceDraft(),
+      fetchMaintenanceStatus(),
+    ]);
+    if (draftRes.backendConnected) {
+      setActiveDraft(draftRes.data);
+    }
+    if (maintRes.backendConnected && maintRes.data) {
+      setMaintenanceStatus(maintRes.data);
+      if (maintRes.data.activeDraft) {
+        setActiveDraft(maintRes.data.activeDraft);
+      }
+    }
+  }, []);
 
   const loadSnapshots = useCallback(async () => {
     setSnapshotsLoading(true);
@@ -322,12 +299,24 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
 
   useEffect(() => {
     let cancelled = false;
-    fetchBalanceSnapshots().then((res) => {
-      if (!cancelled) {
-        if (res.backendConnected && res.data) {
-          setSnapshots(res.data);
+    Promise.all([
+      fetchBalanceSnapshots(),
+      fetchActiveBalanceDraft(),
+      fetchMaintenanceStatus(),
+    ]).then(([snapRes, draftRes, maintRes]) => {
+      if (cancelled) return;
+      if (snapRes.backendConnected && snapRes.data) {
+        setSnapshots(snapRes.data);
+      }
+      setSnapshotsLoading(false);
+      if (draftRes.backendConnected) {
+        setActiveDraft(draftRes.data);
+      }
+      if (maintRes.backendConnected && maintRes.data) {
+        setMaintenanceStatus(maintRes.data);
+        if (maintRes.data.activeDraft) {
+          setActiveDraft(maintRes.data.activeDraft);
         }
-        setSnapshotsLoading(false);
       }
     });
     return () => {
@@ -346,23 +335,11 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       }),
       fetchGameVersion(),
       loadSnapshots(),
+      loadDraftAndMaintenance(),
     ]);
     applyTelemetryResult(telemetryRes);
     applyGameVersionResult(versionRes);
   };
-
-  const handleJumpToCms = useCallback(
-    (entityType: BalanceEntityType, searchName: string) => {
-      const tab = entityTypeToCmsTab(entityType);
-      const params = new URLSearchParams();
-      params.set('tab', tab);
-      if (searchName.trim()) {
-        params.set('search', searchName.trim());
-      }
-      navigate(`/content?${params.toString()}`);
-    },
-    [navigate]
-  );
 
   const handleKeepCurrentPatch = () => {
     const activePatch = currentVersion?.latestVersion || patchFilter;
@@ -393,7 +370,6 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
     const stamp = new Date().toISOString().slice(0, 10);
     setSnapshotLabelInput(`v${targetPatch} Checkpoint (${stamp})`);
     setSnapshotNotesInput(currentVersion?.patchNotes || '');
-    setResetBaselineChecked(false);
     setSnapshotModalError(null);
     setIsSnapshotModalOpen(true);
   };
@@ -421,7 +397,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       fromDate: currentWindowQuery.fromDate,
       toDate: currentWindowQuery.toDate,
       sinceLastUpdate: Boolean(currentWindowQuery.sinceLastUpdate),
-      resetBalanceBaseline: resetBaselineChecked,
+      resetBalanceBaseline: false,
       patchNotes: snapshotNotesInput.trim() || undefined,
     });
 
@@ -429,27 +405,22 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       recordAuditEvent({
         action: 'BALANCE_SNAPSHOT_CREATED',
         category: 'CONTENT',
-        severity: resetBaselineChecked ? 'HIGH' : 'MEDIUM',
+        severity: 'MEDIUM',
         targetType: 'BalanceVersionSnapshot',
         targetId: res.data.id,
         targetLabel: `${res.data.label} (v${res.data.patchVersion})`,
-        rationale: resetBaselineChecked
-          ? 'Saved balance snapshot and reset post-update balance baseline.'
-          : 'Saved manual balance snapshot for version comparison.',
+        rationale: 'Saved manual balance snapshot for version comparison.',
         afterState: {
           patchVersion: res.data.patchVersion,
           totalMatches: res.data.totalMatches,
           outlierCount: res.data.outlierCount,
-          resetBalanceBaseline: resetBaselineChecked,
         },
         status: 'SUCCESS',
       });
 
       setIsSnapshotModalOpen(false);
       setSnapshotSuccessBanner(
-        resetBaselineChecked
-          ? `Saved snapshot "${res.data.label}" (${res.data.totalMatches} matches) and reset Flow 5 baseline to Now.`
-          : `Saved snapshot "${res.data.label}" (${res.data.totalMatches} matches) for version comparison.`
+        `Saved snapshot "${res.data.label}" (${res.data.totalMatches} matches) for version comparison.`
       );
       await handleRefreshAll();
     } else {
@@ -457,112 +428,6 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
     }
 
     setSavingSnapshot(false);
-  };
-
-  const handlePublishVersion = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canManageBalance) return;
-
-    const latestVersion = latestVersionInput.trim();
-    const minSupportedVersion = minSupportedInput.trim();
-    const downloadUrl = downloadUrlInput.trim();
-    const patchNotes = patchNotesInput.trim();
-
-    if (!latestVersion || !minSupportedVersion) {
-      setPublishFeedback({
-        status: 'warning',
-        title: 'Missing required version fields',
-        detail: 'Both Latest Version and Minimum Supported Version are required before publishing.',
-      });
-      return;
-    }
-
-    if (downloadUrl && !isValidHttpUrl(downloadUrl)) {
-      setPublishFeedback({
-        status: 'warning',
-        title: 'Invalid Download URL',
-        detail: 'Download URL must be a valid web address starting with http:// or https://.',
-      });
-      return;
-    }
-
-    setPublishingVersion(true);
-    setPublishFeedback(null);
-
-    const payload = {
-      latestVersion,
-      minSupportedVersion,
-      downloadUrl,
-      patchNotes,
-      snapshotPreviousVersion: autoArchivePrevious,
-    };
-
-    const beforeState = currentVersion
-      ? {
-          latestVersion: currentVersion.latestVersion,
-          minSupportedVersion: currentVersion.minSupportedVersion,
-          downloadUrl: currentVersion.downloadUrl,
-          patchNotes: currentVersion.patchNotes,
-        }
-      : undefined;
-
-    const result = await updateGameVersion(payload);
-
-    if (result.backendConnected && result.data) {
-      setCurrentVersion(result.data);
-      setVersionNotice(null);
-      const archivedNote = result.data.archivedPatchVersion
-        ? ` Auto-archived v${result.data.archivedPatchVersion} snapshot and opened a fresh Flow 5 telemetry window.`
-        : ' Started a fresh Flow 5 post-update telemetry window.';
-      setPublishFeedback({
-        status: 'success',
-        title: `Published Game Version ${latestVersion}`,
-        detail: `Minimum supported version set to ${minSupportedVersion}.${archivedNote}`,
-      });
-      recordAuditEvent({
-        action: 'GAME_VERSION_PUBLISHED',
-        category: 'SERVER',
-        severity: 'CRITICAL',
-        targetType: 'GameVersion',
-        targetId: latestVersion,
-        targetLabel: `v${latestVersion} (min v${minSupportedVersion})`,
-        rationale: patchNotes || 'Game version release published via Balance Analytics & Releases.',
-        beforeState,
-        afterState: payload,
-        status: 'SUCCESS',
-      });
-
-      // Switch telemetry filter automatically to the new post-update window
-      userChangedPatchRef.current = true;
-      setPatchFilter(latestVersion);
-      setTimeWindowPreset('SINCE_LAST_UPDATE');
-      await loadSnapshots();
-    } else {
-      const errorMsg =
-        result.statusCode === 404
-          ? 'Version publishing is currently unavailable on the server.'
-          : result.error || 'Failed to publish game version.';
-      setPublishFeedback({
-        status: 'error',
-        title: 'Version publish failed',
-        detail: errorMsg,
-      });
-      recordAuditEvent({
-        action: 'GAME_VERSION_PUBLISHED',
-        category: 'SERVER',
-        severity: 'CRITICAL',
-        targetType: 'GameVersion',
-        targetId: latestVersion,
-        targetLabel: `v${latestVersion} (min v${minSupportedVersion})`,
-        rationale: patchNotes || 'Attempted game version release.',
-        beforeState,
-        afterState: payload,
-        status: 'FAILED',
-        errorMessage: errorMsg,
-      });
-    }
-
-    setPublishingVersion(false);
   };
 
   const releaseMap = useMemo(() => {
@@ -824,13 +689,13 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
           }
           return (
             <div className="flex justify-end">
-              {canManageContent ? (
+              {canManageBalance ? (
                 <Button
                   variant="secondary"
                   size="sm"
-                  label="Edit Stats"
-                  icon={<Icon icon={ArrowUpRight} />}
-                  onClick={() => handleJumpToCms(row.entityType, row.name)}
+                  label="Stage Balance"
+                  icon={<Icon icon={FileEdit} />}
+                  onClick={() => setStagingMetric(row)}
                 />
               ) : (
                 <Text size="sm" color="secondary">
@@ -842,7 +707,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
         },
       },
     ],
-    [canManageContent, handleJumpToCms]
+    [canManageBalance]
   );
 
   return (
@@ -916,11 +781,13 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
             />
             <Tab
               value="version"
-              label="3. Game Version & Release"
+              label="3. Patch Draft & Maintenance"
               icon={<Icon icon={Rocket} />}
               endContent={
-                currentVersion?.latestVersion ? (
-                  <Badge label={`v${currentVersion.latestVersion}`} variant="yellow" />
+                activeDraft?.items?.length ? (
+                  <Badge label={`${activeDraft.items.length} draft`} variant="yellow" />
+                ) : currentVersion?.latestVersion ? (
+                  <Badge label={`v${currentVersion.latestVersion}`} variant="neutral" />
                 ) : undefined
               }
               panelId="balance-section-version"
@@ -1378,242 +1245,23 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
           </div>
         )}
 
-        {/* TAB 3: GAME VERSION & RELEASE PANEL */}
+        {/* TAB 3: PATCH DRAFT, SCHEDULED MAINTENANCE & MANDATORY RELEASE */}
         {activeSection === 'version' && (
           <div id="balance-section-version">
-            <Card padding={5}>
-              <form onSubmit={(e) => void handlePublishVersion(e)}>
-                <VStack gap={4}>
-                  <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-                    <VStack gap={1}>
-                      <HStack gap={2} vAlign="center">
-                        <Icon icon={Rocket} size="sm" />
-                        <Heading level={4}>Step 3 · Game Version &amp; Release Panel</Heading>
-                        <Badge label="DEPLOY & ROLLOVER" variant="yellow" />
-                      </HStack>
-                      <Text size="xsm" color="secondary">
-                        Publishing a new game build archives the closing version&apos;s balance snapshot and starts a fresh Flow 5 post-update telemetry window.
-                      </Text>
-                    </VStack>
-                  </HStack>
-
-                  {versionNotice && (
-                    <Banner
-                      status="info"
-                      title="Game Version Unavailable"
-                      description={versionNotice}
-                    />
-                  )}
-
-                  {!canManageBalance && (
-                    <Banner
-                      status="warning"
-                      title="Read-Only Access"
-                      description="Your role has view-only access to balance statistics. Publishing a new game version requires Publish Game Versions permission."
-                    />
-                  )}
-
-                  {publishFeedback && (
-                    <Banner
-                      status={publishFeedback.status}
-                      title={publishFeedback.title}
-                      description={publishFeedback.detail}
-                    />
-                  )}
-
-                  {currentVersion && (
-                    <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-3">
-                      <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-                        <HStack gap={2} vAlign="center">
-                          <Icon icon={CheckCircle2} size="sm" />
-                          <Text size="xsm" weight="semibold" hasTabularNumbers>
-                            Live: v{currentVersion.latestVersion || '—'} · Min: v
-                            {currentVersion.minSupportedVersion || '—'}
-                          </Text>
-                        </HStack>
-                        <Text type="code" size="sm" color="secondary">
-                          Flow 5 Baseline: {formatTimestamp(currentVersion.balanceWindowStartUtc || currentVersion.updatedAt)}
-                        </Text>
-                      </HStack>
-                      {currentVersion.downloadUrl && (
-                        <div className="mt-1.5">
-                          <a
-                            href={currentVersion.downloadUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-xs underline opacity-80 hover:opacity-100"
-                          >
-                            <span>{currentVersion.downloadUrl}</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <Divider />
-
-                  <Grid columns={{ minWidth: 240 }} gap={3}>
-                    <TextInput
-                      label="Latest Version"
-                      value={latestVersionInput}
-                      onChange={setLatestVersionInput}
-                      placeholder="e.g. 0.908 or 1.1.0"
-                      isDisabled={!canManageBalance || publishingVersion}
-                      width="100%"
-                    />
-                    <TextInput
-                      label="Min Supported Version"
-                      value={minSupportedInput}
-                      onChange={setMinSupportedInput}
-                      placeholder="e.g. 0.907 or 1.0.0"
-                      isDisabled={!canManageBalance || publishingVersion}
-                      width="100%"
-                    />
-                  </Grid>
-
-                  <TextInput
-                    label="Download URL"
-                    value={downloadUrlInput}
-                    onChange={setDownloadUrlInput}
-                    placeholder="https://downloads.pactkeeper.gg/builds/pactkeeper-0.908.zip"
-                    isDisabled={!canManageBalance || publishingVersion}
-                    width="100%"
-                  />
-
-                  <TextArea
-                    label="Patch Notes"
-                    value={patchNotesInput}
-                    onChange={setPatchNotesInput}
-                    placeholder="Summarize balance changes, bug fixes, and breaking client updates..."
-                    rows={5}
-                    isDisabled={!canManageBalance || publishingVersion}
-                    width="100%"
-                  />
-
-                  <Card variant="muted" padding={3}>
-                    <CheckboxInput
-                      label={`Auto-archive current version (${currentVersion?.latestVersion ? `v${currentVersion.latestVersion}` : 'active'}) balance snapshot & start new telemetry window`}
-                      description="Saves the current version's balance metrics into Version Snapshots before resetting the Flow 5 post-update timestamp to Now."
-                      value={autoArchivePrevious}
-                      onChange={setAutoArchivePrevious}
-                      isDisabled={!canManageBalance || publishingVersion}
-                    />
-                  </Card>
-
-                    <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-                    <Text size="sm" color="secondary">
-                      Recorded in Security Audit Log as GAME_VERSION_PUBLISHED (CRITICAL).
-                    </Text>
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      size="sm"
-                      label={publishingVersion ? 'Publishing...' : 'Publish Game Version'}
-                      icon={<Icon icon={Rocket} />}
-                      isLoading={publishingVersion}
-                      isDisabled={!canManageBalance}
-                    />
-                  </HStack>
-                </VStack>
-              </form>
-            </Card>
-
-            {/* OFFICIAL RELEASE HISTORY TIMELINE */}
-            {currentVersion?.releaseHistory && currentVersion.releaseHistory.length > 0 && (
-              <Card padding={5} className="mt-4">
-                <VStack gap={3}>
-                  <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-                    <VStack gap={1}>
-                      <HStack gap={2} vAlign="center">
-                        <Icon icon={CalendarClock} size="sm" />
-                        <Heading level={4}>
-                          Official Build Release Timeline ({currentVersion.releaseHistory.length} Versions)
-                        </Heading>
-                      </HStack>
-                      <Text size="xsm" color="secondary">
-                        Synchronized build timeline used to partition Match Telemetry windows and historical version snapshots.
-                      </Text>
-                    </VStack>
-                  </HStack>
-
-                  <div className="pk-scrollable-panel rounded-lg border border-[var(--color-border-subtle)]">
-                    <table className="w-full min-w-[780px] text-left text-sm">
-                      <thead className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] text-xs uppercase text-[var(--color-text-secondary)]">
-                        <tr>
-                          <th className="px-4 py-2.5">Version</th>
-                          <th className="px-4 py-2.5">Release Window</th>
-                          <th className="px-4 py-2.5">Build Package</th>
-                          <th className="px-4 py-2.5 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[var(--color-border-subtle)]">
-                        {currentVersion.releaseHistory.map((rel) => {
-                          const isCurrent = rel.version === currentVersion.latestVersion;
-                          return (
-                            <tr key={rel.version} className="hover:bg-[var(--color-surface-subtle)]">
-                              <td className="px-4 py-2.5 whitespace-nowrap">
-                                <HStack gap={2} vAlign="center">
-                                  <Badge
-                                    label={`v${rel.version}`}
-                                    variant={isCurrent ? 'yellow' : 'neutral'}
-                                  />
-                                  {isCurrent && <Badge label="ACTIVE" variant="success" />}
-                                </HStack>
-                              </td>
-                              <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs">
-                                {formatShortDate(rel.releasedAtUtc)} →{' '}
-                                {rel.endedAtUtc ? formatShortDate(rel.endedAtUtc) : 'Active'}
-                              </td>
-                              <td className="px-4 py-2.5 whitespace-nowrap">
-                                <Text size="sm" weight="medium">
-                                  {rel.fileName || `Demo ${rel.version}.zip`}
-                                </Text>
-                                {rel.fileSizeLabel && (
-                                  <Text type="code" size="sm" color="secondary">
-                                    {' '}
-                                    · {rel.fileSizeLabel}
-                                  </Text>
-                                )}
-                              </td>
-                              <td className="px-4 py-2.5 whitespace-nowrap text-right">
-                                <HStack gap={2} vAlign="center" hAlign="end">
-                                  <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    label="Inspect Telemetry"
-                                    onClick={() => {
-                                      userChangedPatchRef.current = true;
-                                      setTelemetryLoading(true);
-                                      setPatchFilter(rel.version);
-                                      setTimeWindowPreset(
-                                        isCurrent ? 'SINCE_LAST_UPDATE' : 'ALL_TIME'
-                                      );
-                                      setActiveSection('telemetry');
-                                    }}
-                                  />
-                                  {rel.downloadUrl && (
-                                    <a
-                                      href={rel.downloadUrl}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border-subtle)] px-2.5 py-1 text-xs font-medium hover:opacity-85"
-                                    >
-                                      <span>Drive</span>
-                                      <ExternalLink className="h-3 w-3" />
-                                    </a>
-                                  )}
-                                </HStack>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </VStack>
-              </Card>
-            )}
+            <MaintenanceReleasePanel
+              currentVersion={currentVersion}
+              activeDraft={activeDraft}
+              maintenanceStatus={maintenanceStatus}
+              canManageBalance={canManageBalance}
+              onRefreshAll={handleRefreshAll}
+              onInspectReleaseTelemetry={(rel, isCurrent) => {
+                userChangedPatchRef.current = true;
+                setTelemetryLoading(true);
+                setPatchFilter(rel.version);
+                setTimeWindowPreset(isCurrent ? 'SINCE_LAST_UPDATE' : 'ALL_TIME');
+                setActiveSection('telemetry');
+              }}
+            />
           </div>
         )}
       </VStack>
@@ -1682,14 +1330,6 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
               width="100%"
             />
 
-            <CheckboxInput
-              label="Reset Flow 5 balance baseline to Now (for DB-only hotfixes)"
-              description="Use this after editing Unit, Weapon, or Trinket stats in Game Content without changing the client version number."
-              value={resetBaselineChecked}
-              onChange={setResetBaselineChecked}
-              isDisabled={savingSnapshot}
-            />
-
             <HStack gap={2} hAlign="end">
               <Button
                 variant="secondary"
@@ -1710,6 +1350,20 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
           </VStack>
         </form>
       </Dialog>
+
+      {/* STAGE BALANCE DRAFT MODAL (FLOW 5 STAGE 3) */}
+      <StageBalanceDraftModal
+        isOpen={Boolean(stagingMetric)}
+        metric={stagingMetric}
+        activeDraft={activeDraft}
+        onClose={() => setStagingMetric(null)}
+        onStaged={(updatedDraft) => {
+          setActiveDraft(updatedDraft);
+          setSnapshotSuccessBanner(
+            `Staged balance adjustment in Draft (${updatedDraft.items.length} item${updatedDraft.items.length === 1 ? '' : 's'} queued — NOT live yet). Open Tab 3 to schedule maintenance & publish.`
+          );
+        }}
+      />
     </ConsolePage>
   );
 };

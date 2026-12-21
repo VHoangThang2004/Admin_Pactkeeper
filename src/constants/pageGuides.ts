@@ -191,23 +191,30 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
       {
         badge: 'STEP 1 · POST-UPDATE WINDOW',
         badgeVariant: 'neutral',
-        title: 'Analyze Bounded Version Telemetry',
+        title: 'Analyze Post-Update Telemetry',
         description:
-          'Telemetry defaults to the active version since the latest game update (or hotfix baseline). Switch to 7d/14d/30d, Custom Date Range, or All Time whenever needed.',
+          'Telemetry defaults to the active version since the latest game update. Detect outliers (≥60% or ≤40% winrate) and compare against saved snapshots.',
       },
       {
-        badge: 'STEP 2 · SNAPSHOTS & COMPARE',
+        badge: 'STEP 2 · STRATEGIC DRAFT',
         badgeVariant: 'cyan',
-        title: 'Save & Compare Version Snapshots',
+        title: 'Stage Balance in Draft (Speed/SP First)',
         description:
-          'Save version snapshots (or reset baseline after DB stat hotfixes) and compare Base vs Target or Live Current versions to verify resolved and new outliers.',
+          'Click Stage Balance to queue stat changes in Draft without mutating live production. Prioritise Speed / SP before altering HP.',
       },
       {
-        badge: 'STEP 3 · RELEASE & ROLLOVER',
+        badge: 'STEP 3 · SCHEDULE & DRAIN',
         badgeVariant: 'yellow',
-        title: 'Publish Version & Auto-Archive',
+        title: 'Schedule Maintenance & Force Logout',
         description:
-          'Publishing a new game version automatically archives the closing version snapshot and anchors Flow 5 telemetry to the new post-update timestamp.',
+          'Schedule maintenance to lock logins & matchmaking queue, wait up to 60 minutes until 0 active matches, and force logout all player sessions.',
+      },
+      {
+        badge: 'STEP 4 · PUBLISH & LAUNCH',
+        badgeVariant: 'success',
+        title: 'Publish Mandatory Patch & Launch Server',
+        description:
+          'Atomically archive the old snapshot, apply the draft, enforce mandatory update (Min = Latest), broadcast patch notes + optional gift, then Launch Server.',
       },
     ],
   },
@@ -371,11 +378,11 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
           'Update Hero grade stats (HP, Speed, SP, Damage) or Weapon and Trinket stat modifiers directly.',
       },
       {
-        badge: 'STEP 3 · LIVE APPLY',
-        badgeVariant: 'success',
-        title: 'Immediate Next-Match Effect',
+        badge: 'STEP 3 · BALANCE POLICY',
+        badgeVariant: 'yellow',
+        title: 'Use Patch Drafts for Live Balance',
         description:
-          'Stat edits for Heroes, Weapons, and Trinkets apply to the next match with no game update required.',
+          'For combat balance adjustments on live Heroes, Weapons, or Trinkets, stage changes via Balance & Versions → Stage Balance and publish during scheduled maintenance.',
       },
       {
         badge: 'STEP 4 · DELETE',

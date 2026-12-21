@@ -948,6 +948,140 @@ export interface ActivateEventRequestDto {
   resetCycle?: boolean;
 }
 
+export interface BalanceStatSnapshot {
+  maxHP: number;
+  speed: number;
+  maxSkillPoint: number;
+  damageMultiplier: number;
+  damageReduction: number;
+}
+
+export type BalanceStrategyTier = 'TEMPO_SPEED_SP' | 'SCALING_DMG' | 'HIGH_RISK_HP';
+
+export interface BalanceDraftItem {
+  itemId: string;
+  entityType: 'UNIT' | 'WEAPON' | 'TRINKET';
+  entityId: number;
+  entityName: string;
+  grade?: number | null;
+  currentStats: BalanceStatSnapshot;
+  proposedStats: BalanceStatSnapshot;
+  strategyTier: BalanceStrategyTier;
+  modifiesHp: boolean;
+  fairnessWarning?: string;
+  rationale: string;
+  updatedBy: string;
+  updatedAtUtc: string;
+}
+
+export interface BalancePatchDraft {
+  id: string;
+  baseVersion: string;
+  targetVersion: string;
+  status: 'DRAFT' | 'APPLIED' | 'DISCARDED' | string;
+  summary: string;
+  items: BalanceDraftItem[];
+  createdBy: string;
+  createdAtUtc: string;
+  updatedBy: string;
+  updatedAtUtc: string;
+  appliedAtUtc?: string | null;
+  appliedBy?: string | null;
+  maintenanceCycleId?: string | null;
+}
+
+export interface UpsertBalanceDraftItemPayload {
+  entityType: 'UNIT' | 'WEAPON' | 'TRINKET';
+  entityId: number;
+  grade?: number | null;
+  proposedStats: BalanceStatSnapshot;
+  targetVersion?: string;
+  summary?: string;
+  rationale: string;
+}
+
+export type MaintenanceCycleStatus =
+  | 'SCHEDULED'
+  | 'DRAINING'
+  | 'MAINTENANCE_ACTIVE'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export interface MaintenanceCycle {
+  id: string;
+  status: MaintenanceCycleStatus | string;
+  title: string;
+  noticeMessage: string;
+  scheduledStartUtc: string;
+  maxDrainMinutes: number;
+  drainStartedAtUtc?: string | null;
+  drainDeadlineUtc?: string | null;
+  playersKickedAtUtc?: string | null;
+  kickedPlayerCount: number;
+  forceStoppedMatchCount: number;
+  linkedDraftId?: string | null;
+  patchPublished: boolean;
+  previousVersion: string;
+  targetVersion: string;
+  downloadUrl: string;
+  patchNotes: string;
+  archivedSnapshotId?: string | null;
+  appliedDraftItemCount: number;
+  compensationGems: number;
+  compensationGold: number;
+  compensationSent: boolean;
+  compensationRecipientCount: number;
+  scheduledBy: string;
+  createdAtUtc: string;
+  publishedBy?: string | null;
+  publishedAtUtc?: string | null;
+  launchedBy?: string | null;
+  launchedAtUtc?: string | null;
+  cancelledBy?: string | null;
+  cancelledAtUtc?: string | null;
+}
+
+export interface MaintenanceStatusResponse {
+  activeCycle: MaintenanceCycle | null;
+  recentCycles: MaintenanceCycle[];
+  loginBlocked: boolean;
+  matchmakingBlocked: boolean;
+  maintenanceMode: boolean;
+  activeMatchesCount: number;
+  remainingDrainSeconds: number | null;
+  activeDraft: BalancePatchDraft | null;
+  currentVersion: string;
+  minSupportedVersion: string;
+}
+
+export interface ScheduleMaintenancePayload {
+  title: string;
+  noticeMessage: string;
+  scheduledStartUtc: string;
+  maxDrainMinutes: number;
+  broadcastAdvanceNotice: boolean;
+  linkedDraftId?: string;
+  targetVersion?: string;
+}
+
+export interface PublishMaintenancePatchPayload {
+  targetVersion: string;
+  downloadUrl: string;
+  patchNotes: string;
+  announcementTitle?: string;
+  applyActiveDraft: boolean;
+  compensationGems: number;
+  compensationGold: number;
+}
+
+export interface PublishMaintenancePatchResult {
+  cycle: MaintenanceCycle;
+  gameVersion: GameVersionConfig;
+  archivedSnapshot: BalanceSnapshotDetail | null;
+  appliedDraftItems: number;
+  compensationRecipients: number;
+}
+
 
 
 
