@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   Database,
+  FileEdit,
   Gift,
   Lock,
   Play,
@@ -56,6 +57,7 @@ export interface MaintenanceReleasePanelProps {
   canManageBalance: boolean;
   onRefreshAll: () => Promise<void>;
   onOpenGameContent: () => void;
+  onOpenPendingChanges: () => void;
 }
 
 function formatDateTime(iso?: string | null): string {
@@ -108,6 +110,7 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
   canManageBalance,
   onRefreshAll,
   onOpenGameContent,
+  onOpenPendingChanges,
 }) => {
   const activeCycle = maintenanceStatus?.activeCycle ?? null;
   const cycleStatus = activeCycle?.status ?? 'IDLE';
@@ -669,13 +672,24 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                     <Heading level={4}>3. Maintenance &amp; Config</Heading>
                     {activeCycle.patchPublished && <Badge label="Completed" variant="success" />}
                   </HStack>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    label="Open Game Content to Config"
-                    icon={<Icon icon={Database} />}
-                    onClick={onOpenGameContent}
-                  />
+                  <HStack gap={2} vAlign="center" wrap="wrap">
+                    {pendingDraftCount > 0 && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        label={`View Pending Changes (${pendingDraftCount})`}
+                        icon={<Icon icon={FileEdit} />}
+                        onClick={onOpenPendingChanges}
+                      />
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      label="Open Game Content to Config"
+                      icon={<Icon icon={Database} />}
+                      onClick={onOpenGameContent}
+                    />
+                  </HStack>
                 </HStack>
 
                 {/* MODE SELECTOR: WITH OR WITHOUT VERSION UPDATE */}
