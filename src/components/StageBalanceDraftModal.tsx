@@ -74,7 +74,6 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
     return Number.isFinite(parsed) ? parsed : 0;
   }, [metric?.entityId]);
 
-  // Load live definition when modal opens
   useEffect(() => {
     if (!isOpen || !metric) return;
     let cancelled = false;
@@ -90,7 +89,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
           const list = Array.isArray(res.data) ? res.data : [];
           const found = list.find((u) => Number(u.uId) === numericEntityId);
           if (!found) {
-            if (!cancelled) setError(`Unit definition #${numericEntityId} not found.`);
+            if (!cancelled) setError(`Unit #${numericEntityId} not found.`);
             return;
           }
           if (cancelled) return;
@@ -120,7 +119,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
           const list = Array.isArray(res.data) ? res.data : [];
           const found = list.find((w) => Number(w.weaponId) === numericEntityId);
           if (!found) {
-            if (!cancelled) setError(`Weapon definition #${numericEntityId} not found.`);
+            if (!cancelled) setError(`Weapon #${numericEntityId} not found.`);
             return;
           }
           if (cancelled) return;
@@ -143,7 +142,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
           const list = Array.isArray(res.data) ? res.data : [];
           const found = list.find((t) => Number(t.trinketId) === numericEntityId);
           if (!found) {
-            if (!cancelled) setError(`Trinket definition #${numericEntityId} not found.`);
+            if (!cancelled) setError(`Trinket #${numericEntityId} not found.`);
             return;
           }
           if (cancelled) return;
@@ -164,7 +163,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
         }
       } catch {
         if (!cancelled) {
-          setError('Unable to load current live definition from backend.');
+          setError('Could not load current stats from server.');
         }
       } finally {
         if (!cancelled) setLoadingDef(false);
@@ -222,9 +221,9 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
     const redD = formatDelta(currentStats.damageReduction, proposedStats.damageReduction, '%');
     const hpD = formatDelta(currentStats.maxHP, proposedStats.maxHP);
     if (speedD) parts.push(`Speed ${speedD}`);
-    if (spD) parts.push(`Max SP ${spD}`);
-    if (dmgD) parts.push(`Dmg Mult ${dmgD}`);
-    if (redD) parts.push(`Dmg Red ${redD}`);
+    if (spD) parts.push(`SP ${spD}`);
+    if (dmgD) parts.push(`Damage ${dmgD}`);
+    if (redD) parts.push(`Defense ${redD}`);
     if (hpD) parts.push(`Max HP ${hpD}`);
     return parts;
   }, [currentStats, proposedStats]);
@@ -233,13 +232,11 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
     e.preventDefault();
     if (!metric) return;
     if (!hasAnyChange) {
-      setError('Change at least one stat before staging to the balance draft.');
+      setError('Change at least one stat before saving.');
       return;
     }
     if (hpChanged && !rationale.trim()) {
-      setError(
-        'Modifying MaxHP impacts core hero/item value for paying players. Please provide a clear balance rationale.'
-      );
+      setError('A short note is required when changing Max HP.');
       return;
     }
 
@@ -255,7 +252,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
     setSaving(false);
 
     if (!res.data) {
-      setError(res.error || 'Failed to save balance draft item.');
+      setError(res.error || 'Failed to save change.');
       return;
     }
 
@@ -272,10 +269,10 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
       purpose="form"
     >
       <form onSubmit={(e) => void handleSubmit(e)}>
-        <VStack gap={4}>
+        <VStack gap={3}>
           <DialogHeader
-            title={`Stage Balance Draft · ${metric?.name ?? ''}`}
-            subtitle="Flow 5 Stage 3 — Changes are saved in Draft only (NOT live). They apply atomically during scheduled maintenance."
+            title={`Adjust Stats (Draft) · ${metric?.name ?? ''}`}
+            subtitle="Saved as a pending change — only applied when you publish during Maintenance."
             startContent={<Icon icon={FileEdit} size="md" color="accent" />}
             onOpenChange={(open) => {
               if (!open && !saving) onClose();
@@ -283,64 +280,58 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
           />
 
           {metric && (
-            <Card variant="muted" padding={3}>
-              <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-                <HStack gap={2} vAlign="center">
-                  <Badge label={entityTypeUpper} variant="cyan" />
-                  <Text size="sm" weight="semibold">
-                    {metric.name} #{metric.entityId}
-                  </Text>
-                </HStack>
-                <HStack gap={2} vAlign="center">
-                  <Badge
-                    label={`Winrate ${metric.winRate.toFixed(1)}%`}
-                    variant={metric.winRate >= 60 ? 'error' : metric.winRate <= 40 ? 'yellow' : 'success'}
-                  />
-                  <Text type="code" size="sm" color="secondary">
-                    {metric.pickCount} picks · Avg DMG {metric.avgDamage.toFixed(1)}
-                  </Text>
-                </HStack>
+            <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+              <HStack gap={2} vAlign="center">
+                <Badge label={entityTypeUpper} variant="cyan" />
+                <Text size="sm" weight="semibold">
+                  {metric.name} #{metric.entityId}
+                </Text>
               </HStack>
-            </Card>
+              <HStack gap={2} vAlign="center">
+                <Badge
+                  label={`Winrate ${metric.winRate.toFixed(1)}%`}
+                  variant={metric.winRate >= 60 ? 'error' : metric.winRate <= 40 ? 'yellow' : 'success'}
+                />
+                <Text type="code" size="sm" color="secondary">
+                  {metric.pickCount} picks
+                </Text>
+              </HStack>
+            </HStack>
           )}
 
-          {error && <Banner status="error" title="Cannot stage adjustment" description={error} />}
+          {error && <Banner status="error" title="Could not save" description={error} />}
 
           {loadingDef ? (
-            <Card variant="muted" padding={4}>
+            <Card variant="muted" padding={3}>
               <Text size="sm" color="secondary">
-                Loading current live stats...
+                Loading current stats...
               </Text>
             </Card>
           ) : (
             <VStack gap={3}>
               {entityTypeUpper === 'UNIT' && gradeOptions.length > 0 && (
                 <Selector
-                  label="Hero Grade to Balance"
+                  label="Hero Grade"
                   options={gradeOptions}
                   value={String(selectedGrade)}
                   onChange={handleGradeChange}
                   size="sm"
-                  width={220}
+                  width={180}
                 />
               )}
 
-              {/* TIER 1: PRIORITY TEMPO */}
               <Card padding={3}>
                 <VStack gap={2}>
                   <HStack gap={2} vAlign="center">
                     <Icon icon={Gauge} size="sm" color="accent" />
                     <Text size="sm" weight="semibold">
-                      Tier 1 · Priority Tempo &amp; Resource (Recommended First)
+                      Priority 1 · Speed &amp; Skill Points
                     </Text>
-                    <Badge label="SPEED / SP" variant="success" />
+                    <Badge label="Recommended" variant="success" />
                   </HStack>
-                  <Text size="xsm" color="secondary">
-                    Tune Speed and Max Skill Points first to adjust skill cadence without devaluing core unit stats.
-                  </Text>
                   <Grid columns={{ minWidth: 180 }} gap={3}>
                     <NumberInput
-                      label={`Speed (Current: ${currentStats.speed})`}
+                      label={`Speed (Now: ${currentStats.speed})`}
                       value={proposedStats.speed}
                       onChange={(val) =>
                         setProposedStats((prev) => ({ ...prev, speed: Number(val ?? 0) }))
@@ -348,7 +339,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                       width="100%"
                     />
                     <NumberInput
-                      label={`Max Skill Point · SP (Current: ${currentStats.maxSkillPoint})`}
+                      label={`Max SP (Now: ${currentStats.maxSkillPoint})`}
                       value={proposedStats.maxSkillPoint}
                       onChange={(val) =>
                         setProposedStats((prev) => ({ ...prev, maxSkillPoint: Number(val ?? 0) }))
@@ -359,19 +350,17 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                 </VStack>
               </Card>
 
-              {/* TIER 2: SCALING */}
               <Card padding={3}>
                 <VStack gap={2}>
                   <HStack gap={2} vAlign="center">
                     <Icon icon={Sparkles} size="sm" />
                     <Text size="sm" weight="semibold">
-                      Tier 2 · Damage &amp; Defense Scaling
+                      Priority 2 · Damage &amp; Defense
                     </Text>
-                    <Badge label="SCALING" variant="info" />
                   </HStack>
                   <Grid columns={{ minWidth: 180 }} gap={3}>
                     <NumberInput
-                      label={`Damage Multiplier % (Current: ${currentStats.damageMultiplier}%)`}
+                      label={`Damage % (Now: ${currentStats.damageMultiplier}%)`}
                       value={proposedStats.damageMultiplier}
                       onChange={(val) =>
                         setProposedStats((prev) => ({
@@ -382,7 +371,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                       width="100%"
                     />
                     <NumberInput
-                      label={`Damage Reduction % (Current: ${currentStats.damageReduction}%)`}
+                      label={`Defense % (Now: ${currentStats.damageReduction}%)`}
                       value={proposedStats.damageReduction}
                       onChange={(val) =>
                         setProposedStats((prev) => ({
@@ -396,18 +385,17 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                 </VStack>
               </Card>
 
-              {/* TIER 3: HIGH-RISK HP */}
               <Card padding={3}>
                 <VStack gap={2}>
                   <HStack gap={2} vAlign="center">
                     <Icon icon={ShieldAlert} size="sm" />
                     <Text size="sm" weight="semibold">
-                      Tier 3 · Core Survivability (Use Sparingly)
+                      Priority 3 · Max HP
                     </Text>
-                    <Badge label="HIGH-RISK HP" variant="yellow" />
+                    <Badge label="High Impact" variant="yellow" />
                   </HStack>
                   <NumberInput
-                    label={`Max HP (Current: ${currentStats.maxHP})`}
+                    label={`Max HP (Now: ${currentStats.maxHP})`}
                     value={proposedStats.maxHP}
                     onChange={(val) =>
                       setProposedStats((prev) => ({ ...prev, maxHP: Number(val ?? 0) }))
@@ -417,8 +405,8 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                   {hpChanged && (
                     <Banner
                       status="warning"
-                      title="Fairness Guardrail: Max HP Modified"
-                      description="Altering Max HP directly changes the core value of heroes/items players paid for. Prefer Speed/SP tuning first, or explain clearly in the rationale below."
+                      title="Max HP Changed"
+                      description="Prefer adjusting Speed or SP first to avoid devaluing heroes players paid for. Add a short note below."
                     />
                   )}
                 </VStack>
@@ -428,9 +416,6 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                 <Card variant="muted" padding={3}>
                   <HStack gap={2} vAlign="center" wrap="wrap">
                     <Icon icon={hpChanged ? AlertTriangle : CheckCircle2} size="sm" />
-                    <Text size="sm" weight="semibold">
-                      Staged Diff:
-                    </Text>
                     <Text type="code" size="sm">
                       {diffSummary.join(' · ')}
                     </Text>
@@ -439,11 +424,11 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
               )}
 
               <TextArea
-                label={hpChanged ? 'Balance Rationale (Required for HP Changes)' : 'Balance Rationale'}
+                label={hpChanged ? 'Reason (Required)' : 'Reason (Optional)'}
                 value={rationale}
                 onChange={setRationale}
-                placeholder="Explain why this adjustment is needed based on post-update winrate/pickrate telemetry..."
-                rows={3}
+                placeholder="e.g. Winrate too high at 66.7%, reduce Speed by 1"
+                rows={2}
                 width="100%"
               />
             </VStack>
@@ -461,7 +446,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
               type="submit"
               variant="primary"
               size="sm"
-              label={saving ? 'Staging...' : 'Save to Patch Draft'}
+              label={saving ? 'Saving...' : 'Save to Pending Changes'}
               icon={<Icon icon={FileEdit} />}
               isLoading={saving}
               isDisabled={loadingDef || !hasAnyChange}
