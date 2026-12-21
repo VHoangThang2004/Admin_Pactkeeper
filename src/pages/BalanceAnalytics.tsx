@@ -16,6 +16,7 @@ import {
   Shield,
   Sparkles,
   Swords,
+  Trash2,
   Wrench,
 } from 'lucide-react';
 import { Badge, type BadgeVariant } from '@astryxdesign/core/Badge';
@@ -41,14 +42,17 @@ import { StageBalanceDraftModal } from '../components/StageBalanceDraftModal';
 import { recordAuditEvent } from '../services/adminSecurityService';
 import {
   createBalanceSnapshot,
+  discardBalanceDraft,
   fetchActiveBalanceDraft,
   fetchBalanceSnapshots,
   fetchBalanceTelemetry,
   fetchGameVersion,
   fetchMaintenanceStatus,
+  removeBalanceDraftItem,
 } from '../services/balanceService';
 import type {
   AdminPermissionKey,
+  BalanceDraftItem,
   BalanceEntityType,
   BalanceModeFilter,
   BalancePatchDraft,
@@ -99,6 +103,27 @@ function getWinrateBadge(metric: BalanceTelemetryMetric): {
   if (metric.winRate >= WINRATE_HIGH_THRESHOLD) return { label: 'Too Strong', variant: 'error' };
   if (metric.winRate <= WINRATE_LOW_THRESHOLD) return { label: 'Too Weak', variant: 'yellow' };
   return { label: 'Balanced', variant: 'success' };
+}
+
+function describeDraftDiff(item: BalanceDraftItem): string {
+  const c = item.currentStats;
+  const p = item.proposedStats;
+  const parts: string[] = [];
+  if (c.speed !== p.speed) parts.push(`Speed ${c.speed} → ${p.speed}`);
+  if (c.maxSkillPoint !== p.maxSkillPoint) parts.push(`SP ${c.maxSkillPoint} → ${p.maxSkillPoint}`);
+  if (c.damageMultiplier !== p.damageMultiplier) parts.push(`DMG ${c.damageMultiplier}% → ${p.damageMultiplier}%`);
+  if (c.damageReduction !== p.damageReduction) parts.push(`DEF ${c.damageReduction}% → ${p.damageReduction}%`);
+  if (c.maxHP !== p.maxHP) parts.push(`HP ${c.maxHP} → ${p.maxHP}`);
+  return parts.join(', ') || 'No change';
+}
+
+function getDraftPriorityBadge(tier: BalanceDraftItem['strategyTier']): {
+  label: string;
+  variant: BadgeVariant;
+} {
+  if (tier === 'HIGH_RISK_HP') return { label: 'HP Warning', variant: 'error' };
+  if (tier === 'SCALING_DMG') return { label: 'Damage', variant: 'info' };
+  return { label: 'Speed / SP', variant: 'success' };
 }
 
 function formatShortDate(iso?: string): string {
@@ -177,6 +202,8 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
   const [activeDraft, setActiveDraft] = useState<BalancePatchDraft | null>(null);
   const [maintenanceStatus, setMaintenanceStatus] = useState<MaintenanceStatusResponse | null>(null);
   const [stagingMetric, setStagingMetric] = useState<BalanceTelemetryMetric | null>(null);
+  const [pendingDialogOpen, setPendingDialogOpen] = useState<boolean>(false);
+  const [draftActionLoading, setDraftActionLoading] = useState<boolean>(false);
 
   // Current Game Version
   const [currentVersion, setCurrentVersion] = useState<GameVersionConfig | null>(null);
@@ -308,6 +335,28 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
     applyTelemetryResult,
     applyGameVersionResult,
   ]);
+
+  const handleRemovePendingItem = async (itemId: string) => {
+    if (!activeDraft) return;
+    setDraftActionLoading(true);
+    const res = await removeBalanceDraftItem(activeDraft.id, itemId);
+    setDraftActionLoading(false);
+    if (res.backendConnected) {
+      setActiveDraft(res.data);
+    }
+  };
+
+  const handleClearAllPending = async () => {
+    if (!activeDraft) return;
+    setDraftActionLoading(true);
+    const res = await discardBalanceDraft(activeDraft.id);
+    setDraftActionLoading(false);
+    if (res.backendConnected) {
+      setActiveDraft(null);
+      setPendingDialogOpen(false);
+      setInfoBanner('Cleared all pending balance changes.');
+    }
+  };
 
   const handleNoChangeNeeded = () => {
     const activePatch = currentVersion?.latestVersion || patchFilter;
@@ -544,7 +593,13 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
               <Badge label={`${totalImbalanced} Needs Balance`} variant="error" />
             )}
             {draftCount > 0 && (
-              <Badge label={`${draftCount} Pending Changes`} variant="yellow" />
+              <Button
+                variant="secondary"
+                size="sm"
+                label={`Pending Changes (${draftCount})`}
+                icon={<Icon icon={FileEdit} />}
+                onClick={() => setPendingDialogOpen(true)}
+              />
             )}
           </HStack>
 
@@ -858,7 +913,8 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
               maintenanceStatus={maintenanceStatus}
               canManageBalance={canManageBalance}
               onRefreshAll={handleRefreshAll}
-              onGoToBalanceStats={() => setActiveSection('stats')}
+              onOpenGameContent={() => navigate('/content')}
+              onOpenPendingChanges={() => setPendingDialogOpen(true)}
             />
           </div>
         )}
@@ -1040,10 +1096,115 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
         onStaged={(updatedDraft) => {
           setActiveDraft(updatedDraft);
           setInfoBanner(
-            `Saved to Pending Changes (${updatedDraft.items.length} item${updatedDraft.items.length === 1 ? '' : 's'}). Open Patch Release to schedule maintenance.`
+            `Saved to Pending Changes (${updatedDraft.items.length} item${updatedDraft.items.length === 1 ? '' : 's'}). Click "Pending Changes" anytime to inspect or edit.`
           );
         }}
       />
+
+      {/* VIEW / MANAGE PENDING CHANGES DIALOG */}
+      <Dialog
+        isOpen={pendingDialogOpen}
+        onOpenChange={setPendingDialogOpen}
+        purpose="form"
+        width={680}
+        maxHeight="85dvh"
+      >
+        <VStack gap={3}>
+          <DialogHeader
+            title={`Pending Changes (${draftCount})`}
+            subtitle="Queued stat adjustments (not live yet). Applied automatically when you publish during Maintenance."
+            startContent={<Icon icon={FileEdit} size="md" color="accent" />}
+            onOpenChange={setPendingDialogOpen}
+          />
+
+          {!activeDraft?.items?.length ? (
+            <EmptyState
+              icon={<Icon icon={FileEdit} size="lg" color="secondary" />}
+              title="No pending changes"
+              description="Click Adjust on any Unit, Weapon, or Trinket in Balance Stats to queue a balance change."
+            />
+          ) : (
+            <>
+              <div className="max-h-[50dvh] overflow-y-auto rounded-lg border border-[var(--color-border-subtle)]">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] text-xs uppercase text-[var(--color-text-secondary)]">
+                    <tr>
+                      <th className="px-3.5 py-2">Name</th>
+                      <th className="px-3.5 py-2">Priority</th>
+                      <th className="px-3.5 py-2">Changes</th>
+                      <th className="px-3.5 py-2 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--color-border-subtle)]">
+                    {activeDraft.items.map((item) => {
+                      const badge = getDraftPriorityBadge(item.strategyTier);
+                      return (
+                        <tr key={item.itemId} className="hover:bg-[var(--color-surface-subtle)]">
+                          <td className="px-3.5 py-2.5 whitespace-nowrap">
+                            <div className="flex flex-col gap-0.5">
+                              <HStack gap={1.5} vAlign="center">
+                                <Badge label={item.entityType} variant="cyan" />
+                                <Text size="sm" weight="semibold">
+                                  {item.entityName}
+                                  {item.grade ? ` (G${item.grade})` : ''}
+                                </Text>
+                              </HStack>
+                              {item.rationale && (
+                                <Text size="xsm" color="secondary">
+                                  {item.rationale}
+                                </Text>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-3.5 py-2.5 whitespace-nowrap">
+                            <Badge label={badge.label} variant={badge.variant} />
+                          </td>
+                          <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap">
+                            {describeDraftDiff(item)}
+                          </td>
+                          <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
+                            {canManageBalance && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                label="Remove"
+                                icon={<Icon icon={Trash2} />}
+                                isDisabled={draftActionLoading}
+                                onClick={() => void handleRemovePendingItem(item.itemId)}
+                              />
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
+                {canManageBalance ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label="Clear All"
+                    icon={<Icon icon={Trash2} />}
+                    isDisabled={draftActionLoading}
+                    onClick={() => void handleClearAllPending()}
+                  />
+                ) : (
+                  <span />
+                )}
+                <Button
+                  variant="primary"
+                  size="sm"
+                  label="Close"
+                  onClick={() => setPendingDialogOpen(false)}
+                />
+              </HStack>
+            </>
+          )}
+        </VStack>
+      </Dialog>
     </ConsolePage>
   );
 };

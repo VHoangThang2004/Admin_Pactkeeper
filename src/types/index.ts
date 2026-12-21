@@ -1047,6 +1047,14 @@ export interface MaintenanceStatusResponse {
   loginBlocked: boolean;
   matchmakingBlocked: boolean;
   maintenanceMode: boolean;
+  enableRankedQueue: boolean;
+  enableFriendlyMatches: boolean;
+  enableGachaSummons: boolean;
+  enableTopUpStore: boolean;
+  onlinePlayersCount: number;
+  inLobbyPlayersCount: number;
+  inMatchPlayersCount: number;
+  queuedPlayersCount: number;
   activeMatchesCount: number;
   remainingDrainSeconds: number | null;
   activeDraft: BalancePatchDraft | null;
@@ -1065,6 +1073,8 @@ export interface ScheduleMaintenancePayload {
 }
 
 export interface PublishMaintenancePatchPayload {
+  updateGameVersion: boolean;
+  resetBalanceBaseline?: boolean;
   targetVersion: string;
   downloadUrl: string;
   patchNotes: string;
