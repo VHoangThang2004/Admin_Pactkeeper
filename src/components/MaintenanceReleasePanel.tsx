@@ -29,6 +29,7 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { Icon } from '@astryxdesign/core/Icon';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { Selector, type SelectorOptionData } from '@astryxdesign/core/Selector';
 import { Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -49,6 +50,14 @@ import type {
 
 type MaintenanceStage = 1 | 2 | 3 | 4;
 type MaintenanceModeChoice = 'VERSION_UPDATE' | 'MAINTENANCE_ONLY';
+
+const MAX_WAIT_OPTIONS: SelectorOptionData[] = [
+  { value: '5', label: '5 minutes' },
+  { value: '15', label: '15 minutes' },
+  { value: '30', label: '30 minutes' },
+  { value: '45', label: '45 minutes' },
+  { value: '60', label: '60 minutes (1 hour)' },
+];
 
 export interface MaintenanceReleasePanelProps {
   currentVersion: GameVersionConfig | null;
@@ -118,6 +127,7 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
   const cycleStatus = activeCycle?.status ?? 'IDLE';
 
   const [manualStage, setManualStage] = useState<MaintenanceStage | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [actionLoading, setActionLoading] = useState(false);
   const [feedback, setFeedback] = useState<{
     status: 'success' | 'error' | 'info' | 'warning';
@@ -169,6 +179,20 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
     }, 4000);
     return () => window.clearInterval(id);
   }, [cycleStatus, onRefreshAll]);
+
+  // 1-second clock tick for live scheduled countdown
+  useEffect(() => {
+    if (cycleStatus !== 'SCHEDULED') return;
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [cycleStatus]);
+
+  const secondsUntilStart =
+    cycleStatus === 'SCHEDULED' && activeCycle?.scheduledStartUtc
+      ? Math.max(0, Math.ceil((new Date(activeCycle.scheduledStartUtc).getTime() - nowMs) / 1000))
+      : null;
 
   const handleSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -488,12 +512,11 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                       className="h-9 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-background-card)] px-2.5 text-sm text-[var(--color-text-primary)]"
                     />
                   </label>
-                  <NumberInput
-                    label="Max Match Wait (Minutes)"
-                    value={maxDrainMinutes}
-                    min={1}
-                    max={180}
-                    onChange={(val) => setMaxDrainMinutes(Number(val ?? 60))}
+                  <Selector
+                    label="Max Match Wait"
+                    options={MAX_WAIT_OPTIONS}
+                    value={String(maxDrainMinutes)}
+                    onChange={(val) => setMaxDrainMinutes(Number(val) || 60)}
                     isDisabled={!canManageBalance || actionLoading}
                     width="100%"
                   />
@@ -556,6 +579,16 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                   <Heading level={4}>2. Maintenance Mode · Lock &amp; Clear Players</Heading>
                   <Badge label={statusBadge.label} variant={statusBadge.variant} />
                 </HStack>
+                {cycleStatus === 'SCHEDULED' && secondsUntilStart !== null && (
+                  <Badge
+                    label={
+                      secondsUntilStart > 0
+                        ? `Starts in ${formatCountdown(secondsUntilStart)}`
+                        : 'Starting automatically...'
+                    }
+                    variant="cyan"
+                  />
+                )}
                 {cycleStatus === 'DRAINING' && (
                   <Badge
                     label={`Wait left: ${formatCountdown(maintenanceStatus?.remainingDrainSeconds ?? null)}`}
@@ -595,9 +628,9 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
               <Card variant="muted" padding={3}>
                 <Text size="sm" color="secondary">
                   {cycleStatus === 'SCHEDULED' &&
-                    `Scheduled for ${formatDateTime(activeCycle.scheduledStartUtc)}. At start: Login & Queue lock, queue clears, active matches finish (≤ ${activeCycle.maxDrainMinutes}m), then all players are logged out.`}
+                    `Server is still ONLINE. Maintenance will start automatically at ${formatDateTime(activeCycle.scheduledStartUtc)} (Login, Queue, Gacha & Store will lock automatically).`}
                   {cycleStatus === 'DRAINING' &&
-                    `Login & Matchmaking are locked and Entry Queue is cleared. Waiting for ${activeMatchCount} match(es) to finish (max ${activeCycle.maxDrainMinutes}m), or stop immediately below.`}
+                    `Login, Matchmaking, Gacha & Store are locked and Entry Queue is cleared. Waiting for ${activeMatchCount} match(es) to finish (max ${activeCycle.maxDrainMinutes}m), or stop immediately below.`}
                   {cycleStatus === 'MAINTENANCE_ACTIVE' &&
                     `Server is empty and in Maintenance Mode (0 active matches · ${activeCycle.kickedPlayerCount} player(s) logged out). Proceed to Stage 3.`}
                 </Text>
@@ -607,19 +640,19 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                 {cycleStatus === 'SCHEDULED' && canManageBalance && (
                   <>
                     <Button
+                      variant="ghost"
+                      size="sm"
+                      label="Start Early (Emergency)"
+                      icon={<Icon icon={Lock} />}
+                      isLoading={actionLoading}
+                      onClick={() => void handleStartNow()}
+                    />
+                    <Button
                       variant="secondary"
                       size="sm"
                       label="Cancel Schedule"
                       isDisabled={actionLoading}
                       onClick={() => void handleCancel()}
-                    />
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      label="Start Maintenance Now"
-                      icon={<Icon icon={Lock} />}
-                      isLoading={actionLoading}
-                      onClick={() => void handleStartNow()}
                     />
                   </>
                 )}
