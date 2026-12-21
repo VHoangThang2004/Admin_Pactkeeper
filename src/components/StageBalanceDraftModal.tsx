@@ -266,8 +266,10 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
         if (!open && !saving) onClose();
       }}
       purpose="form"
+      width={560}
+      maxHeight="88dvh"
     >
-      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col max-h-[82vh]">
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col">
         <div className="shrink-0">
           <DialogHeader
             title={`Adjust Stats · ${metric?.name ?? ''}`}
@@ -279,7 +281,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
           />
         </div>
 
-        <div className="flex-1 overflow-y-auto pr-1 my-3 flex flex-col gap-3 min-h-0">
+        <div className="max-h-[54dvh] overflow-y-auto pr-1.5 my-3 flex flex-col gap-3">
           {metric && (
             <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
               <HStack gap={1.5} vAlign="center">

@@ -578,6 +578,8 @@ export const BalanceVersionComparePanel: React.FC<BalanceVersionComparePanelProp
         isOpen={reportsDialogOpen}
         onOpenChange={setReportsDialogOpen}
         purpose="form"
+        width={680}
+        maxHeight="85dvh"
       >
         <VStack gap={3}>
           <DialogHeader
