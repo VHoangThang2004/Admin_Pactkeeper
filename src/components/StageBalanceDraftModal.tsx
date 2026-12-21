@@ -5,7 +5,6 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { Grid } from '@astryxdesign/core/Grid';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
@@ -268,31 +267,33 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
       }}
       purpose="form"
     >
-      <form onSubmit={(e) => void handleSubmit(e)}>
-        <VStack gap={3}>
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col max-h-[82vh]">
+        <div className="shrink-0">
           <DialogHeader
-            title={`Adjust Stats (Draft) · ${metric?.name ?? ''}`}
-            subtitle="Saved as a pending change — only applied when you publish during Maintenance."
+            title={`Adjust Stats · ${metric?.name ?? ''}`}
+            subtitle="Saved to Pending Changes — applied only during Maintenance."
             startContent={<Icon icon={FileEdit} size="md" color="accent" />}
             onOpenChange={(open) => {
               if (!open && !saving) onClose();
             }}
           />
+        </div>
 
+        <div className="flex-1 overflow-y-auto pr-1 my-3 flex flex-col gap-3 min-h-0">
           {metric && (
             <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-              <HStack gap={2} vAlign="center">
+              <HStack gap={1.5} vAlign="center">
                 <Badge label={entityTypeUpper} variant="cyan" />
                 <Text size="sm" weight="semibold">
                   {metric.name} #{metric.entityId}
                 </Text>
               </HStack>
-              <HStack gap={2} vAlign="center">
+              <HStack gap={1.5} vAlign="center">
                 <Badge
-                  label={`Winrate ${metric.winRate.toFixed(1)}%`}
+                  label={`WR ${metric.winRate.toFixed(1)}%`}
                   variant={metric.winRate >= 60 ? 'error' : metric.winRate <= 40 ? 'yellow' : 'success'}
                 />
-                <Text type="code" size="sm" color="secondary">
+                <Text type="code" size="xsm" color="secondary">
                   {metric.pickCount} picks
                 </Text>
               </HStack>
@@ -308,7 +309,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
               </Text>
             </Card>
           ) : (
-            <VStack gap={3}>
+            <VStack gap={2}>
               {entityTypeUpper === 'UNIT' && gradeOptions.length > 0 && (
                 <Selector
                   label="Hero Grade"
@@ -316,22 +317,24 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                   value={String(selectedGrade)}
                   onChange={handleGradeChange}
                   size="sm"
-                  width={180}
+                  width={160}
                 />
               )}
 
               <Card padding={3}>
                 <VStack gap={2}>
-                  <HStack gap={2} vAlign="center">
-                    <Icon icon={Gauge} size="sm" color="accent" />
-                    <Text size="sm" weight="semibold">
-                      Priority 1 · Speed &amp; Skill Points
-                    </Text>
-                    <Badge label="Recommended" variant="success" />
+                  <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+                    <HStack gap={1.5} vAlign="center">
+                      <Icon icon={Gauge} size="sm" color="accent" />
+                      <Text size="sm" weight="semibold">
+                        1. Speed &amp; SP
+                      </Text>
+                    </HStack>
+                    <Badge label="First Choice" variant="success" />
                   </HStack>
-                  <Grid columns={{ minWidth: 180 }} gap={3}>
+                  <div className="grid grid-cols-2 gap-2.5">
                     <NumberInput
-                      label={`Speed (Now: ${currentStats.speed})`}
+                      label={`Speed (${currentStats.speed})`}
                       value={proposedStats.speed}
                       onChange={(val) =>
                         setProposedStats((prev) => ({ ...prev, speed: Number(val ?? 0) }))
@@ -339,28 +342,28 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                       width="100%"
                     />
                     <NumberInput
-                      label={`Max SP (Now: ${currentStats.maxSkillPoint})`}
+                      label={`Max SP (${currentStats.maxSkillPoint})`}
                       value={proposedStats.maxSkillPoint}
                       onChange={(val) =>
                         setProposedStats((prev) => ({ ...prev, maxSkillPoint: Number(val ?? 0) }))
                       }
                       width="100%"
                     />
-                  </Grid>
+                  </div>
                 </VStack>
               </Card>
 
               <Card padding={3}>
                 <VStack gap={2}>
-                  <HStack gap={2} vAlign="center">
+                  <HStack gap={1.5} vAlign="center">
                     <Icon icon={Sparkles} size="sm" />
                     <Text size="sm" weight="semibold">
-                      Priority 2 · Damage &amp; Defense
+                      2. Damage &amp; Defense
                     </Text>
                   </HStack>
-                  <Grid columns={{ minWidth: 180 }} gap={3}>
+                  <div className="grid grid-cols-2 gap-2.5">
                     <NumberInput
-                      label={`Damage % (Now: ${currentStats.damageMultiplier}%)`}
+                      label={`Damage % (${currentStats.damageMultiplier}%)`}
                       value={proposedStats.damageMultiplier}
                       onChange={(val) =>
                         setProposedStats((prev) => ({
@@ -371,7 +374,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                       width="100%"
                     />
                     <NumberInput
-                      label={`Defense % (Now: ${currentStats.damageReduction}%)`}
+                      label={`Defense % (${currentStats.damageReduction}%)`}
                       value={proposedStats.damageReduction}
                       onChange={(val) =>
                         setProposedStats((prev) => ({
@@ -381,17 +384,19 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                       }
                       width="100%"
                     />
-                  </Grid>
+                  </div>
                 </VStack>
               </Card>
 
               <Card padding={3}>
                 <VStack gap={2}>
-                  <HStack gap={2} vAlign="center">
-                    <Icon icon={ShieldAlert} size="sm" />
-                    <Text size="sm" weight="semibold">
-                      Priority 3 · Max HP
-                    </Text>
+                  <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+                    <HStack gap={1.5} vAlign="center">
+                      <Icon icon={ShieldAlert} size="sm" />
+                      <Text size="sm" weight="semibold">
+                        3. Max HP
+                      </Text>
+                    </HStack>
                     <Badge label="High Impact" variant="yellow" />
                   </HStack>
                   <NumberInput
@@ -406,7 +411,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                     <Banner
                       status="warning"
                       title="Max HP Changed"
-                      description="Prefer adjusting Speed or SP first to avoid devaluing heroes players paid for. Add a short note below."
+                      description="Prefer Speed/SP first to protect paid hero value. Add a short note below."
                     />
                   )}
                 </VStack>
@@ -416,7 +421,7 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                 <Card variant="muted" padding={3}>
                   <HStack gap={2} vAlign="center" wrap="wrap">
                     <Icon icon={hpChanged ? AlertTriangle : CheckCircle2} size="sm" />
-                    <Text type="code" size="sm">
+                    <Text type="code" size="xsm">
                       {diffSummary.join(' · ')}
                     </Text>
                   </HStack>
@@ -427,13 +432,15 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
                 label={hpChanged ? 'Reason (Required)' : 'Reason (Optional)'}
                 value={rationale}
                 onChange={setRationale}
-                placeholder="e.g. Winrate too high at 66.7%, reduce Speed by 1"
+                placeholder="e.g. Winrate 66.7%, reduce Speed by 1"
                 rows={2}
                 width="100%"
               />
             </VStack>
           )}
+        </div>
 
+        <div className="shrink-0 border-t border-[var(--color-border-subtle)] pt-3">
           <HStack gap={2} hAlign="end">
             <Button
               variant="secondary"
@@ -446,13 +453,13 @@ export const StageBalanceDraftModal: React.FC<StageBalanceDraftModalProps> = ({
               type="submit"
               variant="primary"
               size="sm"
-              label={saving ? 'Saving...' : 'Save to Pending Changes'}
+              label={saving ? 'Saving...' : 'Save Change'}
               icon={<Icon icon={FileEdit} />}
               isLoading={saving}
               isDisabled={loadingDef || !hasAnyChange}
             />
           </HStack>
-        </VStack>
+        </div>
       </form>
     </Dialog>
   );
