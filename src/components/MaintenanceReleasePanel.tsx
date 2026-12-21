@@ -56,6 +56,7 @@ export interface MaintenanceReleasePanelProps {
   maintenanceStatus: MaintenanceStatusResponse | null;
   canManageBalance: boolean;
   onRefreshAll: () => Promise<void>;
+  onConfigBalanceStats: () => void;
   onOpenGameContent: () => void;
   onOpenPendingChanges: () => void;
 }
@@ -109,6 +110,7 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
   maintenanceStatus,
   canManageBalance,
   onRefreshAll,
+  onConfigBalanceStats,
   onOpenGameContent,
   onOpenPendingChanges,
 }) => {
@@ -673,11 +675,18 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                     {activeCycle.patchPublished && <Badge label="Completed" variant="success" />}
                   </HStack>
                   <HStack gap={2} vAlign="center" wrap="wrap">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      label="Config in Balance Stats"
+                      icon={<Icon icon={FileEdit} />}
+                      onClick={onConfigBalanceStats}
+                    />
                     {pendingDraftCount > 0 && (
                       <Button
                         variant="secondary"
                         size="sm"
-                        label={`View Pending Changes (${pendingDraftCount})`}
+                        label={`Pending Changes (${pendingDraftCount})`}
                         icon={<Icon icon={FileEdit} />}
                         onClick={onOpenPendingChanges}
                       />
@@ -685,7 +694,7 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                     <Button
                       variant="secondary"
                       size="sm"
-                      label="Open Game Content to Config"
+                      label="Game Content"
                       icon={<Icon icon={Database} />}
                       onClick={onOpenGameContent}
                     />
