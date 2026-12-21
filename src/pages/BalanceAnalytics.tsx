@@ -858,7 +858,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
               maintenanceStatus={maintenanceStatus}
               canManageBalance={canManageBalance}
               onRefreshAll={handleRefreshAll}
-              onGoToBalanceStats={() => setActiveSection('stats')}
+              onOpenGameContent={() => navigate('/content')}
             />
           </div>
         )}

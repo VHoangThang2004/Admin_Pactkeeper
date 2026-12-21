@@ -1,20 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CalendarClock,
   CheckCircle2,
   Clock,
-  FileEdit,
+  Database,
   Gift,
   Lock,
   Play,
   Power,
   RefreshCw,
   Rocket,
-  Sparkles,
-  Trash2,
+  Sliders,
   UserX,
-  Wrench,
+  Users,
 } from 'lucide-react';
 import { Badge, type BadgeVariant } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -28,28 +27,27 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Icon } from '@astryxdesign/core/Icon';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
   cancelMaintenanceSchedule,
-  discardBalanceDraft,
   forceKickMaintenance,
   launchServerAfterMaintenance,
   publishMaintenancePatch,
-  removeBalanceDraftItem,
   scheduleMaintenance,
   startMaintenanceDrain,
 } from '../services/balanceService';
 import type {
-  BalanceDraftItem,
   BalancePatchDraft,
   GameVersionConfig,
   MaintenanceStatusResponse,
 } from '../types';
 
-type ReleaseStep = 1 | 2 | 3;
+type MaintenanceStage = 1 | 2 | 3 | 4;
+type MaintenanceModeChoice = 'VERSION_UPDATE' | 'MAINTENANCE_ONLY';
 
 export interface MaintenanceReleasePanelProps {
   currentVersion: GameVersionConfig | null;
@@ -57,7 +55,7 @@ export interface MaintenanceReleasePanelProps {
   maintenanceStatus: MaintenanceStatusResponse | null;
   canManageBalance: boolean;
   onRefreshAll: () => Promise<void>;
-  onGoToBalanceStats: () => void;
+  onOpenGameContent: () => void;
 }
 
 function formatDateTime(iso?: string | null): string {
@@ -96,24 +94,6 @@ function suggestNextVersion(current?: string): string {
   return `${current}.1`;
 }
 
-function describeDiff(item: BalanceDraftItem): string {
-  const c = item.currentStats;
-  const p = item.proposedStats;
-  const changes: string[] = [];
-  if (c.speed !== p.speed) changes.push(`Speed ${c.speed} → ${p.speed}`);
-  if (c.maxSkillPoint !== p.maxSkillPoint) changes.push(`SP ${c.maxSkillPoint} → ${p.maxSkillPoint}`);
-  if (c.damageMultiplier !== p.damageMultiplier) changes.push(`DMG ${c.damageMultiplier}% → ${p.damageMultiplier}%`);
-  if (c.damageReduction !== p.damageReduction) changes.push(`DEF ${c.damageReduction}% → ${p.damageReduction}%`);
-  if (c.maxHP !== p.maxHP) changes.push(`HP ${c.maxHP} → ${p.maxHP}`);
-  return changes.join(', ') || 'No change';
-}
-
-function getPriorityBadge(tier: BalanceDraftItem['strategyTier']): { label: string; variant: BadgeVariant } {
-  if (tier === 'HIGH_RISK_HP') return { label: 'HP Warning', variant: 'error' };
-  if (tier === 'SCALING_DMG') return { label: 'Damage', variant: 'info' };
-  return { label: 'Speed / SP', variant: 'success' };
-}
-
 function getReadableCycleStatus(status: string): { label: string; variant: BadgeVariant } {
   if (status === 'MAINTENANCE_ACTIVE') return { label: 'In Maintenance', variant: 'error' };
   if (status === 'DRAINING') return { label: 'Waiting for Matches', variant: 'yellow' };
@@ -127,12 +107,12 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
   maintenanceStatus,
   canManageBalance,
   onRefreshAll,
-  onGoToBalanceStats,
+  onOpenGameContent,
 }) => {
   const activeCycle = maintenanceStatus?.activeCycle ?? null;
   const cycleStatus = activeCycle?.status ?? 'IDLE';
 
-  const [manualStep, setManualStep] = useState<ReleaseStep | null>(null);
+  const [manualStage, setManualStage] = useState<MaintenanceStage | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [feedback, setFeedback] = useState<{
     status: 'success' | 'error' | 'info' | 'warning';
@@ -140,7 +120,7 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
     detail: string;
   } | null>(null);
 
-  // Step 2: Schedule form
+  // Stage 1: Pre-maintenance schedule & advance notice
   const [scheduleTitle, setScheduleTitle] = useState('Scheduled Maintenance');
   const [scheduleTimeLocal, setScheduleTimeLocal] = useState(() =>
     toLocalDatetimeInputValue(new Date(Date.now() + 15 * 60 * 1000))
@@ -151,76 +131,39 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
   );
   const [broadcastAdvanceNotice, setBroadcastAdvanceNotice] = useState(true);
 
-  // Step 3: Publish & Reopen form
-  const [checkedBackend, setCheckedBackend] = useState(false);
-  const [checkedBuild, setCheckedBuild] = useState(false);
+  // Stage 3: Maintenance & Config (2 modes: Version Update vs Maintenance Only)
+  const [modeChoice, setModeChoice] = useState<MaintenanceModeChoice>('VERSION_UPDATE');
+  const [resetBalanceBaseline, setResetBalanceBaseline] = useState(false);
   const [targetVersionInput, setTargetVersionInput] = useState('');
   const [downloadUrlInput, setDownloadUrlInput] = useState('');
   const [announcementTitle, setAnnouncementTitle] = useState('');
   const [patchNotes, setPatchNotes] = useState('');
-  const [applyActiveDraft, setApplyActiveDraft] = useState(true);
   const [compensationGems, setCompensationGems] = useState(0);
   const [compensationGold, setCompensationGold] = useState(0);
 
   const targetVersion =
     targetVersionInput || activeCycle?.targetVersion || suggestNextVersion(currentVersion?.latestVersion);
   const downloadUrl = downloadUrlInput || currentVersion?.downloadUrl || '';
-  const draftItems = useMemo(() => activeDraft?.items ?? [], [activeDraft?.items]);
+  const pendingDraftCount = activeDraft?.items?.length ?? 0;
 
-  // Default step follows live maintenance state unless user manually clicked another step
-  const suggestedStep: ReleaseStep =
+  const suggestedStage: MaintenanceStage =
     cycleStatus === 'MAINTENANCE_ACTIVE'
-      ? 3
+      ? activeCycle?.patchPublished
+        ? 4
+        : 3
       : cycleStatus === 'SCHEDULED' || cycleStatus === 'DRAINING'
         ? 2
         : 1;
-  const activeStep: ReleaseStep = manualStep ?? suggestedStep;
+  const activeStage: MaintenanceStage = manualStage ?? suggestedStage;
 
-  // Poll every 5s while Scheduled or Waiting for Matches
+  // Poll live player/queue/match counters every 4s while maintenance cycle is active
   useEffect(() => {
-    if (cycleStatus !== 'SCHEDULED' && cycleStatus !== 'DRAINING') return;
+    if (cycleStatus === 'IDLE') return;
     const id = window.setInterval(() => {
       void onRefreshAll();
-    }, 5000);
+    }, 4000);
     return () => window.clearInterval(id);
   }, [cycleStatus, onRefreshAll]);
-
-  const handleAutoFillNotes = useCallback(() => {
-    if (draftItems.length === 0) {
-      setPatchNotes(`Version ${targetVersion} update.\n- Maintenance and required client update.`);
-      return;
-    }
-    const lines = draftItems.map((item) => {
-      const gradeTag = item.grade ? ` (Grade ${item.grade})` : '';
-      return `- ${item.entityName}${gradeTag}: ${describeDiff(item)}`;
-    });
-    setPatchNotes(`Patch v${targetVersion} Changes:\n${lines.join('\n')}`);
-  }, [draftItems, targetVersion]);
-
-  const handleRemoveItem = async (itemId: string) => {
-    if (!activeDraft) return;
-    setActionLoading(true);
-    const res = await removeBalanceDraftItem(activeDraft.id, itemId);
-    setActionLoading(false);
-    if (!res.data) {
-      setFeedback({ status: 'error', title: 'Error', detail: res.error || 'Could not remove item.' });
-      return;
-    }
-    await onRefreshAll();
-  };
-
-  const handleClearDraft = async () => {
-    if (!activeDraft) return;
-    setActionLoading(true);
-    const res = await discardBalanceDraft(activeDraft.id);
-    setActionLoading(false);
-    if (!res.data) {
-      setFeedback({ status: 'error', title: 'Error', detail: res.error || 'Could not clear changes.' });
-      return;
-    }
-    setFeedback({ status: 'info', title: 'Cleared', detail: 'Pending changes discarded.' });
-    await onRefreshAll();
-  };
 
   const handleSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -238,21 +181,19 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
       scheduledStartUtc: parsedDate.toISOString(),
       maxDrainMinutes: Math.max(1, Math.min(180, Number(maxDrainMinutes) || 60)),
       broadcastAdvanceNotice,
-      linkedDraftId: activeDraft?.id,
-      targetVersion: targetVersion.trim() || undefined,
     });
     setActionLoading(false);
 
     if (!res.data) {
-      setFeedback({ status: 'error', title: 'Schedule Failed', detail: res.error || 'Could not schedule.' });
+      setFeedback({ status: 'error', title: 'Schedule Failed', detail: res.error || 'Could not schedule maintenance.' });
       return;
     }
     setFeedback({
       status: 'success',
       title: 'Maintenance Scheduled',
-      detail: `Starts at ${formatDateTime(res.data.scheduledStartUtc)} (Max wait: ${res.data.maxDrainMinutes}m).`,
+      detail: `Starts at ${formatDateTime(res.data.scheduledStartUtc)} (Max wait: ${res.data.maxDrainMinutes}m). Advance notice sent.`,
     });
-    setManualStep(2);
+    setManualStage(2);
     await onRefreshAll();
   };
 
@@ -267,23 +208,23 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
       return;
     }
     if (res.data.status === 'MAINTENANCE_ACTIVE') {
-      setManualStep(3);
+      setManualStage(3);
       setFeedback({
         status: 'success',
-        title: 'Server In Maintenance',
-        detail: `0 active matches. Logged out ${res.data.kickedPlayerCount} player(s). Ready to publish version.`,
+        title: 'Entered Maintenance Mode',
+        detail: `Queue cleared, 0 active matches, logged out ${res.data.kickedPlayerCount} player(s). Ready for Stage 3.`,
       });
     } else {
       setFeedback({
         status: 'warning',
         title: 'Waiting for Active Matches',
-        detail: `Login & matchmaking paused. Waiting up to ${res.data.maxDrainMinutes}m for ongoing matches.`,
+        detail: `Login & matchmaking locked, queue cleared. Waiting up to ${res.data.maxDrainMinutes}m for ongoing matches.`,
       });
     }
     await onRefreshAll();
   };
 
-  const handleLogOutPlayersNow = async () => {
+  const handleStopAndKickNow = async () => {
     if (!activeCycle) return;
     setActionLoading(true);
     setFeedback(null);
@@ -293,11 +234,11 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
       setFeedback({ status: 'error', title: 'Error', detail: res.error || 'Action failed.' });
       return;
     }
-    setManualStep(3);
+    setManualStage(3);
     setFeedback({
       status: 'success',
-      title: 'Server In Maintenance',
-      detail: `Ended ${res.data.forceStoppedMatchCount} match(es) and logged out ${res.data.kickedPlayerCount} player(s).`,
+      title: 'Entered Maintenance Mode',
+      detail: `Stopped ${res.data.forceStoppedMatchCount} match(es) and logged out ${res.data.kickedPlayerCount} player(s).`,
     });
     await onRefreshAll();
   };
@@ -312,14 +253,16 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
       setFeedback({ status: 'error', title: 'Error', detail: res.error || 'Could not cancel.' });
       return;
     }
+    setManualStage(1);
     setFeedback({ status: 'info', title: 'Cancelled', detail: 'Scheduled maintenance was cancelled.' });
     await onRefreshAll();
   };
 
-  const handlePublish = async (e: React.FormEvent) => {
+  const handleCompleteMaintenance = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeCycle) return;
-    if (!targetVersion.trim()) {
+    const isVersionUpdate = modeChoice === 'VERSION_UPDATE';
+    if (isVersionUpdate && !targetVersion.trim()) {
       setFeedback({ status: 'error', title: 'Version Required', detail: 'Enter the new version number.' });
       return;
     }
@@ -327,24 +270,32 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
     setActionLoading(true);
     setFeedback(null);
     const res = await publishMaintenancePatch(activeCycle.id, {
-      targetVersion: targetVersion.trim(),
-      downloadUrl: downloadUrl.trim(),
+      updateGameVersion: isVersionUpdate,
+      resetBalanceBaseline: !isVersionUpdate && resetBalanceBaseline,
+      targetVersion: isVersionUpdate ? targetVersion.trim() : currentVersion?.latestVersion || '',
+      downloadUrl: isVersionUpdate ? downloadUrl.trim() : '',
       patchNotes: patchNotes.trim(),
       announcementTitle: announcementTitle.trim() || undefined,
-      applyActiveDraft,
+      applyActiveDraft: pendingDraftCount > 0,
       compensationGems: Math.max(0, Number(compensationGems) || 0),
       compensationGold: Math.max(0, Number(compensationGold) || 0),
     });
     setActionLoading(false);
 
     if (!res.data) {
-      setFeedback({ status: 'error', title: 'Publish Failed', detail: res.error || 'Could not publish version.' });
+      setFeedback({ status: 'error', title: 'Action Failed', detail: res.error || 'Could not complete maintenance config.' });
       return;
     }
+
+    setManualStage(4);
     setFeedback({
       status: 'success',
-      title: `Version v${res.data.gameVersion.latestVersion} Published`,
-      detail: `Previous report archived, ${res.data.appliedDraftItems} change(s) applied, required update enabled. Click "2. Reopen Server" when ready.`,
+      title: isVersionUpdate
+        ? `Version v${res.data.gameVersion.latestVersion} Published`
+        : 'Maintenance Notice & Reward Sent',
+      detail: isVersionUpdate
+        ? `Archived old report, enforced required update v${res.data.gameVersion.latestVersion}, gifted ${res.data.compensationRecipients} player(s). Ready to reopen server.`
+        : `Kept current version v${res.data.gameVersion.latestVersion} (no client update required), sent notice & gifted ${res.data.compensationRecipients} player(s). Ready to reopen server.`,
     });
     await onRefreshAll();
   };
@@ -359,16 +310,20 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
       setFeedback({ status: 'error', title: 'Error', detail: res.error || 'Could not reopen server.' });
       return;
     }
-    setManualStep(1);
+    setManualStage(1);
     setFeedback({
       status: 'success',
-      title: 'Server Reopened',
-      detail: 'Login and matchmaking are open again. Players will be prompted to update to the latest version.',
+      title: 'Server Restored',
+      detail: 'All services are open again. Players can now log in normally.',
     });
     await onRefreshAll();
   };
 
   const statusBadge = getReadableCycleStatus(cycleStatus);
+  const onlineCount = maintenanceStatus?.onlinePlayersCount ?? 0;
+  const inLobbyCount = maintenanceStatus?.inLobbyPlayersCount ?? 0;
+  const queuedCount = maintenanceStatus?.queuedPlayersCount ?? 0;
+  const activeMatchCount = maintenanceStatus?.activeMatchesCount ?? 0;
 
   return (
     <VStack gap={3}>
@@ -376,35 +331,86 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
         <Banner status={feedback.status} title={feedback.title} description={feedback.detail} />
       )}
 
-      {/* GUIDED 3-STEP WIZARD HEADER */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      {/* LIVE SERVICE STATUS & PLAYER COUNTERS OVERVIEW */}
+      <Card padding={3}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <Text size="xsm" weight="semibold" color="secondary">
+              SERVICES:
+            </Text>
+            <Badge
+              label={`Login: ${maintenanceStatus?.loginBlocked ? 'Blocked' : 'Open'}`}
+              variant={maintenanceStatus?.loginBlocked ? 'error' : 'success'}
+            />
+            <Badge
+              label={`Queue: ${maintenanceStatus?.matchmakingBlocked ? 'Paused' : 'Open'}`}
+              variant={maintenanceStatus?.matchmakingBlocked ? 'error' : 'success'}
+            />
+            <Badge
+              label={`Gacha: ${maintenanceStatus?.enableGachaSummons ?? true ? 'Open' : 'Paused'}`}
+              variant={maintenanceStatus?.enableGachaSummons ?? true ? 'success' : 'neutral'}
+            />
+            <Badge
+              label={`Store: ${maintenanceStatus?.enableTopUpStore ?? true ? 'Open' : 'Paused'}`}
+              variant={maintenanceStatus?.enableTopUpStore ?? true ? 'success' : 'neutral'}
+            />
+          </HStack>
+
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <HStack gap={1} vAlign="center">
+              <Icon icon={Users} size="xsm" color="secondary" />
+              <Text type="code" size="xsm" hasTabularNumbers>
+                Online: <strong>{onlineCount}</strong> (Lobby {inLobbyCount}) · Queue:{' '}
+                <strong>{queuedCount}</strong> · Matches: <strong>{activeMatchCount}</strong>
+              </Text>
+            </HStack>
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Sync"
+              icon={<Icon icon={RefreshCw} />}
+              isDisabled={actionLoading}
+              onClick={() => void onRefreshAll()}
+            />
+          </HStack>
+        </div>
+      </Card>
+
+      {/* 4-PHASE STEPPER */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
         {[
           {
-            step: 1 as ReleaseStep,
-            title: '1. Pending Changes',
-            meta: `${draftItems.length} item${draftItems.length === 1 ? '' : 's'}`,
-            done: cycleStatus === 'MAINTENANCE_ACTIVE',
+            stage: 1 as MaintenanceStage,
+            title: '1. Pre-maintenance',
+            meta: activeCycle ? `Scheduled` : 'Schedule & Notify',
+            done: Boolean(activeCycle),
           },
           {
-            step: 2 as ReleaseStep,
-            title: '2. Maintenance',
+            stage: 2 as MaintenanceStage,
+            title: '2. Maintenance Mode',
             meta: statusBadge.label,
             done: cycleStatus === 'MAINTENANCE_ACTIVE',
           },
           {
-            step: 3 as ReleaseStep,
-            title: '3. Publish & Reopen',
-            meta: activeCycle?.patchPublished ? `v${activeCycle.targetVersion} ready` : 'Requires Maintenance',
+            stage: 3 as MaintenanceStage,
+            title: '3. Maintenance & Config',
+            meta: activeCycle?.patchPublished ? 'Completed' : 'Config · Reward · Notice',
             done: Boolean(activeCycle?.patchPublished),
           },
+          {
+            stage: 4 as MaintenanceStage,
+            title: '4. Service Restoration',
+            meta: cycleStatus === 'IDLE' ? 'Server Online' : 'Reopen Server',
+            done: false,
+          },
         ].map((item) => {
-          const isActive = activeStep === item.step;
+          const isActive = activeStage === item.stage;
           return (
             <button
-              key={item.step}
+              key={item.stage}
               type="button"
-              onClick={() => setManualStep(item.step)}
-              className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
+              onClick={() => setManualStage(item.stage)}
+              className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors ${
                 isActive
                   ? 'border-amber-500 bg-[var(--color-surface-subtle)] shadow-xs'
                   : 'border-[var(--color-border-subtle)] bg-[var(--color-background-card)] hover:bg-[var(--color-surface-subtle)]'
@@ -421,396 +427,356 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
               {item.done ? (
                 <Icon icon={CheckCircle2} size="sm" color="accent" />
               ) : (
-                <Badge label={`Step ${item.step}`} variant={isActive ? 'yellow' : 'neutral'} />
+                <Badge label={`#${item.stage}`} variant={isActive ? 'yellow' : 'neutral'} />
               )}
             </button>
           );
         })}
       </div>
 
-      {/* STEP 1: PENDING CHANGES */}
-      {activeStep === 1 && (
+      {/* STAGE 1: PRE-MAINTENANCE (SCHEDULE & ADVANCE NOTICE) */}
+      {activeStage === 1 && (
         <Card padding={4}>
-          <VStack gap={3}>
-            <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-              <HStack gap={2} vAlign="center">
-                <Icon icon={FileEdit} size="sm" color="accent" />
-                <Heading level={4}>Pending Balance Changes</Heading>
-                <Badge label={`${draftItems.length} pending`} variant={draftItems.length > 0 ? 'yellow' : 'neutral'} />
-              </HStack>
-              <HStack gap={2} vAlign="center">
-                {activeDraft && draftItems.length > 0 && canManageBalance && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    label="Clear All"
-                    icon={<Icon icon={Trash2} />}
-                    isDisabled={actionLoading}
-                    onClick={() => void handleClearDraft()}
-                  />
-                )}
+          {activeCycle ? (
+            <VStack gap={3}>
+              <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+                <HStack gap={2} vAlign="center">
+                  <Icon icon={CalendarClock} size="sm" color="accent" />
+                  <Heading level={4}>Active Maintenance Cycle</Heading>
+                  <Badge label={statusBadge.label} variant={statusBadge.variant} />
+                </HStack>
                 <Button
                   variant="primary"
                   size="sm"
-                  label="Next: Maintenance"
+                  label="Go to Stage 2 · Maintenance Mode"
                   icon={<Icon icon={ArrowRight} />}
-                  onClick={() => setManualStep(2)}
+                  onClick={() => setManualStage(2)}
                 />
               </HStack>
-            </HStack>
-
-            {draftItems.length === 0 ? (
-              <EmptyState
-                icon={<Icon icon={FileEdit} size="lg" color="secondary" />}
-                title="No pending balance changes"
-                description="Go to Balance Stats and click Adjust on any Unit, Weapon, or Trinket — or continue to Step 2 for a build-only release."
-                actions={
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    label="Select from Balance Stats"
-                    onClick={onGoToBalanceStats}
-                  />
-                }
-              />
-            ) : (
-              <div className="rounded-lg border border-[var(--color-border-subtle)] overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] text-xs uppercase text-[var(--color-text-secondary)]">
-                    <tr>
-                      <th className="px-3.5 py-2">Name</th>
-                      <th className="px-3.5 py-2">Priority</th>
-                      <th className="px-3.5 py-2">Changes</th>
-                      <th className="px-3.5 py-2 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--color-border-subtle)]">
-                    {draftItems.map((item) => {
-                      const badge = getPriorityBadge(item.strategyTier);
-                      return (
-                        <tr key={item.itemId} className="hover:bg-[var(--color-surface-subtle)]">
-                          <td className="px-3.5 py-2 whitespace-nowrap">
-                            <HStack gap={1.5} vAlign="center">
-                              <Badge label={item.entityType} variant="cyan" />
-                              <Text size="sm" weight="semibold">
-                                {item.entityName}
-                                {item.grade ? ` (G${item.grade})` : ''}
-                              </Text>
-                            </HStack>
-                          </td>
-                          <td className="px-3.5 py-2 whitespace-nowrap">
-                            <Badge label={badge.label} variant={badge.variant} />
-                          </td>
-                          <td className="px-3.5 py-2 font-mono text-xs whitespace-nowrap">
-                            {describeDiff(item)}
-                          </td>
-                          <td className="px-3.5 py-2 text-right whitespace-nowrap">
-                            {canManageBalance && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                label="Remove"
-                                icon={<Icon icon={Trash2} />}
-                                isDisabled={actionLoading}
-                                onClick={() => void handleRemoveItem(item.itemId)}
-                              />
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </VStack>
-        </Card>
-      )}
-
-      {/* STEP 2: MAINTENANCE */}
-      {activeStep === 2 && (
-        <Card padding={4}>
-          <VStack gap={3}>
-            <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-              <HStack gap={2} vAlign="center">
-                <Icon icon={Clock} size="sm" color="accent" />
-                <Heading level={4}>Server Maintenance</Heading>
-                <Badge label={statusBadge.label} variant={statusBadge.variant} />
-              </HStack>
-              <Button
-                variant="secondary"
-                size="sm"
-                label="Refresh Status"
-                icon={<Icon icon={RefreshCw} />}
-                isDisabled={actionLoading}
-                onClick={() => void onRefreshAll()}
-              />
-            </HStack>
-
-            {/* COMPACT 1-ROW SERVER GATES */}
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] px-3.5 py-2">
-              <HStack gap={1.5} vAlign="center">
-                <Text size="xsm" color="secondary">Login:</Text>
-                <Badge
-                  label={maintenanceStatus?.loginBlocked ? 'Blocked' : 'Open'}
-                  variant={maintenanceStatus?.loginBlocked ? 'error' : 'success'}
-                />
-              </HStack>
-              <HStack gap={1.5} vAlign="center">
-                <Text size="xsm" color="secondary">Matchmaking:</Text>
-                <Badge
-                  label={maintenanceStatus?.matchmakingBlocked ? 'Paused' : 'Open'}
-                  variant={maintenanceStatus?.matchmakingBlocked ? 'error' : 'success'}
-                />
-              </HStack>
-              <HStack gap={1.5} vAlign="center">
-                <Text size="xsm" color="secondary">Active Matches:</Text>
-                <Text size="sm" weight="semibold" hasTabularNumbers>
-                  {maintenanceStatus?.activeMatchesCount ?? 0}
-                </Text>
-              </HStack>
-              {cycleStatus === 'DRAINING' && (
-                <HStack gap={1.5} vAlign="center">
-                  <Text size="xsm" color="secondary">Max Wait Left:</Text>
-                  <Text type="code" size="sm" weight="semibold">
-                    {formatCountdown(maintenanceStatus?.remainingDrainSeconds ?? null)}
-                  </Text>
+              <Text size="sm" color="secondary">
+                {activeCycle.title} · Scheduled {formatDateTime(activeCycle.scheduledStartUtc)} (Max wait {activeCycle.maxDrainMinutes}m).
+              </Text>
+            </VStack>
+          ) : (
+            <form onSubmit={(e) => void handleSchedule(e)}>
+              <VStack gap={3}>
+                <HStack gap={2} vAlign="center">
+                  <Icon icon={CalendarClock} size="sm" color="accent" />
+                  <Heading level={4}>1. Pre-maintenance · Schedule &amp; Notify Players</Heading>
                 </HStack>
-              )}
-            </div>
 
-            {!activeCycle ? (
-              <form onSubmit={(e) => void handleSchedule(e)}>
-                <VStack gap={3}>
-                  <Grid columns={{ minWidth: 200 }} gap={3}>
-                    <TextInput
-                      label="Title"
-                      value={scheduleTitle}
-                      onChange={setScheduleTitle}
-                      isDisabled={!canManageBalance || actionLoading}
-                      width="100%"
-                    />
-                    <label className="flex flex-col gap-1 text-xs font-medium text-[var(--color-text-secondary)]">
-                      <span>Start Time (Local)</span>
-                      <input
-                        type="datetime-local"
-                        value={scheduleTimeLocal}
-                        onChange={(e) => setScheduleTimeLocal(e.target.value)}
-                        disabled={!canManageBalance || actionLoading}
-                        className="h-9 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-background-card)] px-2.5 text-sm text-[var(--color-text-primary)]"
-                      />
-                    </label>
-                    <NumberInput
-                      label="Max Wait (Minutes)"
-                      value={maxDrainMinutes}
-                      min={1}
-                      max={180}
-                      onChange={(val) => setMaxDrainMinutes(Number(val ?? 60))}
-                      isDisabled={!canManageBalance || actionLoading}
-                      width="100%"
-                    />
-                  </Grid>
-
-                  <TextArea
-                    label="Player Notice"
-                    value={scheduleNotice}
-                    onChange={setScheduleNotice}
-                    rows={2}
+                <Grid columns={{ minWidth: 200 }} gap={3}>
+                  <TextInput
+                    label="Title"
+                    value={scheduleTitle}
+                    onChange={setScheduleTitle}
                     isDisabled={!canManageBalance || actionLoading}
                     width="100%"
                   />
+                  <label className="flex flex-col gap-1 text-xs font-medium text-[var(--color-text-secondary)]">
+                    <span>Start Time (Local)</span>
+                    <input
+                      type="datetime-local"
+                      value={scheduleTimeLocal}
+                      onChange={(e) => setScheduleTimeLocal(e.target.value)}
+                      disabled={!canManageBalance || actionLoading}
+                      className="h-9 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-background-card)] px-2.5 text-sm text-[var(--color-text-primary)]"
+                    />
+                  </label>
+                  <NumberInput
+                    label="Max Match Wait (Minutes)"
+                    value={maxDrainMinutes}
+                    min={1}
+                    max={180}
+                    onChange={(val) => setMaxDrainMinutes(Number(val ?? 60))}
+                    isDisabled={!canManageBalance || actionLoading}
+                    width="100%"
+                  />
+                </Grid>
 
-                  <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-                    <CheckboxInput
-                      label="Notify all players now"
-                      value={broadcastAdvanceNotice}
-                      onChange={setBroadcastAdvanceNotice}
-                      isDisabled={!canManageBalance || actionLoading}
-                    />
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      size="sm"
-                      label="Schedule Maintenance"
-                      icon={<Icon icon={CalendarClock} />}
-                      isLoading={actionLoading}
-                      isDisabled={!canManageBalance}
-                    />
-                  </HStack>
-                </VStack>
-              </form>
-            ) : (
-              <VStack gap={3}>
-                <Card variant="muted" padding={3}>
-                  <VStack gap={1.5}>
-                    <Text size="sm" weight="semibold">
-                      {activeCycle.title} · Scheduled {formatDateTime(activeCycle.scheduledStartUtc)}
-                    </Text>
-                    {cycleStatus === 'SCHEDULED' && (
-                      <Text size="sm" color="secondary">
-                        Waiting for scheduled time. Login &amp; matchmaking will stop automatically, or start now.
-                      </Text>
-                    )}
-                    {cycleStatus === 'DRAINING' && (
-                      <Text size="sm" color="secondary">
-                        Waiting for {maintenanceStatus?.activeMatchesCount ?? 0} match(es) to finish (max {activeCycle.maxDrainMinutes}m). Once 0, all players will be logged out automatically.
-                      </Text>
-                    )}
-                    {cycleStatus === 'MAINTENANCE_ACTIVE' && (
-                      <Text size="sm" weight="medium">
-                        0 active matches · {activeCycle.kickedPlayerCount} player(s) logged out. Ready for Step 3.
-                      </Text>
-                    )}
-                  </VStack>
-                </Card>
+                <TextArea
+                  label="Advance Notice to Players"
+                  value={scheduleNotice}
+                  onChange={setScheduleNotice}
+                  rows={2}
+                  isDisabled={!canManageBalance || actionLoading}
+                  width="100%"
+                />
 
-                <HStack gap={2} hAlign="end" wrap="wrap">
-                  {cycleStatus === 'SCHEDULED' && canManageBalance && (
-                    <>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        label="Cancel"
-                        isDisabled={actionLoading}
-                        onClick={() => void handleCancel()}
-                      />
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        label="Start Maintenance Now"
-                        icon={<Icon icon={Lock} />}
-                        isLoading={actionLoading}
-                        onClick={() => void handleStartNow()}
-                      />
-                    </>
-                  )}
-                  {cycleStatus === 'DRAINING' && canManageBalance && (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      label="Log Out Players Now"
-                      icon={<Icon icon={UserX} />}
-                      isLoading={actionLoading}
-                      onClick={() => void handleLogOutPlayersNow()}
-                    />
-                  )}
-                  {cycleStatus === 'MAINTENANCE_ACTIVE' && (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      label="Next: Publish & Reopen"
-                      icon={<Icon icon={ArrowRight} />}
-                      onClick={() => setManualStep(3)}
-                    />
-                  )}
+                <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+                  <CheckboxInput
+                    label="Send advance maintenance notification to all players now"
+                    value={broadcastAdvanceNotice}
+                    onChange={setBroadcastAdvanceNotice}
+                    isDisabled={!canManageBalance || actionLoading}
+                  />
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    label="Schedule Maintenance"
+                    icon={<Icon icon={CalendarClock} />}
+                    isLoading={actionLoading}
+                    isDisabled={!canManageBalance}
+                  />
                 </HStack>
               </VStack>
-            )}
-          </VStack>
+            </form>
+          )}
         </Card>
       )}
 
-      {/* STEP 3: PUBLISH & REOPEN */}
-      {activeStep === 3 && (
+      {/* STAGE 2: MAINTENANCE MODE (LOCK, CLEAR QUEUE, WAIT/STOP MATCHES, FORCE LOGOUT) */}
+      {activeStage === 2 && (
         <Card padding={4}>
-          {cycleStatus !== 'MAINTENANCE_ACTIVE' ? (
+          {!activeCycle ? (
             <EmptyState
-              icon={<Icon icon={Lock} size="lg" color="secondary" />}
-              title="Complete Step 2 (Maintenance) first"
-              description="Schedule maintenance and wait until 0 active matches & all players are logged out before publishing a new version."
+              icon={<Icon icon={Clock} size="lg" color="secondary" />}
+              title="No maintenance scheduled yet"
+              description="Schedule maintenance in Stage 1 first before locking login and matchmaking."
               actions={
                 <Button
                   variant="primary"
                   size="sm"
-                  label="Go to Step 2 · Maintenance"
-                  onClick={() => setManualStep(2)}
+                  label="Go to Stage 1 · Pre-maintenance"
+                  onClick={() => setManualStage(1)}
                 />
               }
             />
           ) : (
-            <form onSubmit={(e) => void handlePublish(e)}>
+            <VStack gap={3}>
+              <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+                <HStack gap={2} vAlign="center">
+                  <Icon icon={Lock} size="sm" color="accent" />
+                  <Heading level={4}>2. Maintenance Mode · Lock &amp; Clear Players</Heading>
+                  <Badge label={statusBadge.label} variant={statusBadge.variant} />
+                </HStack>
+                {cycleStatus === 'DRAINING' && (
+                  <Badge
+                    label={`Wait left: ${formatCountdown(maintenanceStatus?.remainingDrainSeconds ?? null)}`}
+                    variant="yellow"
+                  />
+                )}
+              </HStack>
+
+              {/* LIVE COUNTERS GRID */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <Card variant="muted" padding={3}>
+                  <div className="flex flex-col gap-0.5">
+                    <Text size="xsm" color="secondary">Online Players</Text>
+                    <Text size="sm" weight="semibold" hasTabularNumbers>{onlineCount}</Text>
+                  </div>
+                </Card>
+                <Card variant="muted" padding={3}>
+                  <div className="flex flex-col gap-0.5">
+                    <Text size="xsm" color="secondary">In Queue</Text>
+                    <Text size="sm" weight="semibold" hasTabularNumbers>{queuedCount}</Text>
+                  </div>
+                </Card>
+                <Card variant="muted" padding={3}>
+                  <div className="flex flex-col gap-0.5">
+                    <Text size="xsm" color="secondary">Active Matches</Text>
+                    <Text size="sm" weight="semibold" hasTabularNumbers>{activeMatchCount}</Text>
+                  </div>
+                </Card>
+                <Card variant="muted" padding={3}>
+                  <div className="flex flex-col gap-0.5">
+                    <Text size="xsm" color="secondary">Players Logged Out</Text>
+                    <Text size="sm" weight="semibold" hasTabularNumbers>{activeCycle.kickedPlayerCount}</Text>
+                  </div>
+                </Card>
+              </div>
+
+              <Card variant="muted" padding={3}>
+                <Text size="sm" color="secondary">
+                  {cycleStatus === 'SCHEDULED' &&
+                    `Scheduled for ${formatDateTime(activeCycle.scheduledStartUtc)}. At start: Login & Queue lock, queue clears, active matches finish (≤ ${activeCycle.maxDrainMinutes}m), then all players are logged out.`}
+                  {cycleStatus === 'DRAINING' &&
+                    `Login & Matchmaking are locked and Entry Queue is cleared. Waiting for ${activeMatchCount} match(es) to finish (max ${activeCycle.maxDrainMinutes}m), or stop immediately below.`}
+                  {cycleStatus === 'MAINTENANCE_ACTIVE' &&
+                    `Server is empty and in Maintenance Mode (0 active matches · ${activeCycle.kickedPlayerCount} player(s) logged out). Proceed to Stage 3.`}
+                </Text>
+              </Card>
+
+              <HStack gap={2} hAlign="end" wrap="wrap">
+                {cycleStatus === 'SCHEDULED' && canManageBalance && (
+                  <>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      label="Cancel Schedule"
+                      isDisabled={actionLoading}
+                      onClick={() => void handleCancel()}
+                    />
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      label="Start Maintenance Now"
+                      icon={<Icon icon={Lock} />}
+                      isLoading={actionLoading}
+                      onClick={() => void handleStartNow()}
+                    />
+                  </>
+                )}
+                {cycleStatus === 'DRAINING' && canManageBalance && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    label="Stop Matches & Kick All Now"
+                    icon={<Icon icon={UserX} />}
+                    isLoading={actionLoading}
+                    onClick={() => void handleStopAndKickNow()}
+                  />
+                )}
+                {cycleStatus === 'MAINTENANCE_ACTIVE' && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    label="Next: Maintenance & Config"
+                    icon={<Icon icon={ArrowRight} />}
+                    onClick={() => setManualStage(3)}
+                  />
+                )}
+              </HStack>
+            </VStack>
+          )}
+        </Card>
+      )}
+
+      {/* STAGE 3: MAINTENANCE & CONFIG (DIRECT CONFIG + VERSION UPDATE OR MAINTENANCE ONLY + REWARD & NOTICE) */}
+      {activeStage === 3 && (
+        <Card padding={4}>
+          {cycleStatus !== 'MAINTENANCE_ACTIVE' || !activeCycle ? (
+            <EmptyState
+              icon={<Icon icon={Lock} size="lg" color="secondary" />}
+              title="Enter Maintenance Mode first"
+              description="Lock login, clear queue, and log out all players in Stage 2 before configuring or publishing."
+              actions={
+                <Button
+                  variant="primary"
+                  size="sm"
+                  label="Go to Stage 2 · Maintenance Mode"
+                  onClick={() => setManualStage(2)}
+                />
+              }
+            />
+          ) : (
+            <form onSubmit={(e) => void handleCompleteMaintenance(e)}>
               <VStack gap={3}>
                 <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
                   <HStack gap={2} vAlign="center">
-                    <Icon icon={Rocket} size="sm" color="accent" />
-                    <Heading level={4}>Publish Version &amp; Reopen Server</Heading>
-                    <Badge label="Required Update" variant="yellow" />
+                    <Icon icon={Sliders} size="sm" color="accent" />
+                    <Heading level={4}>3. Maintenance &amp; Config</Heading>
+                    {activeCycle.patchPublished && <Badge label="Completed" variant="success" />}
                   </HStack>
-                  {activeCycle?.patchPublished && (
-                    <Badge label={`v${activeCycle.targetVersion} Published`} variant="success" />
-                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label="Open Game Content to Config"
+                    icon={<Icon icon={Database} />}
+                    onClick={onOpenGameContent}
+                  />
                 </HStack>
 
+                {/* MODE SELECTOR: WITH OR WITHOUT VERSION UPDATE */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] px-3 py-2">
+                  <Text size="sm" weight="medium">
+                    Maintenance Type:
+                  </Text>
+                  <SegmentedControl
+                    label="Maintenance Type"
+                    size="sm"
+                    value={modeChoice}
+                    onChange={(val) => setModeChoice(val as MaintenanceModeChoice)}
+                  >
+                    <SegmentedControlItem value="VERSION_UPDATE" label="Update Game Version" />
+                    <SegmentedControlItem value="MAINTENANCE_ONLY" label="Maintenance Only (No Update)" />
+                  </SegmentedControl>
+                </div>
+
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                  {/* LEFT 2 COLS: VERSION & NOTES */}
+                  {/* LEFT 2 COLS: VERSION (IF APPLICABLE) & POST-MAINTENANCE NOTICE */}
                   <div className="lg:col-span-2 flex flex-col gap-3">
-                    <Grid columns={{ minWidth: 200 }} gap={3}>
-                      <TextInput
-                        label="New Version"
-                        value={targetVersion}
-                        onChange={setTargetVersionInput}
-                        placeholder="e.g. 0.914"
-                        isDisabled={!canManageBalance || activeCycle?.patchPublished || actionLoading}
-                        width="100%"
-                      />
-                      <TextInput
-                        label="Download URL"
-                        value={downloadUrl}
-                        onChange={setDownloadUrlInput}
-                        placeholder="https://drive.google.com/..."
-                        isDisabled={!canManageBalance || activeCycle?.patchPublished || actionLoading}
-                        width="100%"
-                      />
-                    </Grid>
+                    {modeChoice === 'VERSION_UPDATE' ? (
+                      <Grid columns={{ minWidth: 200 }} gap={3}>
+                        <TextInput
+                          label="New Version (Required Update · Min = Latest)"
+                          value={targetVersion}
+                          onChange={setTargetVersionInput}
+                          placeholder="e.g. 0.914"
+                          isDisabled={!canManageBalance || activeCycle.patchPublished || actionLoading}
+                          width="100%"
+                        />
+                        <TextInput
+                          label="Build Download URL"
+                          value={downloadUrl}
+                          onChange={setDownloadUrlInput}
+                          placeholder="https://drive.google.com/..."
+                          isDisabled={!canManageBalance || activeCycle.patchPublished || actionLoading}
+                          width="100%"
+                        />
+                      </Grid>
+                    ) : (
+                      <Card variant="muted" padding={3}>
+                        <VStack gap={2}>
+                          <Text size="sm" weight="medium">
+                            Keep current version v{currentVersion?.latestVersion || '—'} — players will not be required to download a new build.
+                          </Text>
+                          <CheckboxInput
+                            label="Save balance report & reset stats window (enable only if combat stats were changed)"
+                            value={resetBalanceBaseline}
+                            onChange={setResetBalanceBaseline}
+                            isDisabled={!canManageBalance || activeCycle.patchPublished || actionLoading}
+                          />
+                        </VStack>
+                      </Card>
+                    )}
 
                     <TextInput
-                      label="Announcement Title (Optional)"
+                      label="Post-Maintenance Letter Title (Optional)"
                       value={announcementTitle}
                       onChange={setAnnouncementTitle}
-                      placeholder={`Version ${targetVersion} Update`}
-                      isDisabled={!canManageBalance || activeCycle?.patchPublished || actionLoading}
+                      placeholder={
+                        modeChoice === 'VERSION_UPDATE'
+                          ? `Version ${targetVersion} Update Notes`
+                          : 'Maintenance Completed'
+                      }
+                      isDisabled={!canManageBalance || activeCycle.patchPublished || actionLoading}
                       width="100%"
                     />
 
-                    <VStack gap={1.5}>
-                      <HStack gap={2} vAlign="center" hAlign="between">
-                        <Text size="sm" weight="medium">Release Notes</Text>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          label="Fill from Pending Changes"
-                          icon={<Icon icon={Sparkles} />}
-                          isDisabled={activeCycle?.patchPublished}
-                          onClick={handleAutoFillNotes}
-                        />
-                      </HStack>
-                      <TextArea
-                        label="Release Notes"
-                        isLabelHidden
-                        value={patchNotes}
-                        onChange={setPatchNotes}
-                        placeholder="List balance changes and fixes for players..."
-                        rows={4}
-                        isDisabled={!canManageBalance || activeCycle?.patchPublished || actionLoading}
-                        width="100%"
-                      />
-                    </VStack>
+                    <TextArea
+                      label="Post-Maintenance Details (Sent to All Players)"
+                      value={patchNotes}
+                      onChange={setPatchNotes}
+                      placeholder={
+                        modeChoice === 'VERSION_UPDATE'
+                          ? 'Summarize balance adjustments, fixes, and update notes...'
+                          : 'Summarize maintenance changes or fixes completed...'
+                      }
+                      rows={4}
+                      isDisabled={!canManageBalance || activeCycle.patchPublished || actionLoading}
+                      width="100%"
+                    />
                   </div>
 
-                  {/* RIGHT COL: REWARD & CHECKLIST */}
+                  {/* RIGHT COL: OPTIONAL SERVER COMPENSATION */}
                   <div className="flex flex-col gap-3">
                     <Card variant="muted" padding={3}>
                       <VStack gap={2}>
                         <HStack gap={1.5} vAlign="center">
                           <Icon icon={Gift} size="sm" color="accent" />
-                          <Text size="sm" weight="semibold">Optional Player Reward</Text>
+                          <Text size="sm" weight="semibold">Server Compensation (Optional)</Text>
                         </HStack>
+                        <Text size="xsm" color="secondary">
+                          Delivered directly to all player accounts once per maintenance cycle.
+                        </Text>
                         <NumberInput
                           label="Gems (0 = None)"
                           value={compensationGems}
                           min={0}
                           onChange={(val) => setCompensationGems(Number(val ?? 0))}
-                          isDisabled={!canManageBalance || activeCycle?.patchPublished || actionLoading}
+                          isDisabled={!canManageBalance || activeCycle.patchPublished || actionLoading}
                           width="100%"
                         />
                         <NumberInput
@@ -818,33 +784,8 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                           value={compensationGold}
                           min={0}
                           onChange={(val) => setCompensationGold(Number(val ?? 0))}
-                          isDisabled={!canManageBalance || activeCycle?.patchPublished || actionLoading}
+                          isDisabled={!canManageBalance || activeCycle.patchPublished || actionLoading}
                           width="100%"
-                        />
-                      </VStack>
-                    </Card>
-
-                    <Card variant="muted" padding={3}>
-                      <VStack gap={2}>
-                        <HStack gap={1.5} vAlign="center">
-                          <Icon icon={Wrench} size="sm" />
-                          <Text size="sm" weight="semibold">Pre-Release Check</Text>
-                        </HStack>
-                        <CheckboxInput
-                          label={`Apply ${draftItems.length} pending change(s)`}
-                          value={applyActiveDraft}
-                          onChange={setApplyActiveDraft}
-                          isDisabled={!canManageBalance || activeCycle?.patchPublished || actionLoading}
-                        />
-                        <CheckboxInput
-                          label="Backend updated (if needed)"
-                          value={checkedBackend}
-                          onChange={setCheckedBackend}
-                        />
-                        <CheckboxInput
-                          label="Game build uploaded (if needed)"
-                          value={checkedBuild}
-                          onChange={setCheckedBuild}
                         />
                       </VStack>
                     </Card>
@@ -855,31 +796,79 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
 
                 <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
                   <Text size="xsm" color="secondary">
-                    Old client versions will require updating to v{targetVersion}.
+                    {modeChoice === 'VERSION_UPDATE'
+                      ? `Archives old stats report and enforces v${targetVersion} for all players.`
+                      : `Keeps v${currentVersion?.latestVersion || '—'} active and sends post-maintenance letter + reward.`}
                   </Text>
                   <HStack gap={2}>
                     <Button
                       type="submit"
-                      variant={activeCycle?.patchPublished ? 'secondary' : 'primary'}
+                      variant="primary"
                       size="sm"
-                      label={activeCycle?.patchPublished ? '1. Published ✓' : '1. Publish Version'}
+                      label={
+                        activeCycle.patchPublished
+                          ? 'Completed ✓'
+                          : modeChoice === 'VERSION_UPDATE'
+                            ? 'Publish Version & Send Letter'
+                            : 'Send Letter & Reward'
+                      }
                       icon={<Icon icon={Rocket} />}
                       isLoading={actionLoading}
-                      isDisabled={!canManageBalance || Boolean(activeCycle?.patchPublished)}
+                      isDisabled={!canManageBalance || activeCycle.patchPublished}
                     />
                     <Button
-                      variant={activeCycle?.patchPublished ? 'primary' : 'secondary'}
+                      variant="secondary"
                       size="sm"
-                      label="2. Reopen Server"
-                      icon={<Icon icon={activeCycle?.patchPublished ? Play : Power} />}
-                      isLoading={actionLoading}
-                      isDisabled={!canManageBalance}
-                      onClick={() => void handleReopenServer()}
+                      label="Next: Restore Server"
+                      icon={<Icon icon={ArrowRight} />}
+                      onClick={() => setManualStage(4)}
                     />
                   </HStack>
                 </HStack>
               </VStack>
             </form>
+          )}
+        </Card>
+      )}
+
+      {/* STAGE 4: SERVICE RESTORATION (REOPEN SERVER) */}
+      {activeStage === 4 && (
+        <Card padding={4}>
+          {cycleStatus !== 'MAINTENANCE_ACTIVE' && cycleStatus !== 'DRAINING' ? (
+            <EmptyState
+              icon={<Icon icon={CheckCircle2} size="lg" color="accent" />}
+              title="Server is already online"
+              description="All services (Login, Matchmaking, Gacha, Store) are currently open for players."
+              actions={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label="Back to Stage 1"
+                  onClick={() => setManualStage(1)}
+                />
+              }
+            />
+          ) : (
+            <VStack gap={3}>
+              <HStack gap={2} vAlign="center">
+                <Icon icon={Power} size="sm" color="accent" />
+                <Heading level={4}>4. Service Restoration · Reopen Server</Heading>
+              </HStack>
+              <Text size="sm" color="secondary">
+                Reopening the server unlocks Login, restores Matchmaking Queue, disables Maintenance Mode, and ends this maintenance cycle.
+              </Text>
+              <HStack gap={2} hAlign="end">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  label="Reopen Server Now"
+                  icon={<Icon icon={Play} />}
+                  isLoading={actionLoading}
+                  isDisabled={!canManageBalance}
+                  onClick={() => void handleReopenServer()}
+                />
+              </HStack>
+            </VStack>
           )}
         </Card>
       )}
