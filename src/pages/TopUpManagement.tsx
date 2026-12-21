@@ -1,9 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
-  ChevronRight,
   ExternalLink,
-  Gem,
   Package,
   Plus,
   Power,
@@ -31,9 +28,7 @@ import { GemArt } from '../components/GemArt';
 import { SensitiveActionModal } from '../components/SensitiveActionModal';
 import { WEB_TOPUP_URL } from '../constants/links';
 import { recordAuditEvent } from '../services/adminSecurityService';
-import { fetchAdminEvents, formatEventCountdown } from '../services/gameEventService';
 import type {
-  AdminEventConfigDto,
   AdminPermissionKey,
   CounselRole,
   TopUpPackDto,
@@ -41,7 +36,7 @@ import type {
   UnitDefinition,
   WeaponDefinition,
 } from '../types';
-import { hasAnyPermission, hasPermission } from '../utils/permissions';
+import { hasPermission } from '../utils/permissions';
 
 type PackCategoryFilter = 'all' | 'gems' | 'bundles';
 
@@ -63,29 +58,23 @@ function formatVnd(amount: number): string {
   return `${Math.round(amount || 0).toLocaleString('en-US')} ₫`;
 }
 
-async function fetchTopUpSnapshot(canViewEvents: boolean): Promise<{
+async function fetchTopUpSnapshot(): Promise<{
   packs: TopUpPackDto[] | null;
-  x2Event: AdminEventConfigDto | null;
-  hasEventResult: boolean;
   syncError: string | null;
 }> {
-  const packsPromise = adminClient.get('/topuppack/all');
-  const eventsPromise = canViewEvents ? fetchAdminEvents() : Promise.resolve(null);
-  const [packsRes, eventsRes] = await Promise.allSettled([packsPromise, eventsPromise]);
-
-  const packs =
-    packsRes.status === 'fulfilled' && Array.isArray(packsRes.value.data)
-      ? (packsRes.value.data as TopUpPackDto[])
-      : null;
-  const syncError = packs ? null : 'Unable to load top-up packs from the server.';
-
-  const hasEventResult = eventsRes.status === 'fulfilled' && Array.isArray(eventsRes.value);
-  const x2Event = hasEventResult
-    ? (eventsRes.value as AdminEventConfigDto[]).find((ev) => ev.eventKey === 'x2_first_topup') ??
-      null
-    : null;
-
-  return { packs, x2Event, hasEventResult, syncError };
+  try {
+    const res = await adminClient.get('/topuppack/all');
+    const packs = Array.isArray(res.data) ? (res.data as TopUpPackDto[]) : null;
+    return {
+      packs,
+      syncError: packs ? null : 'Unable to load top-up packs from the server.',
+    };
+  } catch {
+    return {
+      packs: null,
+      syncError: 'Unable to load top-up packs from the server.',
+    };
+  }
 }
 
 interface TopUpManagementProps {
@@ -98,15 +87,8 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
   permissions,
 }) => {
   const canManagePacks = hasPermission(role, 'payments.manage', permissions);
-  const canViewEvents = hasAnyPermission(
-    role,
-    ['events.view', 'events.manage'],
-    permissions,
-  );
-  const navigate = useNavigate();
 
   const [packs, setPacks] = useState<TopUpPackDto[]>([]);
-  const [x2Event, setX2Event] = useState<AdminEventConfigDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -140,12 +122,11 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
 
   useEffect(() => {
     let active = true;
-    fetchTopUpSnapshot(canViewEvents)
+    fetchTopUpSnapshot()
       .then((res) => {
         if (!active) return;
         if (res.packs) setPacks(res.packs);
         setSyncError(res.syncError);
-        if (res.hasEventResult) setX2Event(res.x2Event);
       })
       .catch(() => {
         if (active) setSyncError('Failed to connect to the top-up catalog service.');
@@ -156,15 +137,14 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
     return () => {
       active = false;
     };
-  }, [canViewEvents]);
+  }, []);
 
   const handleRefresh = async (silentNotice = false) => {
     setRefreshing(true);
     try {
-      const res = await fetchTopUpSnapshot(canViewEvents);
+      const res = await fetchTopUpSnapshot();
       if (res.packs) setPacks(res.packs);
       setSyncError(res.syncError);
-      if (res.hasEventResult) setX2Event(res.x2Event);
       if (!silentNotice) {
         showNotice('Top-Up Packs catalog refreshed.');
       }
@@ -435,44 +415,7 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
         </div>
       }
     >
-      <VStack gap={3}>
-        {x2Event && (
-          <Card padding={4} variant="default" className="border border-[var(--color-border)]">
-            <HStack justify="between" vAlign="center" wrap="wrap" gap={3}>
-              <HStack gap={3} vAlign="center">
-                <div className="w-10 h-10 rounded-lg pk-icon-emblem flex items-center justify-center shrink-0">
-                  <Icon icon={Gem} size="md" color="accent" />
-                </div>
-                <VStack gap={0.5}>
-                  <HStack gap={2} vAlign="center" wrap="wrap">
-                    <Text weight="bold" size="sm">
-                      X2 First Top-Up Event
-                    </Text>
-                    <Badge
-                      label={x2Event.isActiveNow ? 'ACTIVE NOW' : 'INACTIVE'}
-                      variant={x2Event.isActiveNow ? 'success' : 'error'}
-                    />
-                    <Badge label={`CYCLE #${x2Event.cycleNumber}`} variant="yellow" />
-                  </HStack>
-                  <Text type="supporting" size="xsm" color="secondary">
-                    {x2Event.isActiveNow
-                      ? `First completed Gem purchase grants 2× Gems (once per account this cycle) · ${formatEventCountdown(x2Event.remainingSeconds)} left.`
-                      : 'X2 First Top-Up bonus is currently turned off. Activate a new cycle in Live Events to offer double Gems again.'}
-                  </Text>
-                </VStack>
-              </HStack>
-              <Button
-                label="Manage Live Events"
-                variant="secondary"
-                size="sm"
-                endContent={<ChevronRight size={14} />}
-                onClick={() => navigate('/events')}
-              />
-            </HStack>
-          </Card>
-        )}
-
-        <Card padding={4}>
+      <Card padding={4}>
           {loading ? (
             <EmptyState
               isCompact
@@ -588,7 +531,6 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
             </Grid>
           )}
         </Card>
-      </VStack>
 
       {/* Create Top-Up Pack Dialog */}
       <Dialog

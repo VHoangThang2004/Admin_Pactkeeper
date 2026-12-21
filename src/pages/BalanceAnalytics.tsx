@@ -1,15 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle,
-  ArrowUpRight,
+  Bookmark,
   CheckCircle2,
-  ChevronRight,
   Database,
   ExternalLink,
-  Filter,
+  FileEdit,
   Flame,
-  PackageCheck,
+  GitCompare,
+  History,
   RefreshCw,
   Rocket,
   Scale,
@@ -17,51 +16,56 @@ import {
   Shield,
   Sparkles,
   Swords,
-  TrendingDown,
-  TrendingUp,
   Wrench,
 } from 'lucide-react';
 import { Badge, type BadgeVariant } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Divider } from '@astryxdesign/core/Divider';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
-import { Grid } from '@astryxdesign/core/Grid';
 import { HStack } from '@astryxdesign/core/HStack';
-import { Heading } from '@astryxdesign/core/Heading';
 import { Icon } from '@astryxdesign/core/Icon';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector, type SelectorOptionData } from '@astryxdesign/core/Selector';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
-import { Table, pixel, proportional, type TableColumn } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
+import { BalanceVersionComparePanel } from '../components/BalanceVersionComparePanel';
 import { ConsolePage } from '../components/ConsolePage';
+import { MaintenanceReleasePanel } from '../components/MaintenanceReleasePanel';
+import { StageBalanceDraftModal } from '../components/StageBalanceDraftModal';
 import { recordAuditEvent } from '../services/adminSecurityService';
 import {
+  createBalanceSnapshot,
+  fetchActiveBalanceDraft,
+  fetchBalanceSnapshots,
   fetchBalanceTelemetry,
   fetchGameVersion,
-  updateGameVersion,
+  fetchMaintenanceStatus,
 } from '../services/balanceService';
 import type {
   AdminPermissionKey,
   BalanceEntityType,
   BalanceModeFilter,
+  BalancePatchDraft,
+  BalanceSnapshotSummary,
   BalanceTelemetryMetric,
   BalanceTelemetryResponse,
+  BalanceTimeWindowPreset,
   CounselRole,
   GameVersionConfig,
+  MaintenanceStatusResponse,
 } from '../types';
 import { hasPermission } from '../utils/permissions';
 
 const WINRATE_HIGH_THRESHOLD = 60;
 const WINRATE_LOW_THRESHOLD = 40;
 
-type BalanceSectionTab = 'telemetry' | 'version';
+type BalanceSectionTab = 'stats' | 'compare' | 'release' | 'history';
 type TelemetryRow = BalanceTelemetryMetric & { _rowKey: string } & Record<string, unknown>;
 type BalanceThresholdFilter = 'ALL' | 'IMBALANCED';
 
@@ -72,18 +76,14 @@ const MODE_OPTIONS: SelectorOptionData[] = [
   { value: 'FRIENDLY', label: 'Friendly' },
 ];
 
-function entityTypeToCmsTab(entityType: BalanceEntityType): 'units' | 'weapons' | 'trinkets' | 'skills' {
-  switch (entityType) {
-    case 'unit':
-      return 'units';
-    case 'weapon':
-      return 'weapons';
-    case 'trinket':
-      return 'trinkets';
-    case 'skill':
-      return 'skills';
-  }
-}
+const WINDOW_PRESET_OPTIONS: SelectorOptionData[] = [
+  { value: 'SINCE_LAST_UPDATE', label: 'Since Update' },
+  { value: '7D', label: 'Last 7 Days' },
+  { value: '14D', label: 'Last 14 Days' },
+  { value: '30D', label: 'Last 30 Days' },
+  { value: 'CUSTOM', label: 'Custom Dates' },
+  { value: 'ALL_TIME', label: 'All Time' },
+];
 
 function isOutOfBalance(metric: BalanceTelemetryMetric): boolean {
   if (typeof metric.isOutlier === 'boolean') return metric.isOutlier;
@@ -95,52 +95,66 @@ function getWinrateBadge(metric: BalanceTelemetryMetric): {
   label: string;
   variant: BadgeVariant;
 } {
-  if (metric.pickCount <= 0) {
-    return { label: 'NO DATA', variant: 'neutral' };
-  }
-  if (metric.winRate >= WINRATE_HIGH_THRESHOLD) {
-    return { label: 'OVERPOWERED', variant: 'error' };
-  }
-  if (metric.winRate <= WINRATE_LOW_THRESHOLD) {
-    return { label: 'UNDERPERFORMING', variant: 'yellow' };
-  }
-  return { label: 'BALANCED', variant: 'success' };
+  if (metric.pickCount <= 0) return { label: 'No Data', variant: 'neutral' };
+  if (metric.winRate >= WINRATE_HIGH_THRESHOLD) return { label: 'Too Strong', variant: 'error' };
+  if (metric.winRate <= WINRATE_LOW_THRESHOLD) return { label: 'Too Weak', variant: 'yellow' };
+  return { label: 'Balanced', variant: 'success' };
 }
 
-function formatTimestamp(iso?: string): string {
+function formatShortDate(iso?: string): string {
   if (!iso) return '—';
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleString();
+  return parsed.toLocaleDateString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
 }
 
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
+function resolveWindowQueryParams(
+  preset: BalanceTimeWindowPreset,
+  customFrom: string,
+  customTo: string
+): { fromDate?: string; toDate?: string; sinceLastUpdate?: boolean } {
+  const now = new Date();
+  if (preset === 'SINCE_LAST_UPDATE') return { sinceLastUpdate: true };
+  if (preset === '7D' || preset === '14D' || preset === '30D') {
+    const days = preset === '7D' ? 7 : preset === '14D' ? 14 : 30;
+    const from = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+    return { fromDate: from.toISOString(), toDate: now.toISOString() };
   }
+  if (preset === 'CUSTOM') {
+    return {
+      fromDate: customFrom ? `${customFrom}T00:00:00.000Z` : undefined,
+      toDate: customTo ? `${customTo}T23:59:59.999Z` : undefined,
+    };
+  }
+  return {};
 }
 
 export interface BalanceAnalyticsProps {
-  role?: CounselRole;
+  role: CounselRole;
   permissions?: AdminPermissionKey[];
 }
 
 export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
-  role = 'Admin',
+  role,
   permissions,
 }) => {
   const navigate = useNavigate();
+
   const canManageBalance = hasPermission(role, 'balance.manage', permissions);
   const canManageContent = hasPermission(role, 'content.manage', permissions);
 
-  // Top-level workspace section tab
-  const [activeSection, setActiveSection] = useState<BalanceSectionTab>('telemetry');
+  const [activeSection, setActiveSection] = useState<BalanceSectionTab>('stats');
 
-  // Telemetry state
+  // Balance Stats filters & data
+  const userChangedPatchRef = useRef<boolean>(false);
   const [patchFilter, setPatchFilter] = useState<string>('ALL');
+  const [timeWindowPreset, setTimeWindowPreset] = useState<BalanceTimeWindowPreset>('SINCE_LAST_UPDATE');
+  const [customFromDate, setCustomFromDate] = useState<string>('');
+  const [customToDate, setCustomToDate] = useState<string>('');
   const [modeFilter, setModeFilter] = useState<BalanceModeFilter>('ALL');
   const [entityTab, setEntityTab] = useState<BalanceEntityType>('unit');
   const [thresholdFilter, setThresholdFilter] = useState<BalanceThresholdFilter>('ALL');
@@ -148,22 +162,25 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
   const [telemetry, setTelemetry] = useState<BalanceTelemetryResponse | null>(null);
   const [telemetryLoading, setTelemetryLoading] = useState<boolean>(true);
   const [telemetryNotice, setTelemetryNotice] = useState<string | null>(null);
-  const [patchKeptNotice, setPatchKeptNotice] = useState<string | null>(null);
+  const [infoBanner, setInfoBanner] = useState<string | null>(null);
 
-  // Game Version & Release Panel state
+  // Saved Reports (Snapshots)
+  const [snapshots, setSnapshots] = useState<BalanceSnapshotSummary[]>([]);
+  const [snapshotsLoading, setSnapshotsLoading] = useState<boolean>(true);
+  const [isSnapshotModalOpen, setIsSnapshotModalOpen] = useState<boolean>(false);
+  const [snapshotLabelInput, setSnapshotLabelInput] = useState<string>('');
+  const [snapshotNotesInput, setSnapshotNotesInput] = useState<string>('');
+  const [savingSnapshot, setSavingSnapshot] = useState<boolean>(false);
+  const [snapshotModalError, setSnapshotModalError] = useState<string | null>(null);
+
+  // Pending Draft & Maintenance Workflow
+  const [activeDraft, setActiveDraft] = useState<BalancePatchDraft | null>(null);
+  const [maintenanceStatus, setMaintenanceStatus] = useState<MaintenanceStatusResponse | null>(null);
+  const [stagingMetric, setStagingMetric] = useState<BalanceTelemetryMetric | null>(null);
+
+  // Current Game Version
   const [currentVersion, setCurrentVersion] = useState<GameVersionConfig | null>(null);
   const [versionLoading, setVersionLoading] = useState<boolean>(true);
-  const [versionNotice, setVersionNotice] = useState<string | null>(null);
-  const [latestVersionInput, setLatestVersionInput] = useState<string>('');
-  const [minSupportedInput, setMinSupportedInput] = useState<string>('');
-  const [downloadUrlInput, setDownloadUrlInput] = useState<string>('');
-  const [patchNotesInput, setPatchNotesInput] = useState<string>('');
-  const [publishingVersion, setPublishingVersion] = useState<boolean>(false);
-  const [publishFeedback, setPublishFeedback] = useState<{
-    status: 'success' | 'error' | 'warning';
-    title: string;
-    detail: string;
-  } | null>(null);
 
   const applyTelemetryResult = useCallback(
     (result: Awaited<ReturnType<typeof fetchBalanceTelemetry>>) => {
@@ -172,11 +189,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
         setTelemetryNotice(null);
       } else {
         setTelemetry(null);
-        setTelemetryNotice(
-          result.statusCode === 404
-            ? 'Match balance statistics are not yet available on the server.'
-            : result.error || 'Could not load balance statistics from the server.'
-        );
+        setTelemetryNotice(result.error || 'Could not load balance stats from server.');
       }
       setTelemetryLoading(false);
     },
@@ -187,22 +200,45 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
     (result: Awaited<ReturnType<typeof fetchGameVersion>>) => {
       if (result.backendConnected && result.data) {
         setCurrentVersion(result.data);
-        setVersionNotice(null);
-        setLatestVersionInput(result.data.latestVersion || '');
-        setMinSupportedInput(result.data.minSupportedVersion || '');
-        setDownloadUrlInput(result.data.downloadUrl || '');
-        setPatchNotesInput(result.data.patchNotes || '');
+        if (!userChangedPatchRef.current && result.data.latestVersion) {
+          setPatchFilter(result.data.latestVersion);
+        }
       } else {
         setCurrentVersion(null);
-        setVersionNotice(
-          result.statusCode === 404
-            ? 'Game version configuration is not yet available on the server.'
-            : result.error || 'Could not load current game version information.'
-        );
       }
       setVersionLoading(false);
     },
     []
+  );
+
+  const loadSnapshots = useCallback(async () => {
+    setSnapshotsLoading(true);
+    const res = await fetchBalanceSnapshots();
+    if (res.backendConnected && res.data) {
+      setSnapshots(res.data);
+    }
+    setSnapshotsLoading(false);
+  }, []);
+
+  const loadDraftAndMaintenance = useCallback(async () => {
+    const [draftRes, maintRes] = await Promise.all([
+      fetchActiveBalanceDraft(),
+      fetchMaintenanceStatus(),
+    ]);
+    if (draftRes.backendConnected) {
+      setActiveDraft(draftRes.data);
+    }
+    if (maintRes.backendConnected && maintRes.data) {
+      setMaintenanceStatus(maintRes.data);
+      if (maintRes.data.activeDraft) {
+        setActiveDraft(maintRes.data.activeDraft);
+      }
+    }
+  }, []);
+
+  const currentWindowQuery = useMemo(
+    () => resolveWindowQueryParams(timeWindowPreset, customFromDate, customToDate),
+    [timeWindowPreset, customFromDate, customToDate]
   );
 
   useEffect(() => {
@@ -210,21 +246,37 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
     fetchBalanceTelemetry({
       patchVersion: patchFilter,
       mode: modeFilter,
+      ...currentWindowQuery,
     }).then((result) => {
-      if (!cancelled) {
-        applyTelemetryResult(result);
-      }
+      if (!cancelled) applyTelemetryResult(result);
     });
     return () => {
       cancelled = true;
     };
-  }, [patchFilter, modeFilter, applyTelemetryResult]);
+  }, [patchFilter, modeFilter, currentWindowQuery, applyTelemetryResult]);
 
   useEffect(() => {
     let cancelled = false;
-    fetchGameVersion().then((result) => {
-      if (!cancelled) {
-        applyGameVersionResult(result);
+    Promise.all([
+      fetchGameVersion(),
+      fetchBalanceSnapshots(),
+      fetchActiveBalanceDraft(),
+      fetchMaintenanceStatus(),
+    ]).then(([verRes, snapRes, draftRes, maintRes]) => {
+      if (cancelled) return;
+      applyGameVersionResult(verRes);
+      if (snapRes.backendConnected && snapRes.data) {
+        setSnapshots(snapRes.data);
+      }
+      setSnapshotsLoading(false);
+      if (draftRes.backendConnected) {
+        setActiveDraft(draftRes.data);
+      }
+      if (maintRes.backendConnected && maintRes.data) {
+        setMaintenanceStatus(maintRes.data);
+        if (maintRes.data.activeDraft) {
+          setActiveDraft(maintRes.data.activeDraft);
+        }
       }
     });
     return () => {
@@ -232,31 +284,32 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
     };
   }, [applyGameVersionResult]);
 
-  const handleRefreshAll = async () => {
+  const handleRefreshAll = useCallback(async () => {
     setTelemetryLoading(true);
     setVersionLoading(true);
     const [telemetryRes, versionRes] = await Promise.all([
-      fetchBalanceTelemetry({ patchVersion: patchFilter, mode: modeFilter }),
+      fetchBalanceTelemetry({
+        patchVersion: patchFilter,
+        mode: modeFilter,
+        ...currentWindowQuery,
+      }),
       fetchGameVersion(),
+      loadSnapshots(),
+      loadDraftAndMaintenance(),
     ]);
     applyTelemetryResult(telemetryRes);
     applyGameVersionResult(versionRes);
-  };
+  }, [
+    patchFilter,
+    modeFilter,
+    currentWindowQuery,
+    loadSnapshots,
+    loadDraftAndMaintenance,
+    applyTelemetryResult,
+    applyGameVersionResult,
+  ]);
 
-  const handleJumpToCms = useCallback(
-    (entityType: BalanceEntityType, searchName: string) => {
-      const tab = entityTypeToCmsTab(entityType);
-      const params = new URLSearchParams();
-      params.set('tab', tab);
-      if (searchName.trim()) {
-        params.set('search', searchName.trim());
-      }
-      navigate(`/content?${params.toString()}`);
-    },
-    [navigate]
-  );
-
-  const handleKeepCurrentPatch = () => {
+  const handleNoChangeNeeded = () => {
     const activePatch = currentVersion?.latestVersion || patchFilter;
     recordAuditEvent({
       action: 'BALANCE_PATCH_KEPT',
@@ -264,130 +317,76 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       severity: 'LOW',
       targetType: 'BalancePatch',
       targetId: activePatch,
-      targetLabel: `Patch ${activePatch} (${modeFilter})`,
-      rationale: 'Admin reviewed Match Telemetry and chose No (Keep Current Patch).',
-      afterState: {
-        decision: 'KEEP_CURRENT_PATCH',
-        patchVersion: activePatch,
-        mode: modeFilter,
-      },
+      targetLabel: `v${activePatch} (${modeFilter})`,
+      rationale: 'Reviewed balance stats — no changes needed for current version.',
       status: 'SUCCESS',
     });
-    setPatchKeptNotice(
-      `Decision recorded for Patch ${activePatch}: Keep Current Patch (no game data or version changes applied). Logged in Security Audit.`
-    );
+    setInfoBanner(`Recorded: No balance changes needed for v${activePatch}.`);
   };
 
-  const handlePublishVersion = async (e: React.FormEvent) => {
+  const openSaveSnapshotDialog = () => {
+    const targetPatch =
+      patchFilter !== 'ALL' ? patchFilter : currentVersion?.latestVersion || '1.0.0';
+    const stamp = new Date().toISOString().slice(0, 10);
+    setSnapshotLabelInput(`v${targetPatch} Report (${stamp})`);
+    setSnapshotNotesInput('');
+    setSnapshotModalError(null);
+    setIsSnapshotModalOpen(true);
+  };
+
+  const handleSaveSnapshot = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManageBalance) return;
-
-    const latestVersion = latestVersionInput.trim();
-    const minSupportedVersion = minSupportedInput.trim();
-    const downloadUrl = downloadUrlInput.trim();
-    const patchNotes = patchNotesInput.trim();
-
-    if (!latestVersion || !minSupportedVersion) {
-      setPublishFeedback({
-        status: 'warning',
-        title: 'Missing required version fields',
-        detail: 'Both Latest Version and Minimum Supported Version are required before publishing.',
-      });
+    const label = snapshotLabelInput.trim();
+    if (!label) {
+      setSnapshotModalError('Report name is required.');
       return;
     }
 
-    if (downloadUrl && !isValidHttpUrl(downloadUrl)) {
-      setPublishFeedback({
-        status: 'warning',
-        title: 'Invalid Download URL',
-        detail: 'Download URL must be a valid web address starting with http:// or https://.',
-      });
-      return;
-    }
+    const targetPatch =
+      patchFilter !== 'ALL' ? patchFilter : currentVersion?.latestVersion || '1.0.0';
 
-    setPublishingVersion(true);
-    setPublishFeedback(null);
+    setSavingSnapshot(true);
+    setSnapshotModalError(null);
 
-    const payload = {
-      latestVersion,
-      minSupportedVersion,
-      downloadUrl,
-      patchNotes,
-    };
+    const res = await createBalanceSnapshot({
+      patchVersion: targetPatch,
+      label,
+      mode: modeFilter,
+      fromDate: currentWindowQuery.fromDate,
+      toDate: currentWindowQuery.toDate,
+      sinceLastUpdate: Boolean(currentWindowQuery.sinceLastUpdate),
+      resetBalanceBaseline: false,
+      patchNotes: snapshotNotesInput.trim() || undefined,
+    });
 
-    const beforeState = currentVersion
-      ? {
-          latestVersion: currentVersion.latestVersion,
-          minSupportedVersion: currentVersion.minSupportedVersion,
-          downloadUrl: currentVersion.downloadUrl,
-          patchNotes: currentVersion.patchNotes,
-        }
-      : undefined;
-
-    const result = await updateGameVersion(payload);
-
-    if (result.backendConnected && result.data) {
-      setCurrentVersion(result.data);
-      setVersionNotice(null);
-      setPublishFeedback({
-        status: 'success',
-        title: `Published Game Version ${latestVersion}`,
-        detail: `Minimum supported version set to ${minSupportedVersion}. Players on older versions will be prompted to update.`,
-      });
-      recordAuditEvent({
-        action: 'GAME_VERSION_PUBLISHED',
-        category: 'SERVER',
-        severity: 'CRITICAL',
-        targetType: 'GameVersion',
-        targetId: latestVersion,
-        targetLabel: `v${latestVersion} (min v${minSupportedVersion})`,
-        rationale: patchNotes || 'Game version release published via Balance Analytics & Releases.',
-        beforeState,
-        afterState: payload,
-        status: 'SUCCESS',
-      });
+    if (res.backendConnected && res.data) {
+      setIsSnapshotModalOpen(false);
+      setInfoBanner(`Saved report "${res.data.label}" (${res.data.totalMatches} matches).`);
+      await handleRefreshAll();
     } else {
-      const errorMsg =
-        result.statusCode === 404
-          ? 'Version publishing is currently unavailable on the server.'
-          : result.error || 'Failed to publish game version.';
-      setPublishFeedback({
-        status: 'error',
-        title: 'Version publish failed',
-        detail: errorMsg,
-      });
-      recordAuditEvent({
-        action: 'GAME_VERSION_PUBLISHED',
-        category: 'SERVER',
-        severity: 'CRITICAL',
-        targetType: 'GameVersion',
-        targetId: latestVersion,
-        targetLabel: `v${latestVersion} (min v${minSupportedVersion})`,
-        rationale: patchNotes || 'Attempted game version release.',
-        beforeState,
-        afterState: payload,
-        status: 'FAILED',
-        errorMessage: errorMsg,
-      });
+      setSnapshotModalError(res.error || 'Could not save report.');
     }
-
-    setPublishingVersion(false);
+    setSavingSnapshot(false);
   };
 
   const patchOptions = useMemo<SelectorOptionData[]>(() => {
     const set = new Set<string>();
+    if (currentVersion?.latestVersion) set.add(currentVersion.latestVersion);
+    for (const rel of currentVersion?.releaseHistory ?? []) {
+      if (rel.version) set.add(rel.version);
+    }
     if (telemetry?.availablePatchVersions) {
       telemetry.availablePatchVersions.forEach((v) => set.add(v));
     }
-    if (currentVersion?.latestVersion) {
-      set.add(currentVersion.latestVersion);
-    }
-    if (patchFilter !== 'ALL') {
-      set.add(patchFilter);
-    }
+    if (patchFilter !== 'ALL') set.add(patchFilter);
+
     return [
-      { value: 'ALL', label: 'All Patches' },
-      ...Array.from(set).map((v) => ({ value: v, label: `Patch ${v}` })),
+      { value: 'ALL', label: 'All Versions' },
+      ...Array.from(set).map((v) => ({
+        value: v,
+        label: v === currentVersion?.latestVersion ? `v${v} (Live)` : `v${v}`,
+      })),
     ];
   }, [telemetry, currentVersion, patchFilter]);
 
@@ -422,14 +421,9 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return source
       .filter((item) => {
-        if (thresholdFilter === 'IMBALANCED' && !isOutOfBalance(item)) {
-          return false;
-        }
+        if (thresholdFilter === 'IMBALANCED' && !isOutOfBalance(item)) return false;
         if (q) {
-          return (
-            item.name.toLowerCase().includes(q) ||
-            item.entityId.toLowerCase().includes(q)
-          );
+          return item.name.toLowerCase().includes(q) || item.entityId.toLowerCase().includes(q);
         }
         return true;
       })
@@ -440,172 +434,24 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
       }));
   }, [metricsByTab, entityTab, thresholdFilter, searchQuery]);
 
-  const telemetryColumns = useMemo<TableColumn<TelemetryRow>[]>(
-    () => [
-      {
-        key: 'name',
-        header: 'Entity',
-        width: proportional(1.5, { minWidth: 190 }),
-        renderCell: (row) => (
-          <div className="flex items-center gap-2 min-w-0 whitespace-nowrap">
-            <Text size="sm" weight="semibold">
-              {row.name}
-            </Text>
-            <Text type="code" size="sm" color="secondary">
-              #{row.entityId}
-            </Text>
-          </div>
-        ),
-      },
-      {
-        key: 'winRate',
-        header: 'Winrate',
-        width: proportional(1.6, { minWidth: 215 }),
-        renderCell: (row) => {
-          const badge = getWinrateBadge(row);
-          const highlighted = isOutOfBalance(row);
-          const winRateClass =
-            row.pickCount > 0 && row.winRate >= WINRATE_HIGH_THRESHOLD
-              ? 'text-red-500'
-              : row.pickCount > 0 && row.winRate <= WINRATE_LOW_THRESHOLD
-                ? 'text-amber-500'
-                : undefined;
-          return (
-            <div className="flex items-center gap-2 whitespace-nowrap">
-              <span className={winRateClass}>
-                <Text size="sm" weight="semibold" hasTabularNumbers>
-                  {row.winRate.toFixed(1)}%
-                </Text>
-              </span>
-              <Badge
-                label={badge.label}
-                variant={badge.variant}
-                icon={
-                  highlighted ? (
-                    <Icon
-                      icon={
-                        row.winRate >= WINRATE_HIGH_THRESHOLD ? TrendingUp : TrendingDown
-                      }
-                    />
-                  ) : undefined
-                }
-              />
-            </div>
-          );
-        },
-      },
-      {
-        key: 'pickRate',
-        header: 'Pickrate / Picks',
-        width: proportional(1.15, { minWidth: 175 }),
-        renderCell: (row) => (
-          <div className="flex flex-col items-start leading-tight whitespace-nowrap">
-            <Text size="sm" weight="medium" hasTabularNumbers>
-              {row.pickRate.toFixed(1)}%
-            </Text>
-            <Text type="code" size="sm" color="secondary" hasTabularNumbers>
-              {row.pickCount} picks · {row.winCount}W
-            </Text>
-          </div>
-        ),
-      },
-      {
-        key: 'avgDamage',
-        header: 'Avg Damage',
-        width: proportional(0.9, { minWidth: 145 }),
-        renderCell: (row) => (
-          <div className="flex flex-col items-start leading-tight whitespace-nowrap">
-            <Text size="sm" weight="medium" hasTabularNumbers>
-              {row.avgDamage.toLocaleString(undefined, { maximumFractionDigits: 1 })}
-            </Text>
-            {typeof row.avgHealing === 'number' && row.avgHealing > 0 && (
-              <Text type="code" size="sm" color="secondary" hasTabularNumbers>
-                Heal: {row.avgHealing.toFixed(1)}
-              </Text>
-            )}
-          </div>
-        ),
-      },
-      {
-        key: 'impact',
-        header: 'Survival / Kills',
-        width: proportional(1.0, { minWidth: 165 }),
-        renderCell: (row) => (
-          <div className="flex flex-col items-start leading-tight whitespace-nowrap">
-            <Text size="sm" color="secondary" hasTabularNumbers>
-              {typeof row.survivalRate === 'number'
-                ? `${row.survivalRate.toFixed(1)}% alive`
-                : '—'}
-            </Text>
-            {typeof row.avgKills === 'number' && (
-              <Text type="code" size="sm" color="secondary" hasTabularNumbers>
-                {row.avgKills.toFixed(2)} kills
-              </Text>
-            )}
-          </div>
-        ),
-      },
-      {
-        key: 'actions',
-        header: 'Action',
-        width: pixel(145),
-        renderCell: (row) => {
-          const isSkill = row.entityType === 'skill';
-          if (isSkill) {
-            return (
-              <div className="flex justify-end">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  label="Rebuild"
-                  icon={<Icon icon={Wrench} />}
-                  onClick={() => setActiveSection('version')}
-                />
-              </div>
-            );
-          }
-          return (
-            <div className="flex justify-end">
-              {canManageContent ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  label="Edit Stats"
-                  icon={<Icon icon={ArrowUpRight} />}
-                  onClick={() => handleJumpToCms(row.entityType, row.name)}
-                />
-              ) : (
-                <Text size="sm" color="secondary">
-                  Read-only
-                </Text>
-              )}
-            </div>
-          );
-        },
-      },
-    ],
-    [canManageContent, handleJumpToCms]
-  );
+  const cycleStatus = maintenanceStatus?.activeCycle?.status ?? 'IDLE';
+  const serverBadge: { label: string; variant: BadgeVariant } =
+    cycleStatus === 'MAINTENANCE_ACTIVE'
+      ? { label: 'In Maintenance', variant: 'error' }
+      : cycleStatus === 'DRAINING'
+        ? { label: 'Waiting for Matches', variant: 'yellow' }
+        : cycleStatus === 'SCHEDULED'
+          ? { label: 'Maintenance Scheduled', variant: 'cyan' }
+          : { label: 'Server Online', variant: 'success' };
+
+  const draftCount = activeDraft?.items?.length ?? 0;
 
   return (
     <ConsolePage
       badge="BALANCE & VERSIONS"
-      badgeVariant="purple"
-      meta={
-        <HStack gap={2} vAlign="center">
-          <StatusDot
-            variant={telemetry ? 'success' : 'warning'}
-            label={telemetry ? 'Statistics synced' : 'Awaiting match statistics'}
-          />
-          <Text type="code" size="sm" color="secondary">
-            {telemetry
-              ? `Updated ${formatTimestamp(telemetry.generatedAt)}`
-              : 'Match Balance & Game Versions'}
-          </Text>
-        </HStack>
-      }
+      badgeVariant="yellow"
+      icon={<Icon icon={Scale} size="md" color="accent" />}
       title="Balance & Versions"
-      subtitle="Review match winrates across Units, Weapons, Trinkets, and Skills, adjust stats, or publish new game versions."
       actions={
         <HStack gap={2} vAlign="center" wrap="wrap">
           {canManageContent && (
@@ -620,7 +466,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
           <Button
             variant="primary"
             size="sm"
-            label="Refresh Data"
+            label="Refresh"
             icon={<Icon icon={RefreshCw} />}
             isLoading={telemetryLoading || versionLoading}
             onClick={() => void handleRefreshAll()}
@@ -628,341 +474,360 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
         </HStack>
       }
       toolbar={
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-4 border-b border-[var(--color-border-subtle)]">
           <TabList
-            aria-label="Balance analytics sections"
             value={activeSection}
             onChange={(val) => setActiveSection(val as BalanceSectionTab)}
           >
             <Tab
-              value="telemetry"
-              label="1. Match Telemetry"
+              value="stats"
+              label="Balance Stats"
               icon={<Icon icon={Scale} />}
               endContent={
                 totalImbalanced > 0 ? (
                   <Badge label={String(totalImbalanced)} variant="error" />
                 ) : undefined
               }
-              panelId="balance-section-telemetry"
+              panelId="balance-tab-stats"
             />
             <Tab
-              value="version"
-              label="2. Game Version & Release"
+              value="compare"
+              label="Version Compare"
+              icon={<Icon icon={GitCompare} />}
+              panelId="balance-tab-compare"
+            />
+            <Tab
+              value="release"
+              label="Patch Release"
               icon={<Icon icon={Rocket} />}
               endContent={
-                currentVersion?.latestVersion ? (
-                  <Badge label={`v${currentVersion.latestVersion}`} variant="yellow" />
+                draftCount > 0 ? (
+                  <Badge label={`${draftCount} pending`} variant="yellow" />
                 ) : undefined
               }
-              panelId="balance-section-version"
+              panelId="balance-tab-release"
+            />
+            <Tab
+              value="history"
+              label="Version History"
+              icon={<Icon icon={History} />}
+              endContent={
+                currentVersion?.releaseHistory?.length ? (
+                  <Badge label={String(currentVersion.releaseHistory.length)} variant="neutral" />
+                ) : undefined
+              }
+              panelId="balance-tab-history"
             />
           </TabList>
         </div>
       }
     >
-      <VStack gap={5}>
-        {/* Top KPI Summary Strip (full-width equal-height 3-column grid) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-stretch">
-          <div
-            role="button"
-            tabIndex={0}
-            className="flex cursor-pointer transition-transform hover:-translate-y-0.5"
-            onClick={() => {
-              setActiveSection('telemetry');
-              setThresholdFilter('ALL');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                setActiveSection('telemetry');
-                setThresholdFilter('ALL');
-              }
-            }}
-          >
-            <Card padding={4} className="w-full h-full">
-              <div className="flex h-full flex-col justify-between gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Text size="xsm" color="secondary" weight="medium">
-                    MATCHES SAMPLED
-                  </Text>
-                  <Icon icon={Swords} size="sm" />
-                </div>
-                <Heading level={3}>
-                  {telemetry ? telemetry.totalMatches.toLocaleString() : '—'}
-                </Heading>
-                <Text size="sm" color="secondary">
-                  Patch: {patchFilter === 'ALL' ? 'All' : patchFilter} · Mode: {modeFilter}
-                </Text>
-              </div>
-            </Card>
-          </div>
+      <VStack gap={3}>
+        {/* COMPACT 1-LINE STATUS BAR */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-background-card)] px-3.5 py-2">
+          <HStack gap={3} vAlign="center" wrap="wrap">
+            <HStack gap={1.5} vAlign="center">
+              <StatusDot
+                variant={cycleStatus === 'IDLE' ? 'success' : 'warning'}
+                label={serverBadge.label}
+              />
+              <Text size="sm" weight="semibold">
+                v{currentVersion?.latestVersion || '—'}
+              </Text>
+              <Badge label={serverBadge.label} variant={serverBadge.variant} />
+            </HStack>
+            <Text type="code" size="sm" color="secondary" hasTabularNumbers>
+              Since {formatShortDate(currentVersion?.balanceWindowStartUtc || currentVersion?.updatedAt)} ·{' '}
+              {telemetry?.totalMatches ?? 0} matches
+            </Text>
+            {totalImbalanced > 0 && (
+              <Badge label={`${totalImbalanced} Needs Balance`} variant="error" />
+            )}
+            {draftCount > 0 && (
+              <Badge label={`${draftCount} Pending Changes`} variant="yellow" />
+            )}
+          </HStack>
 
-          <div
-            role="button"
-            tabIndex={0}
-            className="flex cursor-pointer transition-transform hover:-translate-y-0.5"
-            onClick={() => {
-              setActiveSection('telemetry');
-              if (totalImbalanced > 0) setThresholdFilter('IMBALANCED');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                setActiveSection('telemetry');
-                if (totalImbalanced > 0) setThresholdFilter('IMBALANCED');
-              }
-            }}
-          >
-            <Card padding={4} className="w-full h-full">
-              <div className="flex h-full flex-col justify-between gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Text size="xsm" color="secondary" weight="medium">
-                    IMBALANCE ALERTS
-                  </Text>
-                  <Icon icon={AlertTriangle} size="sm" />
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Heading level={3}>
-                    {telemetry ? totalImbalanced : '—'}
-                  </Heading>
-                  {telemetry && totalImbalanced > 0 && (
-                    <Badge label="ACTION NEEDED" variant="error" />
-                  )}
-                </div>
-                <Text size="sm" color="secondary">
-                  Winrate ≥ {WINRATE_HIGH_THRESHOLD}% or ≤ {WINRATE_LOW_THRESHOLD}%
-                </Text>
-              </div>
-            </Card>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            className="flex cursor-pointer transition-transform hover:-translate-y-0.5"
-            onClick={() => setActiveSection('version')}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') setActiveSection('version');
-            }}
-          >
-            <Card padding={4} className="w-full h-full">
-              <div className="flex h-full flex-col justify-between gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Text size="xsm" color="secondary" weight="medium">
-                    ACTIVE GAME VERSION
-                  </Text>
-                  <Icon icon={PackageCheck} size="sm" />
-                </div>
-                <Heading level={3}>
-                  {currentVersion?.latestVersion ? `v${currentVersion.latestVersion}` : '—'}
-                </Heading>
-                <Text size="sm" color="secondary" hasTabularNumbers>
-                  Min supported:{' '}
-                  {currentVersion?.minSupportedVersion
-                    ? `v${currentVersion.minSupportedVersion}`
-                    : 'Not configured'}
-                </Text>
-              </div>
-            </Card>
-          </div>
+          <HStack gap={1.5} vAlign="center">
+            <Button
+              variant="ghost"
+              size="sm"
+              label="No Change"
+              icon={<Icon icon={CheckCircle2} />}
+              onClick={handleNoChangeNeeded}
+            />
+            {canManageBalance && (
+              <Button
+                variant="secondary"
+                size="sm"
+                label="Save Report"
+                icon={<Icon icon={Bookmark} />}
+                onClick={openSaveSnapshotDialog}
+              />
+            )}
+          </HStack>
         </div>
 
-        {/* TAB 1: MATCH TELEMETRY MATRIX */}
-        {activeSection === 'telemetry' && (
-          <div id="balance-section-telemetry">
-            <Card padding={5}>
-              <VStack gap={4}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <VStack gap={1}>
-                    <HStack gap={2} vAlign="center">
-                      <Icon icon={Scale} size="sm" />
-                      <Heading level={4}>Step 1 · Match Telemetry Matrix</Heading>
-                      <Badge label="LIVE TELEMETRY" variant="neutral" />
-                    </HStack>
-                    <Text size="xsm" color="secondary">
-                      Winrate, pickrate, and average damage across Units, Weapons, Trinkets &amp; Skills (outliers highlighted at ≥ {WINRATE_HIGH_THRESHOLD}% / ≤ {WINRATE_LOW_THRESHOLD}%).
-                    </Text>
-                  </VStack>
+        {infoBanner && (
+          <Banner status="success" title="Updated" description={infoBanner} />
+        )}
 
+        {/* TAB 1: BALANCE STATS */}
+        {activeSection === 'stats' && (
+          <div id="balance-tab-stats">
+            <Card padding={4}>
+              <VStack gap={3}>
+                {telemetryNotice && (
+                  <Banner status="warning" title="Data Unavailable" description={telemetryNotice} />
+                )}
+
+                {/* ROW 1: CATEGORY TABS + FILTER */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] pb-2">
+                  <TabList
+                    value={entityTab}
+                    onChange={(val) => setEntityTab(val as BalanceEntityType)}
+                  >
+                    <Tab
+                      value="unit"
+                      label={`Units (${metricsByTab.unit.length})`}
+                      icon={<Icon icon={Shield} />}
+                      endContent={
+                        imbalancedCounts.unit > 0 ? (
+                          <Badge label={String(imbalancedCounts.unit)} variant="error" />
+                        ) : undefined
+                      }
+                    />
+                    <Tab
+                      value="weapon"
+                      label={`Weapons (${metricsByTab.weapon.length})`}
+                      icon={<Icon icon={Swords} />}
+                      endContent={
+                        imbalancedCounts.weapon > 0 ? (
+                          <Badge label={String(imbalancedCounts.weapon)} variant="error" />
+                        ) : undefined
+                      }
+                    />
+                    <Tab
+                      value="trinket"
+                      label={`Trinkets (${metricsByTab.trinket.length})`}
+                      icon={<Icon icon={Sparkles} />}
+                      endContent={
+                        imbalancedCounts.trinket > 0 ? (
+                          <Badge label={String(imbalancedCounts.trinket)} variant="error" />
+                        ) : undefined
+                      }
+                    />
+                    <Tab
+                      value="skill"
+                      label={`Skills (${metricsByTab.skill.length})`}
+                      icon={<Icon icon={Flame} />}
+                      endContent={
+                        imbalancedCounts.skill > 0 ? (
+                          <Badge label={String(imbalancedCounts.skill)} variant="error" />
+                        ) : undefined
+                      }
+                    />
+                  </TabList>
+
+                  <SegmentedControl
+                    label="Filter"
+                    size="sm"
+                    value={thresholdFilter}
+                    onChange={(val) => setThresholdFilter(val as BalanceThresholdFilter)}
+                  >
+                    <SegmentedControlItem value="ALL" label="All" />
+                    <SegmentedControlItem
+                      value="IMBALANCED"
+                      label={`Needs Balance (${imbalancedCounts[entityTab]})`}
+                    />
+                  </SegmentedControl>
+                </div>
+
+                {/* ROW 2: FILTERS (AUTO-FIT, NO TRUNCATION) */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <HStack gap={2} vAlign="center" wrap="wrap">
-                    <Button
+                    <Selector
+                      label="Version"
+                      isLabelHidden
+                      options={patchOptions}
+                      value={patchFilter}
+                      onChange={(val) => {
+                        userChangedPatchRef.current = true;
+                        setTelemetryLoading(true);
+                        setPatchFilter(val);
+                        const isLatest = val === currentVersion?.latestVersion;
+                        setTimeWindowPreset(
+                          val === 'ALL' ? 'ALL_TIME' : isLatest ? 'SINCE_LAST_UPDATE' : 'ALL_TIME'
+                        );
+                      }}
                       variant="secondary"
                       size="sm"
-                      label="Keep Current Patch (No)"
-                      icon={<Icon icon={CheckCircle2} />}
-                      onClick={handleKeepCurrentPatch}
+                      width={165}
                     />
-                    <Button
-                      variant="primary"
+                    <Selector
+                      label="Time Range"
+                      isLabelHidden
+                      options={WINDOW_PRESET_OPTIONS}
+                      value={timeWindowPreset}
+                      onChange={(val) => {
+                        setTelemetryLoading(true);
+                        setTimeWindowPreset(val as BalanceTimeWindowPreset);
+                      }}
+                      variant="secondary"
                       size="sm"
-                      label="Next: Release Panel"
-                      icon={<Icon icon={ChevronRight} />}
-                      onClick={() => setActiveSection('version')}
+                      width={165}
+                    />
+                    <Selector
+                      label="Mode"
+                      isLabelHidden
+                      options={MODE_OPTIONS}
+                      value={modeFilter}
+                      onChange={(val) => {
+                        setTelemetryLoading(true);
+                        setModeFilter(val as BalanceModeFilter);
+                      }}
+                      variant="secondary"
+                      size="sm"
+                      width={135}
                     />
                   </HStack>
-                </div>
 
-                {patchKeptNotice && (
-                  <Banner
-                    status="success"
-                    title="No Balance Adjustment — Patch Kept"
-                    description={patchKeptNotice}
-                  />
-                )}
-
-                {telemetryNotice && (
-                  <Banner
-                    status="info"
-                    title="Balance Statistics Unavailable"
-                    description={telemetryNotice}
-                  />
-                )}
-
-                <div className="flex flex-col gap-3 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <TabList
-                      aria-label="Telemetry entity category"
-                      value={entityTab}
-                      onChange={(val) => setEntityTab(val as BalanceEntityType)}
-                    >
-                      <Tab
-                        value="unit"
-                        label={`Units (${metricsByTab.unit.length})`}
-                        icon={<Icon icon={Shield} />}
-                        endContent={
-                          imbalancedCounts.unit > 0 ? (
-                            <Badge label={String(imbalancedCounts.unit)} variant="error" />
-                          ) : undefined
-                        }
-                        panelId="telemetry-panel-unit"
-                      />
-                      <Tab
-                        value="weapon"
-                        label={`Weapons (${metricsByTab.weapon.length})`}
-                        icon={<Icon icon={Swords} />}
-                        endContent={
-                          imbalancedCounts.weapon > 0 ? (
-                            <Badge label={String(imbalancedCounts.weapon)} variant="error" />
-                          ) : undefined
-                        }
-                        panelId="telemetry-panel-weapon"
-                      />
-                      <Tab
-                        value="trinket"
-                        label={`Trinkets (${metricsByTab.trinket.length})`}
-                        icon={<Icon icon={Sparkles} />}
-                        endContent={
-                          imbalancedCounts.trinket > 0 ? (
-                            <Badge label={String(imbalancedCounts.trinket)} variant="error" />
-                          ) : undefined
-                        }
-                        panelId="telemetry-panel-trinket"
-                      />
-                      <Tab
-                        value="skill"
-                        label={`Skills (${metricsByTab.skill.length})`}
-                        icon={<Icon icon={Flame} />}
-                        endContent={
-                          imbalancedCounts.skill > 0 ? (
-                            <Badge label={String(imbalancedCounts.skill)} variant="error" />
-                          ) : undefined
-                        }
-                        panelId="telemetry-panel-skill"
-                      />
-                    </TabList>
-
-                    <SegmentedControl
-                      label="Balance threshold filter"
-                      value={thresholdFilter}
-                      onChange={(val) => setThresholdFilter(val as BalanceThresholdFilter)}
+                  <div className="w-full sm:w-[220px]">
+                    <TextInput
+                      label="Search"
+                      isLabelHidden
                       size="sm"
-                    >
-                      <SegmentedControlItem value="ALL" label="All" />
-                      <SegmentedControlItem
-                        value="IMBALANCED"
-                        label={`Outliers (${imbalancedCounts[entityTab]})`}
-                      />
-                    </SegmentedControl>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-2.5">
-                    <HStack gap={2} vAlign="center" wrap="wrap">
-                      <Selector
-                        label="Patch Version"
-                        isLabelHidden
-                        startIcon={Filter}
-                        options={patchOptions}
-                        value={patchFilter}
-                        onChange={(val) => {
-                          setTelemetryLoading(true);
-                          setPatchFilter(String(val));
-                        }}
-                        variant="secondary"
-                        size="sm"
-                        width={165}
-                      />
-                      <Selector
-                        label="Match Mode"
-                        isLabelHidden
-                        startIcon={Swords}
-                        options={MODE_OPTIONS}
-                        value={modeFilter}
-                        onChange={(val) => {
-                          setTelemetryLoading(true);
-                          setModeFilter(val as BalanceModeFilter);
-                        }}
-                        variant="secondary"
-                        size="sm"
-                        width={165}
-                      />
-                    </HStack>
-
-                    <div className="w-full sm:w-[240px]">
-                      <TextInput
-                        label="Search entity"
-                        isLabelHidden
-                        size="sm"
-                        value={searchQuery}
-                        onChange={setSearchQuery}
-                        startIcon={Search}
-                        placeholder="Filter by name or ID..."
-                        hasClear
-                        width="100%"
-                      />
-                    </div>
+                      value={searchQuery}
+                      onChange={setSearchQuery}
+                      startIcon={Search}
+                      placeholder="Search name or ID..."
+                      hasClear
+                      width="100%"
+                    />
                   </div>
                 </div>
+
+                {timeWindowPreset === 'CUSTOM' && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
+                      <span>From:</span>
+                      <input
+                        type="date"
+                        value={customFromDate}
+                        onChange={(e) => {
+                          setTelemetryLoading(true);
+                          setCustomFromDate(e.target.value);
+                        }}
+                        className="rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-background-card)] px-2 py-1 text-xs"
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
+                      <span>To:</span>
+                      <input
+                        type="date"
+                        value={customToDate}
+                        onChange={(e) => {
+                          setTelemetryLoading(true);
+                          setCustomToDate(e.target.value);
+                        }}
+                        className="rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-background-card)] px-2 py-1 text-xs"
+                      />
+                    </label>
+                  </div>
+                )}
 
                 {filteredMetrics.length === 0 ? (
                   <EmptyState
                     icon={<Icon icon={Scale} size="lg" color="secondary" />}
-                    title={
-                      telemetryLoading
-                        ? 'Loading match statistics...'
-                        : telemetryNotice
-                          ? 'Awaiting Match Statistics'
-                          : thresholdFilter === 'IMBALANCED'
-                            ? 'No out-of-balance outliers in this category'
-                            : 'No match statistics match current filters'
-                    }
-                    description={
-                      telemetryLoading
-                        ? 'Loading aggregated combat statistics from the server.'
-                        : telemetryNotice
-                          ? 'Live match statistics are currently unavailable from the server.'
-                          : 'Try switching Patch Version, Match Mode, or clearing your search filter.'
-                    }
+                    title={telemetryLoading ? 'Loading stats...' : 'No match data found'}
+                    description="Try selecting another version, time range, or match mode."
                   />
                 ) : (
-                  <div className="pk-scrollable-panel pk-sticky-table rounded-lg border border-[var(--color-border-subtle)]">
-                    <div className="min-w-[1040px]">
-                      <Table
-                        data={filteredMetrics}
-                        columns={telemetryColumns}
-                        idKey="_rowKey"
-                        density="balanced"
-                        dividers="rows"
-                        hasHover
-                      />
-                    </div>
+                  <div className="rounded-lg border border-[var(--color-border-subtle)] overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-sm">
+                      <thead className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] text-xs uppercase text-[var(--color-text-secondary)]">
+                        <tr>
+                          <th className="px-3.5 py-2.5">Name</th>
+                          <th className="px-3.5 py-2.5">Winrate</th>
+                          <th className="px-3.5 py-2.5">Pickrate</th>
+                          <th className="px-3.5 py-2.5">Avg DMG</th>
+                          <th className="px-3.5 py-2.5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--color-border-subtle)]">
+                        {filteredMetrics.map((row) => {
+                          const badge = getWinrateBadge(row);
+                          const winRateClass =
+                            row.pickCount > 0 && row.winRate >= WINRATE_HIGH_THRESHOLD
+                              ? 'text-red-500'
+                              : row.pickCount > 0 && row.winRate <= WINRATE_LOW_THRESHOLD
+                                ? 'text-amber-500'
+                                : undefined;
+                          return (
+                            <tr key={row._rowKey} className="hover:bg-[var(--color-surface-subtle)]">
+                              <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                <div className="flex items-center gap-1.5">
+                                  <Text size="sm" weight="semibold">
+                                    {row.name}
+                                  </Text>
+                                  <Text type="code" size="sm" color="secondary">
+                                    #{row.entityId}
+                                  </Text>
+                                </div>
+                              </td>
+                              <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                <div className="flex items-center gap-2">
+                                  <span className={winRateClass}>
+                                    <Text size="sm" weight="semibold" hasTabularNumbers>
+                                      {row.winRate.toFixed(1)}%
+                                    </Text>
+                                  </span>
+                                  <Badge label={badge.label} variant={badge.variant} />
+                                </div>
+                              </td>
+                              <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                <div className="flex flex-col leading-tight">
+                                  <Text size="sm" weight="medium" hasTabularNumbers>
+                                    {row.pickRate.toFixed(1)}%
+                                  </Text>
+                                  <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                                    {row.pickCount} picks · {row.winCount}W
+                                  </Text>
+                                </div>
+                              </td>
+                              <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                <Text size="sm" weight="medium" hasTabularNumbers>
+                                  {row.avgDamage.toLocaleString(undefined, { maximumFractionDigits: 1 })}
+                                </Text>
+                              </td>
+                              <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
+                                {row.entityType === 'skill' ? (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    label="Needs Build"
+                                    icon={<Icon icon={Wrench} />}
+                                    onClick={() => setActiveSection('release')}
+                                  />
+                                ) : canManageBalance ? (
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    label="Adjust"
+                                    icon={<Icon icon={FileEdit} />}
+                                    onClick={() => setStagingMetric(row)}
+                                  />
+                                ) : (
+                                  <Text size="sm" color="secondary">
+                                    View only
+                                  </Text>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </VStack>
@@ -970,141 +835,215 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
           </div>
         )}
 
-        {/* TAB 2: GAME VERSION & RELEASE PANEL */}
-        {activeSection === 'version' && (
-          <div id="balance-section-version">
-            <Card padding={5}>
-              <form onSubmit={(e) => void handlePublishVersion(e)}>
-                <VStack gap={4}>
-                  <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-                    <VStack gap={1}>
-                      <HStack gap={2} vAlign="center">
-                        <Icon icon={Rocket} size="sm" />
-                        <Heading level={4}>Step 2 · Game Version &amp; Release Panel</Heading>
-                        <Badge label="DEPLOY & REGISTER" variant="yellow" />
-                      </HStack>
-                      <Text size="xsm" color="secondary">
-                        After releasing a new game build and updating the match servers, publish the
-                        latest version details here so players on older builds are prompted to
-                        update.
-                      </Text>
-                    </VStack>
-                  </HStack>
+        {/* TAB 2: VERSION COMPARE */}
+        {activeSection === 'compare' && (
+          <div id="balance-tab-compare">
+            <BalanceVersionComparePanel
+              snapshots={snapshots}
+              snapshotsLoading={snapshotsLoading}
+              activeVersion={currentVersion?.latestVersion}
+              canManageBalance={canManageBalance}
+              onRefreshSnapshots={loadSnapshots}
+              onOpenSaveSnapshot={openSaveSnapshotDialog}
+            />
+          </div>
+        )}
 
-                  {versionNotice && (
-                    <Banner
-                      status="info"
-                      title="Game Version Unavailable"
-                      description={versionNotice}
-                    />
-                  )}
+        {/* TAB 3: PATCH RELEASE (3-STEP WIZARD) */}
+        {activeSection === 'release' && (
+          <div id="balance-tab-release">
+            <MaintenanceReleasePanel
+              currentVersion={currentVersion}
+              activeDraft={activeDraft}
+              maintenanceStatus={maintenanceStatus}
+              canManageBalance={canManageBalance}
+              onRefreshAll={handleRefreshAll}
+              onGoToBalanceStats={() => setActiveSection('stats')}
+            />
+          </div>
+        )}
 
-                  {!canManageBalance && (
-                    <Banner
-                      status="warning"
-                      title="Read-Only Access"
-                      description="Your role has view-only access to balance statistics. Publishing a new game version requires Publish Game Versions permission."
-                    />
-                  )}
-
-                  {publishFeedback && (
-                    <Banner
-                      status={publishFeedback.status}
-                      title={publishFeedback.title}
-                      description={publishFeedback.detail}
-                    />
-                  )}
-
-                  {currentVersion && (
-                    <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-3">
-                      <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-                        <HStack gap={2} vAlign="center">
-                          <Icon icon={CheckCircle2} size="sm" />
-                          <Text size="xsm" weight="semibold" hasTabularNumbers>
-                            Live: v{currentVersion.latestVersion || '—'} · Min: v
-                            {currentVersion.minSupportedVersion || '—'}
-                          </Text>
-                        </HStack>
-                        <Text type="code" size="sm" color="secondary">
-                          Updated: {formatTimestamp(currentVersion.updatedAt)}
-                        </Text>
-                      </HStack>
-                      {currentVersion.downloadUrl && (
-                        <div className="mt-1.5">
-                          <a
-                            href={currentVersion.downloadUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-xs underline opacity-80 hover:opacity-100"
-                          >
-                            <span>{currentVersion.downloadUrl}</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <Divider />
-
-                  <Grid columns={{ minWidth: 240 }} gap={3}>
-                    <TextInput
-                      label="Latest Version"
-                      value={latestVersionInput}
-                      onChange={setLatestVersionInput}
-                      placeholder="e.g. 0.05 or 1.1.0"
-                      isDisabled={!canManageBalance || publishingVersion}
-                      width="100%"
-                    />
-                    <TextInput
-                      label="Min Supported Version"
-                      value={minSupportedInput}
-                      onChange={setMinSupportedInput}
-                      placeholder="e.g. 0.04 or 1.0.0"
-                      isDisabled={!canManageBalance || publishingVersion}
-                      width="100%"
-                    />
-                  </Grid>
-
-                  <TextInput
-                    label="Download URL"
-                    value={downloadUrlInput}
-                    onChange={setDownloadUrlInput}
-                    placeholder="https://downloads.pactkeeper.gg/builds/pactkeeper-0.05.zip"
-                    isDisabled={!canManageBalance || publishingVersion}
-                    width="100%"
-                  />
-
-                  <TextArea
-                    label="Patch Notes"
-                    value={patchNotesInput}
-                    onChange={setPatchNotesInput}
-                    placeholder="Summarize balance changes, bug fixes, and breaking client updates..."
-                    rows={5}
-                    isDisabled={!canManageBalance || publishingVersion}
-                    width="100%"
-                  />
-
-                  <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-                    <Text size="sm" color="secondary">
-                      Recorded in Security Audit Log as GAME_VERSION_PUBLISHED (CRITICAL).
+        {/* TAB 4: VERSION HISTORY */}
+        {activeSection === 'history' && (
+          <div id="balance-tab-history">
+            <Card padding={4}>
+              <VStack gap={3}>
+                <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+                  <HStack gap={2} vAlign="center">
+                    <Icon icon={History} size="sm" color="accent" />
+                    <Text size="sm" weight="semibold">
+                      Released Versions ({currentVersion?.releaseHistory?.length ?? 0})
                     </Text>
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      size="sm"
-                      label={publishingVersion ? 'Publishing...' : 'Publish Game Version'}
-                      icon={<Icon icon={Rocket} />}
-                      isLoading={publishingVersion}
-                      isDisabled={!canManageBalance}
-                    />
                   </HStack>
-                </VStack>
-              </form>
+                  <Text type="code" size="sm" color="secondary">
+                    Current: v{currentVersion?.latestVersion || '—'} · Required Update
+                  </Text>
+                </HStack>
+
+                {!currentVersion?.releaseHistory?.length ? (
+                  <EmptyState
+                    icon={<Icon icon={History} size="lg" color="secondary" />}
+                    title="No release history"
+                    description="Published versions will appear here."
+                  />
+                ) : (
+                  <div className="rounded-lg border border-[var(--color-border-subtle)] overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] text-xs uppercase text-[var(--color-text-secondary)]">
+                        <tr>
+                          <th className="px-3.5 py-2.5">Version</th>
+                          <th className="px-3.5 py-2.5">Active Period</th>
+                          <th className="px-3.5 py-2.5">Build File</th>
+                          <th className="px-3.5 py-2.5 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--color-border-subtle)]">
+                        {currentVersion.releaseHistory.map((rel) => {
+                          const isCurrent = rel.version === currentVersion.latestVersion;
+                          return (
+                            <tr key={rel.version} className="hover:bg-[var(--color-surface-subtle)]">
+                              <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                <HStack gap={1.5} vAlign="center">
+                                  <Badge label={`v${rel.version}`} variant={isCurrent ? 'yellow' : 'neutral'} />
+                                  {isCurrent && <Badge label="Current" variant="success" />}
+                                </HStack>
+                              </td>
+                              <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-xs">
+                                {formatShortDate(rel.releasedAtUtc)} →{' '}
+                                {rel.endedAtUtc ? formatShortDate(rel.endedAtUtc) : 'Now'}
+                              </td>
+                              <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                <Text size="sm" weight="medium">
+                                  {rel.fileName || `Demo ${rel.version}.zip`}
+                                </Text>
+                                {rel.fileSizeLabel && (
+                                  <Text type="code" size="sm" color="secondary">
+                                    {' '}· {rel.fileSizeLabel}
+                                  </Text>
+                                )}
+                              </td>
+                              <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
+                                <HStack gap={1.5} vAlign="center" hAlign="end">
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    label="View Stats"
+                                    onClick={() => {
+                                      userChangedPatchRef.current = true;
+                                      setTelemetryLoading(true);
+                                      setPatchFilter(rel.version);
+                                      setTimeWindowPreset(isCurrent ? 'SINCE_LAST_UPDATE' : 'ALL_TIME');
+                                      setActiveSection('stats');
+                                    }}
+                                  />
+                                  {rel.downloadUrl && (
+                                    <a
+                                      href={rel.downloadUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border-subtle)] px-2.5 py-1 text-xs font-medium hover:opacity-85"
+                                    >
+                                      <span>Download</span>
+                                      <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                  )}
+                                </HStack>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </VStack>
             </Card>
           </div>
         )}
       </VStack>
+
+      {/* SAVE REPORT DIALOG */}
+      <Dialog
+        isOpen={isSnapshotModalOpen}
+        onOpenChange={(open) => {
+          if (!open && !savingSnapshot) {
+            setIsSnapshotModalOpen(false);
+            setSnapshotModalError(null);
+          }
+        }}
+        purpose="form"
+      >
+        <form onSubmit={(e) => void handleSaveSnapshot(e)}>
+          <VStack gap={3}>
+            <DialogHeader
+              title="Save Version Report"
+              subtitle="Save current balance stats for later comparison."
+              startContent={<Icon icon={Bookmark} size="md" color="accent" />}
+              onOpenChange={(open) => {
+                if (!open && !savingSnapshot) {
+                  setIsSnapshotModalOpen(false);
+                  setSnapshotModalError(null);
+                }
+              }}
+            />
+
+            {snapshotModalError && (
+              <Banner status="error" title="Error" description={snapshotModalError} />
+            )}
+
+            <TextInput
+              label="Report Name"
+              value={snapshotLabelInput}
+              onChange={setSnapshotLabelInput}
+              placeholder="e.g. v0.913 Weekly Report"
+              isDisabled={savingSnapshot}
+              width="100%"
+            />
+
+            <TextArea
+              label="Notes (Optional)"
+              value={snapshotNotesInput}
+              onChange={setSnapshotNotesInput}
+              placeholder="Optional summary..."
+              rows={2}
+              isDisabled={savingSnapshot}
+              width="100%"
+            />
+
+            <HStack gap={2} hAlign="end">
+              <Button
+                variant="secondary"
+                size="sm"
+                label="Cancel"
+                isDisabled={savingSnapshot}
+                onClick={() => setIsSnapshotModalOpen(false)}
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                label={savingSnapshot ? 'Saving...' : 'Save Report'}
+                icon={<Icon icon={Bookmark} />}
+                isLoading={savingSnapshot}
+              />
+            </HStack>
+          </VStack>
+        </form>
+      </Dialog>
+
+      {/* ADJUST STATS (DRAFT) MODAL */}
+      <StageBalanceDraftModal
+        isOpen={Boolean(stagingMetric)}
+        metric={stagingMetric}
+        activeDraft={activeDraft}
+        onClose={() => setStagingMetric(null)}
+        onStaged={(updatedDraft) => {
+          setActiveDraft(updatedDraft);
+          setInfoBanner(
+            `Saved to Pending Changes (${updatedDraft.items.length} item${updatedDraft.items.length === 1 ? '' : 's'}). Open Patch Release to schedule maintenance.`
+          );
+        }}
+      />
     </ConsolePage>
   );
 };

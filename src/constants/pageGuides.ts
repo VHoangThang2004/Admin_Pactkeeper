@@ -189,25 +189,32 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
     tagVariant: 'purple',
     steps: [
       {
-        badge: 'STEP 1 · METRICS',
+        badge: 'STEP 1 · POST-UPDATE WINDOW',
         badgeVariant: 'neutral',
-        title: 'Review Match Winrates',
+        title: 'Analyze Post-Update Telemetry',
         description:
-          'Check winrate, pickrate, and average damage across Units, Weapons, Trinkets, and Skills. Outliers (≥60% or ≤40%) are highlighted automatically.',
+          'Telemetry defaults to the active version since the latest game update. Detect outliers (≥60% or ≤40% winrate) and compare against saved snapshots.',
       },
       {
-        badge: 'STEP 2A · LIVE STATS',
+        badge: 'STEP 2 · STRATEGIC DRAFT',
         badgeVariant: 'cyan',
-        title: 'Adjust Stats in Game Content',
+        title: 'Stage Balance in Draft (Speed/SP First)',
         description:
-          'Click "Edit Stats" on any Unit, Weapon, or Trinket to tune balance numbers. Updates apply to the next match without a game update.',
+          'Click Stage Balance to queue stat changes in Draft without mutating live production. Prioritise Speed / SP before altering HP.',
       },
       {
-        badge: 'STEP 2B · RELEASE',
+        badge: 'STEP 3 · SCHEDULE & DRAIN',
         badgeVariant: 'yellow',
-        title: 'Publish a New Game Version',
+        title: 'Schedule Maintenance & Force Logout',
         description:
-          'After releasing a new game build, update the latest version, minimum supported version, download link, and patch notes in Tab 2.',
+          'Schedule maintenance to lock logins & matchmaking queue, wait up to 60 minutes until 0 active matches, and force logout all player sessions.',
+      },
+      {
+        badge: 'STEP 4 · PUBLISH & LAUNCH',
+        badgeVariant: 'success',
+        title: 'Publish Mandatory Patch & Launch Server',
+        description:
+          'Atomically archive the old snapshot, apply the draft, enforce mandatory update (Min = Latest), broadcast patch notes + optional gift, then Launch Server.',
       },
     ],
   },
@@ -371,11 +378,11 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
           'Update Hero grade stats (HP, Speed, SP, Damage) or Weapon and Trinket stat modifiers directly.',
       },
       {
-        badge: 'STEP 3 · LIVE APPLY',
-        badgeVariant: 'success',
-        title: 'Immediate Next-Match Effect',
+        badge: 'STEP 3 · BALANCE POLICY',
+        badgeVariant: 'yellow',
+        title: 'Use Patch Drafts for Live Balance',
         description:
-          'Stat edits for Heroes, Weapons, and Trinkets apply to the next match with no game update required.',
+          'For combat balance adjustments on live Heroes, Weapons, or Trinkets, stage changes via Balance & Versions → Stage Balance and publish during scheduled maintenance.',
       },
       {
         badge: 'STEP 4 · DELETE',
@@ -446,13 +453,6 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
         title: 'Toggle Storefront Visibility',
         description:
           'Enable or hide packs on the Web Top-Up Store immediately without affecting historical payment records.',
-      },
-      {
-        badge: 'STEP 4 · PROMOTIONS',
-        badgeVariant: 'success',
-        title: 'Monitor X2 First Top-Up',
-        description:
-          'Check live X2 First Top-Up cycle status at the top of the page or jump to Events to schedule a new bonus cycle.',
       },
     ],
   },
