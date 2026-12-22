@@ -18,6 +18,7 @@ import type {
   CreateBalanceSnapshotPayload,
   GameVersionConfig,
   GameVersionReleaseEntry,
+  MaintenanceActionRecord,
   MaintenanceCycle,
   MaintenanceStatusResponse,
   PublishMaintenancePatchPayload,
@@ -697,17 +698,31 @@ function normalizeBalanceDraft(raw: unknown): BalancePatchDraft | null {
   };
 }
 
+function normalizeMaintenanceAction(raw: unknown): MaintenanceActionRecord {
+  const obj = asRecord(raw);
+  return {
+    timestampUtc: pickString(obj, ['timestampUtc', 'TimestampUtc']),
+    category: pickString(obj, ['category', 'Category'], 'Config'),
+    action: pickString(obj, ['action', 'Action']),
+    target: pickString(obj, ['target', 'Target']),
+    summary: pickString(obj, ['summary', 'Summary']),
+    actor: pickString(obj, ['actor', 'Actor'], 'Admin'),
+  };
+}
+
 function normalizeMaintenanceCycle(raw: unknown): MaintenanceCycle | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = asRecord(raw);
   const id = pickString(obj, ['id', 'Id']);
   if (!id) return null;
+  const rawActions = (obj.performedActions ?? obj.PerformedActions) as unknown[] | undefined;
   return {
     id,
     status: pickString(obj, ['status', 'Status'], 'SCHEDULED'),
     title: pickString(obj, ['title', 'Title'], 'Scheduled Maintenance'),
     noticeMessage: pickString(obj, ['noticeMessage', 'NoticeMessage']),
     scheduledStartUtc: pickString(obj, ['scheduledStartUtc', 'ScheduledStartUtc']),
+    scheduledEndUtc: pickString(obj, ['scheduledEndUtc', 'ScheduledEndUtc']) || null,
     maxDrainMinutes: pickNumber(obj, ['maxDrainMinutes', 'MaxDrainMinutes']) ?? 60,
     drainStartedAtUtc: pickString(obj, ['drainStartedAtUtc', 'DrainStartedAtUtc']) || null,
     drainDeadlineUtc: pickString(obj, ['drainDeadlineUtc', 'DrainDeadlineUtc']) || null,
@@ -718,6 +733,7 @@ function normalizeMaintenanceCycle(raw: unknown): MaintenanceCycle | null {
     forceStoppedMatchCount: pickNumber(obj, ['forceStoppedMatchCount', 'ForceStoppedMatchCount']) ?? 0,
     linkedDraftId: pickString(obj, ['linkedDraftId', 'LinkedDraftId']) || null,
     patchPublished: pickBoolean(obj, ['patchPublished', 'PatchPublished']) ?? false,
+    updatedGameVersion: pickBoolean(obj, ['updatedGameVersion', 'UpdatedGameVersion']) ?? false,
     previousVersion: pickString(obj, ['previousVersion', 'PreviousVersion']),
     targetVersion: pickString(obj, ['targetVersion', 'TargetVersion']),
     downloadUrl: pickString(obj, ['downloadUrl', 'DownloadUrl']),
@@ -725,9 +741,9 @@ function normalizeMaintenanceCycle(raw: unknown): MaintenanceCycle | null {
     archivedSnapshotId: pickString(obj, ['archivedSnapshotId', 'ArchivedSnapshotId']) || null,
     appliedDraftItemCount: pickNumber(obj, ['appliedDraftItemCount', 'AppliedDraftItemCount']) ?? 0,
     compensationGems: pickNumber(obj, ['compensationGems', 'CompensationGems']) ?? 0,
-    compensationGold: pickNumber(obj, ['compensationGold', 'CompensationGold']) ?? 0,
     compensationSent: pickBoolean(obj, ['compensationSent', 'CompensationSent']) ?? false,
     compensationRecipientCount: pickNumber(obj, ['compensationRecipientCount', 'CompensationRecipientCount']) ?? 0,
+    performedActions: Array.isArray(rawActions) ? rawActions.map(normalizeMaintenanceAction) : [],
     scheduledBy: pickString(obj, ['scheduledBy', 'ScheduledBy'], 'Admin'),
     createdAtUtc: pickString(obj, ['createdAtUtc', 'CreatedAtUtc'], new Date().toISOString()),
     publishedBy: pickString(obj, ['publishedBy', 'PublishedBy']) || null,

@@ -7,6 +7,7 @@ import {
   Database,
   FileEdit,
   Gift,
+  History,
   Lock,
   Play,
   Power,
@@ -21,6 +22,7 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { Divider } from '@astryxdesign/core/Divider';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Grid } from '@astryxdesign/core/Grid';
@@ -45,6 +47,7 @@ import {
 import type {
   BalancePatchDraft,
   GameVersionConfig,
+  MaintenanceCycle,
   MaintenanceStatusResponse,
 } from '../types';
 
@@ -106,10 +109,28 @@ function suggestNextVersion(current?: string): string {
   return `${current}.1`;
 }
 
+function formatDuration(startIso?: string | null, endIso?: string | null): string {
+  if (!startIso || !endIso) return '—';
+  const start = new Date(startIso).getTime();
+  const end = new Date(endIso).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return '—';
+  const mins = Math.max(1, Math.round((end - start) / 60000));
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+}
+
+function buildDefaultAdvanceNotice(maxWaitMins: number): string {
+  return `Server maintenance is scheduled. Login and matchmaking will pause while active matches finish (up to ${maxWaitMins} minutes).`;
+}
+
 function getReadableCycleStatus(status: string): { label: string; variant: BadgeVariant } {
   if (status === 'MAINTENANCE_ACTIVE') return { label: 'In Maintenance', variant: 'error' };
   if (status === 'DRAINING') return { label: 'Waiting for Matches', variant: 'yellow' };
   if (status === 'SCHEDULED') return { label: 'Scheduled', variant: 'cyan' };
+  if (status === 'COMPLETED') return { label: 'Completed', variant: 'success' };
+  if (status === 'CANCELLED') return { label: 'Cancelled', variant: 'neutral' };
   return { label: 'Online', variant: 'success' };
 }
 
@@ -140,10 +161,10 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
   const [scheduleTimeLocal, setScheduleTimeLocal] = useState(() =>
     toLocalDatetimeInputValue(new Date(Date.now() + 15 * 60 * 1000))
   );
+  const [scheduleEndLocal, setScheduleEndLocal] = useState('');
   const [maxDrainMinutes, setMaxDrainMinutes] = useState(60);
-  const [scheduleNotice, setScheduleNotice] = useState(
-    'Server maintenance is scheduled. Login and matchmaking will pause while active matches finish (up to 60 minutes).'
-  );
+  const [scheduleNotice, setScheduleNotice] = useState(() => buildDefaultAdvanceNotice(60));
+  const [noticeEditedManually, setNoticeEditedManually] = useState(false);
   const [broadcastAdvanceNotice, setBroadcastAdvanceNotice] = useState(true);
 
   // Stage 3: Maintenance & Config (2 modes: Version Update vs Maintenance Only)
@@ -153,7 +174,10 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
   const [announcementTitle, setAnnouncementTitle] = useState('');
   const [patchNotes, setPatchNotes] = useState('');
   const [compensationGems, setCompensationGems] = useState(0);
-  const [compensationGold, setCompensationGold] = useState(0);
+
+  // Maintenance History Dialog
+  const [historyDialogOpen, setHistoryDialogOpen] = useState(false);
+  const [selectedHistoryCycle, setSelectedHistoryCycle] = useState<MaintenanceCycle | null>(null);
 
   const targetVersion =
     targetVersionInput || activeCycle?.targetVersion || suggestNextVersion(currentVersion?.latestVersion);
@@ -178,18 +202,26 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
     return () => window.clearInterval(id);
   }, [cycleStatus, onRefreshAll]);
 
-  // 1-second clock tick for live scheduled countdown
+  // 1-second clock tick for live scheduled start / end countdown
   useEffect(() => {
-    if (cycleStatus !== 'SCHEDULED') return;
+    const needsTick =
+      cycleStatus === 'SCHEDULED' ||
+      ((cycleStatus === 'MAINTENANCE_ACTIVE' || cycleStatus === 'DRAINING') && Boolean(activeCycle?.scheduledEndUtc));
+    if (!needsTick) return;
     const id = window.setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
     return () => window.clearInterval(id);
-  }, [cycleStatus]);
+  }, [cycleStatus, activeCycle?.scheduledEndUtc]);
 
   const secondsUntilStart =
     cycleStatus === 'SCHEDULED' && activeCycle?.scheduledStartUtc
       ? Math.max(0, Math.ceil((new Date(activeCycle.scheduledStartUtc).getTime() - nowMs) / 1000))
+      : null;
+
+  const secondsUntilEnd =
+    (cycleStatus === 'MAINTENANCE_ACTIVE' || cycleStatus === 'DRAINING') && activeCycle?.scheduledEndUtc
+      ? Math.max(0, Math.ceil((new Date(activeCycle.scheduledEndUtc).getTime() - nowMs) / 1000))
       : null;
 
   const handleSchedule = async (e: React.FormEvent) => {
@@ -200,12 +232,27 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
       return;
     }
 
+    let scheduledEndIso: string | undefined;
+    if (scheduleEndLocal.trim()) {
+      const parsedEnd = new Date(scheduleEndLocal);
+      if (Number.isNaN(parsedEnd.getTime())) {
+        setFeedback({ status: 'error', title: 'Invalid End Time', detail: 'Pick a valid end time or leave it empty.' });
+        return;
+      }
+      if (parsedEnd.getTime() <= parsedDate.getTime()) {
+        setFeedback({ status: 'error', title: 'Invalid End Time', detail: 'End time must be later than start time.' });
+        return;
+      }
+      scheduledEndIso = parsedEnd.toISOString();
+    }
+
     setActionLoading(true);
     setFeedback(null);
     const res = await scheduleMaintenance({
       title: scheduleTitle.trim() || 'Scheduled Maintenance',
       noticeMessage: scheduleNotice.trim(),
       scheduledStartUtc: parsedDate.toISOString(),
+      scheduledEndUtc: scheduledEndIso ?? null,
       maxDrainMinutes: Math.max(1, Math.min(180, Number(maxDrainMinutes) || 60)),
       broadcastAdvanceNotice,
     });
@@ -218,7 +265,9 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
     setFeedback({
       status: 'success',
       title: 'Maintenance Scheduled',
-      detail: `Starts at ${formatDateTime(res.data.scheduledStartUtc)} (Max wait: ${res.data.maxDrainMinutes}m). Advance notice sent.`,
+      detail: res.data.scheduledEndUtc
+        ? `Starts at ${formatDateTime(res.data.scheduledStartUtc)} · Auto-ends at ${formatDateTime(res.data.scheduledEndUtc)} (Max wait: ${res.data.maxDrainMinutes}m).`
+        : `Starts at ${formatDateTime(res.data.scheduledStartUtc)} (Max wait: ${res.data.maxDrainMinutes}m). Advance notice sent.`,
     });
     setManualStage(2);
     await onRefreshAll();
@@ -305,7 +354,6 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
       announcementTitle: announcementTitle.trim() || undefined,
       applyActiveDraft: pendingDraftCount > 0,
       compensationGems: Math.max(0, Number(compensationGems) || 0),
-      compensationGold: Math.max(0, Number(compensationGold) || 0),
     });
     setActionLoading(false);
 
@@ -391,6 +439,16 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                 <strong>{queuedCount}</strong> · Matches: <strong>{activeMatchCount}</strong>
               </Text>
             </HStack>
+            <Button
+              variant="secondary"
+              size="sm"
+              label={`History (${maintenanceStatus?.recentCycles?.length ?? 0})`}
+              icon={<Icon icon={History} />}
+              onClick={() => {
+                setSelectedHistoryCycle(null);
+                setHistoryDialogOpen(true);
+              }}
+            />
             <Button
               variant="ghost"
               size="sm"
@@ -481,7 +539,8 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                 />
               </HStack>
               <Text size="sm" color="secondary">
-                {activeCycle.title} · Scheduled {formatDateTime(activeCycle.scheduledStartUtc)} (Max wait {activeCycle.maxDrainMinutes}m).
+                {activeCycle.title} · Scheduled {formatDateTime(activeCycle.scheduledStartUtc)}
+                {activeCycle.scheduledEndUtc ? ` → ${formatDateTime(activeCycle.scheduledEndUtc)} (auto-reopen)` : ''} · Max wait {activeCycle.maxDrainMinutes}m.
               </Text>
             </VStack>
           ) : (
@@ -492,7 +551,7 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                   <Heading level={4}>1. Pre-maintenance · Schedule &amp; Notify Players</Heading>
                 </HStack>
 
-                <Grid columns={{ minWidth: 200 }} gap={3}>
+                <Grid columns={{ minWidth: 190 }} gap={3}>
                   <TextInput
                     label="Title"
                     value={scheduleTitle}
@@ -510,20 +569,50 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                       className="h-9 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-background-card)] px-2.5 text-sm text-[var(--color-text-primary)]"
                     />
                   </label>
-                  <Selector
-                    label="Max Match Wait"
-                    options={MAX_WAIT_OPTIONS}
-                    value={String(maxDrainMinutes)}
-                    onChange={(val) => setMaxDrainMinutes(Number(val) || 60)}
-                    isDisabled={!canManageBalance || actionLoading}
-                    width="100%"
-                  />
+                  <div className="flex flex-col gap-1">
+                    <label className="flex flex-col gap-1 text-xs font-medium text-[var(--color-text-secondary)]">
+                      <span>End Time (Optional)</span>
+                      <input
+                        type="datetime-local"
+                        value={scheduleEndLocal}
+                        min={scheduleTimeLocal}
+                        onChange={(e) => setScheduleEndLocal(e.target.value)}
+                        disabled={!canManageBalance || actionLoading}
+                        className="h-9 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-background-card)] px-2.5 text-sm text-[var(--color-text-primary)]"
+                      />
+                    </label>
+                    <Text size="xsm" color="secondary">
+                      Leave empty to reopen manually; if set, server auto-reopens at this time.
+                    </Text>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Selector
+                      label="Max Match Wait (After Start)"
+                      options={MAX_WAIT_OPTIONS}
+                      value={String(maxDrainMinutes)}
+                      onChange={(val) => {
+                        const mins = Number(val) || 60;
+                        setMaxDrainMinutes(mins);
+                        if (!noticeEditedManually) {
+                          setScheduleNotice(buildDefaultAdvanceNotice(mins));
+                        }
+                      }}
+                      isDisabled={!canManageBalance || actionLoading}
+                      width="100%"
+                    />
+                    <Text size="xsm" color="secondary">
+                      Max time to wait for active matches to finish after maintenance starts.
+                    </Text>
+                  </div>
                 </Grid>
 
                 <TextArea
-                  label="Advance Notice to Players"
+                  label="Advance Notice to Players (Sent Exactly as Written)"
                   value={scheduleNotice}
-                  onChange={setScheduleNotice}
+                  onChange={(val) => {
+                    setNoticeEditedManually(true);
+                    setScheduleNotice(val);
+                  }}
                   rows={2}
                   isDisabled={!canManageBalance || actionLoading}
                   width="100%"
@@ -784,10 +873,10 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                       <Card variant="muted" padding={3}>
                         <VStack gap={2}>
                           <Text size="sm" weight="medium">
-                            Keep current version v{currentVersion?.latestVersion || '—'} — players will not be required to download a new build.
+                            Keep current version v{currentVersion?.latestVersion || '—'} — players will not need to download a new build, and all balance stats for this version remain intact.
                           </Text>
                           <CheckboxInput
-                            label="Save balance report & reset stats window (enable only if combat stats were changed)"
+                            label="Save a balance checkpoint report (preserves all current version stats)"
                             value={resetBalanceBaseline}
                             onChange={setResetBalanceBaseline}
                             isDisabled={!canManageBalance || activeCycle.patchPublished || actionLoading}
@@ -830,24 +919,16 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                       <VStack gap={2}>
                         <HStack gap={1.5} vAlign="center">
                           <Icon icon={Gift} size="sm" color="accent" />
-                          <Text size="sm" weight="semibold">Server Compensation (Optional)</Text>
+                          <Text size="sm" weight="semibold">Claimable Mail Reward (Optional)</Text>
                         </HStack>
                         <Text size="xsm" color="secondary">
-                          Delivered directly to all player accounts once per maintenance cycle.
+                          Attached as claimable Gems in the post-maintenance mail. Players can read the letter and choose when to claim.
                         </Text>
                         <NumberInput
                           label="Gems (0 = None)"
                           value={compensationGems}
                           min={0}
                           onChange={(val) => setCompensationGems(Number(val ?? 0))}
-                          isDisabled={!canManageBalance || activeCycle.patchPublished || actionLoading}
-                          width="100%"
-                        />
-                        <NumberInput
-                          label="Gold (0 = None)"
-                          value={compensationGold}
-                          min={0}
-                          onChange={(val) => setCompensationGold(Number(val ?? 0))}
                           isDisabled={!canManageBalance || activeCycle.patchPublished || actionLoading}
                           width="100%"
                         />
@@ -914,12 +995,27 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
             />
           ) : (
             <VStack gap={3}>
-              <HStack gap={2} vAlign="center">
-                <Icon icon={Power} size="sm" color="accent" />
-                <Heading level={4}>4. Service Restoration · Reopen Server</Heading>
+              <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+                <HStack gap={2} vAlign="center">
+                  <Icon icon={Power} size="sm" color="accent" />
+                  <Heading level={4}>4. Service Restoration · Reopen Server</Heading>
+                </HStack>
+                {activeCycle?.scheduledEndUtc && (
+                  <Badge
+                    label={
+                      secondsUntilEnd !== null && secondsUntilEnd > 0
+                        ? `Auto-reopen in ${formatCountdown(secondsUntilEnd)}`
+                        : 'Auto-reopening...'
+                    }
+                    variant="cyan"
+                  />
+                )}
               </HStack>
               <Text size="sm" color="secondary">
                 Reopening the server unlocks Login, restores Matchmaking Queue, disables Maintenance Mode, and ends this maintenance cycle.
+                {activeCycle?.scheduledEndUtc
+                  ? ` Scheduled auto-reopen: ${formatDateTime(activeCycle.scheduledEndUtc)} (or click below to reopen immediately).`
+                  : ''}
               </Text>
               <HStack gap={2} hAlign="end">
                 <Button
@@ -936,6 +1032,208 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
           )}
         </Card>
       )}
+
+      {/* MAINTENANCE HISTORY DIALOG */}
+      <Dialog
+        isOpen={historyDialogOpen}
+        onOpenChange={setHistoryDialogOpen}
+        purpose="form"
+        width={760}
+        maxHeight="86dvh"
+      >
+        <VStack gap={3}>
+          <DialogHeader
+            title={
+              selectedHistoryCycle
+                ? `Maintenance Details · ${selectedHistoryCycle.title}`
+                : `Maintenance History (${maintenanceStatus?.recentCycles?.length ?? 0})`
+            }
+            subtitle={
+              selectedHistoryCycle
+                ? `${formatDateTime(selectedHistoryCycle.drainStartedAtUtc || selectedHistoryCycle.scheduledStartUtc)} → ${formatDateTime(selectedHistoryCycle.launchedAtUtc)} (${formatDuration(selectedHistoryCycle.drainStartedAtUtc || selectedHistoryCycle.scheduledStartUtc, selectedHistoryCycle.launchedAtUtc)})`
+                : 'Audit log of past maintenance windows and exact actions performed during each window.'
+            }
+            startContent={<Icon icon={History} size="md" color="accent" />}
+            onOpenChange={setHistoryDialogOpen}
+          />
+
+          {selectedHistoryCycle ? (
+            <div className="max-h-[56dvh] overflow-y-auto pr-1 flex flex-col gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <Card variant="muted" padding={2}>
+                  <div className="flex flex-col gap-0.5">
+                    <Text size="xsm" color="secondary">Type</Text>
+                    <Text size="sm" weight="semibold">
+                      {selectedHistoryCycle.updatedGameVersion
+                        ? `v${selectedHistoryCycle.previousVersion} → v${selectedHistoryCycle.targetVersion}`
+                        : `Maintenance Only (v${selectedHistoryCycle.targetVersion || selectedHistoryCycle.previousVersion})`}
+                    </Text>
+                  </div>
+                </Card>
+                <Card variant="muted" padding={2}>
+                  <div className="flex flex-col gap-0.5">
+                    <Text size="xsm" color="secondary">Players Logged Out</Text>
+                    <Text size="sm" weight="semibold" hasTabularNumbers>
+                      {selectedHistoryCycle.kickedPlayerCount}
+                    </Text>
+                  </div>
+                </Card>
+                <Card variant="muted" padding={2}>
+                  <div className="flex flex-col gap-0.5">
+                    <Text size="xsm" color="secondary">Claimable Reward</Text>
+                    <Text size="sm" weight="semibold" hasTabularNumbers>
+                      {selectedHistoryCycle.compensationGems > 0
+                        ? `${selectedHistoryCycle.compensationGems} Gems`
+                        : 'None'}
+                    </Text>
+                  </div>
+                </Card>
+                <Card variant="muted" padding={2}>
+                  <div className="flex flex-col gap-0.5">
+                    <Text size="xsm" color="secondary">Operators</Text>
+                    <Text size="sm" weight="semibold">
+                      {selectedHistoryCycle.launchedBy || selectedHistoryCycle.publishedBy || selectedHistoryCycle.scheduledBy}
+                    </Text>
+                  </div>
+                </Card>
+              </div>
+
+              <VStack gap={1.5}>
+                <Text size="sm" weight="semibold">
+                  Actions Performed During Maintenance ({selectedHistoryCycle.performedActions.length})
+                </Text>
+                {selectedHistoryCycle.performedActions.length === 0 ? (
+                  <Card variant="muted" padding={3}>
+                    <Text size="sm" color="secondary">
+                      No detailed config actions were recorded for this cycle.
+                    </Text>
+                  </Card>
+                ) : (
+                  <div className="rounded-lg border border-[var(--color-border-subtle)] overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] uppercase text-[var(--color-text-secondary)]">
+                        <tr>
+                          <th className="px-3 py-2">Time</th>
+                          <th className="px-3 py-2">Category</th>
+                          <th className="px-3 py-2">Target</th>
+                          <th className="px-3 py-2">Details</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--color-border-subtle)]">
+                        {selectedHistoryCycle.performedActions.map((act, idx) => (
+                          <tr key={`${act.timestampUtc}-${idx}`}>
+                            <td className="px-3 py-2 whitespace-nowrap font-mono">
+                              {formatDateTime(act.timestampUtc)}
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap">
+                              <Badge label={act.category || 'Config'} variant="cyan" />
+                            </td>
+                            <td className="px-3 py-2 font-medium whitespace-nowrap">
+                              {act.target || act.action}
+                            </td>
+                            <td className="px-3 py-2 text-[var(--color-text-secondary)]">
+                              {act.summary || act.action}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </VStack>
+
+              {selectedHistoryCycle.patchNotes && (
+                <Card variant="muted" padding={3}>
+                  <VStack gap={1}>
+                    <Text size="xsm" weight="semibold" color="secondary">
+                      Post-Maintenance Letter Sent:
+                    </Text>
+                    <Text size="sm">{selectedHistoryCycle.patchNotes}</Text>
+                  </VStack>
+                </Card>
+              )}
+
+              <HStack gap={2} hAlign="between">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label="Back to List"
+                  onClick={() => setSelectedHistoryCycle(null)}
+                />
+                <Button
+                  variant="primary"
+                  size="sm"
+                  label="Close"
+                  onClick={() => setHistoryDialogOpen(false)}
+                />
+              </HStack>
+            </div>
+          ) : (
+            <div className="max-h-[56dvh] overflow-y-auto rounded-lg border border-[var(--color-border-subtle)]">
+              {!maintenanceStatus?.recentCycles?.length ? (
+                <EmptyState
+                  icon={<Icon icon={History} size="lg" color="secondary" />}
+                  title="No maintenance history yet"
+                  description="Completed and cancelled maintenance cycles will appear here."
+                />
+              ) : (
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] text-xs uppercase text-[var(--color-text-secondary)]">
+                    <tr>
+                      <th className="px-3.5 py-2">Date &amp; Title</th>
+                      <th className="px-3.5 py-2">Type</th>
+                      <th className="px-3.5 py-2">Reward</th>
+                      <th className="px-3.5 py-2">Status</th>
+                      <th className="px-3.5 py-2 text-right">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--color-border-subtle)]">
+                    {maintenanceStatus.recentCycles.map((c) => {
+                      const badge = getReadableCycleStatus(c.status);
+                      return (
+                        <tr key={c.id} className="hover:bg-[var(--color-surface-subtle)]">
+                          <td className="px-3.5 py-2.5">
+                            <div className="flex flex-col gap-0.5">
+                              <Text size="sm" weight="semibold">{c.title}</Text>
+                              <Text type="code" size="xsm" color="secondary">
+                                {formatDateTime(c.scheduledStartUtc)} · {c.performedActions.length} action(s)
+                              </Text>
+                            </div>
+                          </td>
+                          <td className="px-3.5 py-2.5 whitespace-nowrap">
+                            <Badge
+                              label={
+                                c.updatedGameVersion
+                                  ? `Update v${c.targetVersion}`
+                                  : 'Maintenance Only'
+                              }
+                              variant={c.updatedGameVersion ? 'yellow' : 'neutral'}
+                            />
+                          </td>
+                          <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-xs">
+                            {c.compensationGems > 0 ? `${c.compensationGems} Gems` : '—'}
+                          </td>
+                          <td className="px-3.5 py-2.5 whitespace-nowrap">
+                            <Badge label={badge.label} variant={badge.variant} />
+                          </td>
+                          <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              label="View"
+                              onClick={() => setSelectedHistoryCycle(c)}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+        </VStack>
+      </Dialog>
     </VStack>
   );
 };

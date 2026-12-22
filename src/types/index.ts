@@ -1007,12 +1007,22 @@ export type MaintenanceCycleStatus =
   | 'COMPLETED'
   | 'CANCELLED';
 
+export interface MaintenanceActionRecord {
+  timestampUtc: string;
+  category: string;
+  action: string;
+  target: string;
+  summary: string;
+  actor: string;
+}
+
 export interface MaintenanceCycle {
   id: string;
   status: MaintenanceCycleStatus | string;
   title: string;
   noticeMessage: string;
   scheduledStartUtc: string;
+  scheduledEndUtc?: string | null;
   maxDrainMinutes: number;
   drainStartedAtUtc?: string | null;
   drainDeadlineUtc?: string | null;
@@ -1023,6 +1033,7 @@ export interface MaintenanceCycle {
   forceStoppedMatchCount: number;
   linkedDraftId?: string | null;
   patchPublished: boolean;
+  updatedGameVersion: boolean;
   previousVersion: string;
   targetVersion: string;
   downloadUrl: string;
@@ -1030,9 +1041,9 @@ export interface MaintenanceCycle {
   archivedSnapshotId?: string | null;
   appliedDraftItemCount: number;
   compensationGems: number;
-  compensationGold: number;
   compensationSent: boolean;
   compensationRecipientCount: number;
+  performedActions: MaintenanceActionRecord[];
   scheduledBy: string;
   createdAtUtc: string;
   publishedBy?: string | null;
@@ -1068,6 +1079,7 @@ export interface ScheduleMaintenancePayload {
   title: string;
   noticeMessage: string;
   scheduledStartUtc: string;
+  scheduledEndUtc?: string | null;
   maxDrainMinutes: number;
   broadcastAdvanceNotice: boolean;
   linkedDraftId?: string;
@@ -1083,7 +1095,6 @@ export interface PublishMaintenancePatchPayload {
   announcementTitle?: string;
   applyActiveDraft: boolean;
   compensationGems: number;
-  compensationGold: number;
 }
 
 export interface PublishMaintenancePatchResult {
