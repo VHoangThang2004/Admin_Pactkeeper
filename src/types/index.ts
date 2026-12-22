@@ -1017,6 +1017,8 @@ export interface MaintenanceCycle {
   drainStartedAtUtc?: string | null;
   drainDeadlineUtc?: string | null;
   playersKickedAtUtc?: string | null;
+  notification24hSentAtUtc?: string | null;
+  notification15mSentAtUtc?: string | null;
   kickedPlayerCount: number;
   forceStoppedMatchCount: number;
   linkedDraftId?: string | null;

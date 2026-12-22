@@ -712,6 +712,8 @@ function normalizeMaintenanceCycle(raw: unknown): MaintenanceCycle | null {
     drainStartedAtUtc: pickString(obj, ['drainStartedAtUtc', 'DrainStartedAtUtc']) || null,
     drainDeadlineUtc: pickString(obj, ['drainDeadlineUtc', 'DrainDeadlineUtc']) || null,
     playersKickedAtUtc: pickString(obj, ['playersKickedAtUtc', 'PlayersKickedAtUtc']) || null,
+    notification24hSentAtUtc: pickString(obj, ['notification24hSentAtUtc', 'Notification24hSentAtUtc']) || null,
+    notification15mSentAtUtc: pickString(obj, ['notification15mSentAtUtc', 'Notification15mSentAtUtc']) || null,
     kickedPlayerCount: pickNumber(obj, ['kickedPlayerCount', 'KickedPlayerCount']) ?? 0,
     forceStoppedMatchCount: pickNumber(obj, ['forceStoppedMatchCount', 'ForceStoppedMatchCount']) ?? 0,
     linkedDraftId: pickString(obj, ['linkedDraftId', 'LinkedDraftId']) || null,

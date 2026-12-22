@@ -150,7 +150,6 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
   const [modeChoice, setModeChoice] = useState<MaintenanceModeChoice>('VERSION_UPDATE');
   const [resetBalanceBaseline, setResetBalanceBaseline] = useState(false);
   const [targetVersionInput, setTargetVersionInput] = useState('');
-  const [downloadUrlInput, setDownloadUrlInput] = useState('');
   const [announcementTitle, setAnnouncementTitle] = useState('');
   const [patchNotes, setPatchNotes] = useState('');
   const [compensationGems, setCompensationGems] = useState(0);
@@ -158,7 +157,6 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
 
   const targetVersion =
     targetVersionInput || activeCycle?.targetVersion || suggestNextVersion(currentVersion?.latestVersion);
-  const downloadUrl = downloadUrlInput || currentVersion?.downloadUrl || '';
   const pendingDraftCount = activeDraft?.items?.length ?? 0;
 
   const suggestedStage: MaintenanceStage =
@@ -302,7 +300,7 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
       updateGameVersion: isVersionUpdate,
       resetBalanceBaseline: !isVersionUpdate && resetBalanceBaseline,
       targetVersion: isVersionUpdate ? targetVersion.trim() : currentVersion?.latestVersion || '',
-      downloadUrl: isVersionUpdate ? downloadUrl.trim() : '',
+      downloadUrl: '',
       patchNotes: patchNotes.trim(),
       announcementTitle: announcementTitle.trim() || undefined,
       applyActiveDraft: pendingDraftCount > 0,
@@ -626,14 +624,29 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
               </div>
 
               <Card variant="muted" padding={3}>
-                <Text size="sm" color="secondary">
-                  {cycleStatus === 'SCHEDULED' &&
-                    `Server is still ONLINE. Maintenance will start automatically at ${formatDateTime(activeCycle.scheduledStartUtc)} (Login, Queue, Gacha & Store will lock automatically).`}
-                  {cycleStatus === 'DRAINING' &&
-                    `Login, Matchmaking, Gacha & Store are locked and Entry Queue is cleared. Waiting for ${activeMatchCount} match(es) to finish (max ${activeCycle.maxDrainMinutes}m), or stop immediately below.`}
-                  {cycleStatus === 'MAINTENANCE_ACTIVE' &&
-                    `Server is empty and in Maintenance Mode (0 active matches · ${activeCycle.kickedPlayerCount} player(s) logged out). Proceed to Stage 3.`}
-                </Text>
+                <VStack gap={2}>
+                  <Text size="sm" color="secondary">
+                    {cycleStatus === 'SCHEDULED' &&
+                      `Server is still ONLINE. Maintenance will start automatically at ${formatDateTime(activeCycle.scheduledStartUtc)} (Login, Queue, Gacha & Store will lock automatically).`}
+                    {cycleStatus === 'DRAINING' &&
+                      `Login, Matchmaking, Gacha & Store are locked and Entry Queue is cleared. Waiting for ${activeMatchCount} match(es) to finish (max ${activeCycle.maxDrainMinutes}m), or stop immediately below.`}
+                    {cycleStatus === 'MAINTENANCE_ACTIVE' &&
+                      `Server is empty and in Maintenance Mode (0 active matches · ${activeCycle.kickedPlayerCount} player(s) logged out). Proceed to Stage 3.`}
+                  </Text>
+                  {cycleStatus === 'SCHEDULED' && (
+                    <HStack gap={2} vAlign="center" wrap="wrap">
+                      <Text size="xsm" color="secondary">Auto Reminders:</Text>
+                      <Badge
+                        label={`24h Notice: ${activeCycle.notification24hSentAtUtc ? 'Sent' : 'Pending'}`}
+                        variant={activeCycle.notification24hSentAtUtc ? 'success' : 'neutral'}
+                      />
+                      <Badge
+                        label={`15m Notice: ${activeCycle.notification15mSentAtUtc ? 'Sent' : 'Pending'}`}
+                        variant={activeCycle.notification15mSentAtUtc ? 'success' : 'neutral'}
+                      />
+                    </HStack>
+                  )}
+                </VStack>
               </Card>
 
               <HStack gap={2} hAlign="end" wrap="wrap">
@@ -754,7 +767,7 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                   {/* LEFT 2 COLS: VERSION (IF APPLICABLE) & POST-MAINTENANCE NOTICE */}
                   <div className="lg:col-span-2 flex flex-col gap-3">
                     {modeChoice === 'VERSION_UPDATE' ? (
-                      <Grid columns={{ minWidth: 200 }} gap={3}>
+                      <VStack gap={1.5}>
                         <TextInput
                           label="New Version (Required Update · Min = Latest)"
                           value={targetVersion}
@@ -763,15 +776,10 @@ export const MaintenanceReleasePanel: React.FC<MaintenanceReleasePanelProps> = (
                           isDisabled={!canManageBalance || activeCycle.patchPublished || actionLoading}
                           width="100%"
                         />
-                        <TextInput
-                          label="Build Download URL"
-                          value={downloadUrl}
-                          onChange={setDownloadUrlInput}
-                          placeholder="https://drive.google.com/..."
-                          isDisabled={!canManageBalance || activeCycle.patchPublished || actionLoading}
-                          width="100%"
-                        />
-                      </Grid>
+                        <Text type="code" size="xsm" color="secondary">
+                          Download URL: Fixed automatically to GitHub Latest (Pactkeeper-windows.zip)
+                        </Text>
+                      </VStack>
                     ) : (
                       <Card variant="muted" padding={3}>
                         <VStack gap={2}>
