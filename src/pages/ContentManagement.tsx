@@ -2062,17 +2062,6 @@ export const ContentManagement: React.FC = () => {
     >
       {/* Main Active Tab Card */}
       <Card padding={4}>
-        {(activeTab === 'units' || activeTab === 'weapons' || activeTab === 'trinkets') && (
-          <div className="mb-3">
-            <Banner
-              status="info"
-              title="Combat Stat Scope (PvP / Next Match)"
-              description="Changes to Hero, Weapon, and Trinket stats (Max HP, Speed, Max SP, DMG/DR) take effect in new PvP, Ranked, and Friendly matches (Story stages with preset loadouts use local Unity configs). Switch scenes or restart the Unity client to refresh Lobby previews."
-              collapsible={false}
-            />
-          </div>
-        )}
-
         {/* 1. HERO UNITS TAB */}
         {activeTab === 'units' && (
           <div key="panel-units" role="tabpanel" id="panel-units" className="pk-tab-panel">
@@ -3487,17 +3476,17 @@ export const ContentManagement: React.FC = () => {
         </form>
       </Dialog>
 
-      {/* Sensitive Action Delete Guard */}
+      {/* Yes/No Delete Confirmation Guard */}
       <SensitiveActionModal
         isOpen={pendingDelete !== null}
-        title={`Delete ${pendingDelete?.name || 'Game Definition'}`}
+        title={`Delete ${pendingDelete?.name || 'Game Definition'}?`}
         description={
           pendingDelete?.warning
             ? `${pendingDelete.warning} Deleting this item cannot be undone.`
             : `Permanently deletes "${pendingDelete?.name || 'this item'}" from the game catalog. This action cannot be undone.`
         }
         severity="HIGH"
-        actionLabel="Confirm Delete"
+        actionLabel="Delete"
         targetSummary={pendingDelete ? pendingDelete.name : undefined}
         loading={deleteLoading}
         error={deleteError}

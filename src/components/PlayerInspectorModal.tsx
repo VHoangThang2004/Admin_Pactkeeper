@@ -131,6 +131,12 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
     null,
   );
   const [savingAction, setSavingAction] = useState<string | null>(null);
+  const [pendingItemRemoval, setPendingItemRemoval] = useState<
+    | { kind: 'unit'; unit: OwnedUnitRecord; label: string }
+    | { kind: 'weapon'; ownedWeaponId: string; label: string }
+    | { kind: 'trinket'; ownedTrinketId: string; label: string }
+    | null
+  >(null);
 
   // Editable stats state
   const [statUsername, setStatUsername] = useState(player?.username || '');
@@ -939,7 +945,21 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
   const teamLoadoutUIds = details?.teamLoadoutUIds ?? [];
   const rewardProgressList = details?.rewardProgress ?? [];
 
+  const executePendingItemRemoval = async () => {
+    if (!pendingItemRemoval) return;
+    const target = pendingItemRemoval;
+    setPendingItemRemoval(null);
+    if (target.kind === 'unit') {
+      await handleRemoveOwnedUnit(target.unit);
+    } else if (target.kind === 'weapon') {
+      await handleRemoveWeapon(target.ownedWeaponId);
+    } else {
+      await handleRemoveTrinket(target.ownedTrinketId);
+    }
+  };
+
   return (
+    <>
     <Dialog
       isOpen={player !== null}
       onOpenChange={(open) => {
@@ -2242,7 +2262,16 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                           size="sm"
                                           icon={<Icon icon={Trash2} color="error" />}
                                           isDisabled={savingAction !== null}
-                                          onClick={() => void handleRemoveOwnedUnit(unit)}
+                                          onClick={() =>
+                                            setPendingItemRemoval({
+                                              kind: 'unit',
+                                              unit,
+                                              label:
+                                                def?.unitName ||
+                                                def?.name ||
+                                                `Hero #${unit.unitDefinitionUId}`,
+                                            })
+                                          }
                                         />
                                       </HStack>
                                     )}
@@ -2372,7 +2401,13 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                     size="sm"
                                     icon={<Icon icon={Trash2} color="error" />}
                                     isDisabled={savingAction !== null}
-                                    onClick={() => void handleRemoveWeapon(w.ownedWeaponId)}
+                                    onClick={() =>
+                                      setPendingItemRemoval({
+                                        kind: 'weapon',
+                                        ownedWeaponId: w.ownedWeaponId,
+                                        label: def?.name || `Weapon #${w.weaponDefinitionId}`,
+                                      })
+                                    }
                                   />
                                 )}
                               </HStack>
@@ -2449,7 +2484,13 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                     size="sm"
                                     icon={<Icon icon={Trash2} color="error" />}
                                     isDisabled={savingAction !== null}
-                                    onClick={() => void handleRemoveTrinket(t.ownedTrinketId)}
+                                    onClick={() =>
+                                      setPendingItemRemoval({
+                                        kind: 'trinket',
+                                        ownedTrinketId: t.ownedTrinketId,
+                                        label: def?.name || `Trinket #${t.trinketDefinitionId}`,
+                                      })
+                                    }
                                   />
                                 )}
                               </HStack>
@@ -2624,5 +2665,48 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         )}
       </div>
     </Dialog>
+
+    <Dialog
+      isOpen={pendingItemRemoval !== null}
+      onOpenChange={(open) => {
+        if (!open && savingAction === null) setPendingItemRemoval(null);
+      }}
+      purpose="info"
+      width={420}
+    >
+      {pendingItemRemoval && (
+        <VStack gap={3}>
+          <DialogHeader
+            title={`Remove ${pendingItemRemoval.label}?`}
+            startContent={<Icon icon={Trash2} size="md" color="error" />}
+            onOpenChange={(open) => {
+              if (!open && savingAction === null) setPendingItemRemoval(null);
+            }}
+          />
+          <Text size="sm" color="secondary">
+            Are you sure you want to remove{' '}
+            <Text as="span" size="sm" weight="bold" color="primary">
+              &ldquo;{pendingItemRemoval.label}&rdquo;
+            </Text>{' '}
+            from {activeDetails?.username || 'this player'}? This action cannot be undone.
+          </Text>
+          <HStack justify="end" gap={2} className="pt-2 border-t border-[var(--color-border-subtle)]">
+            <Button
+              variant="secondary"
+              label="No"
+              isDisabled={savingAction !== null}
+              onClick={() => setPendingItemRemoval(null)}
+            />
+            <Button
+              variant="destructive"
+              label="Yes, Remove"
+              isLoading={savingAction !== null}
+              onClick={() => void executePendingItemRemoval()}
+            />
+          </HStack>
+        </VStack>
+      )}
+    </Dialog>
+    </>
   );
 };

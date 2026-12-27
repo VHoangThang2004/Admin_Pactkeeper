@@ -204,6 +204,11 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
   const [stagingMetric, setStagingMetric] = useState<BalanceTelemetryMetric | null>(null);
   const [pendingDialogOpen, setPendingDialogOpen] = useState<boolean>(false);
   const [draftActionLoading, setDraftActionLoading] = useState<boolean>(false);
+  const [pendingDraftConfirm, setPendingDraftConfirm] = useState<
+    | { kind: 'item'; itemId: string; label: string }
+    | { kind: 'all'; count: number }
+    | null
+  >(null);
 
   // Current Game Version
   const [currentVersion, setCurrentVersion] = useState<GameVersionConfig | null>(null);
@@ -1176,7 +1181,13 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                                 label="Remove"
                                 icon={<Icon icon={Trash2} />}
                                 isDisabled={draftActionLoading}
-                                onClick={() => void handleRemovePendingItem(item.itemId)}
+                                onClick={() =>
+                                  setPendingDraftConfirm({
+                                    kind: 'item',
+                                    itemId: item.itemId,
+                                    label: item.entityName || `#${item.entityId}`,
+                                  })
+                                }
                               />
                             )}
                           </td>
@@ -1195,7 +1206,12 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                     label="Clear All"
                     icon={<Icon icon={Trash2} />}
                     isDisabled={draftActionLoading}
-                    onClick={() => void handleClearAllPending()}
+                    onClick={() =>
+                      setPendingDraftConfirm({
+                        kind: 'all',
+                        count: draftCount,
+                      })
+                    }
                   />
                 ) : (
                   <span />
@@ -1210,6 +1226,59 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
             </>
           )}
         </VStack>
+      </Dialog>
+
+      {/* Yes/No Confirmation for Removing Pending Balance Drafts */}
+      <Dialog
+        isOpen={pendingDraftConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open && !draftActionLoading) setPendingDraftConfirm(null);
+        }}
+        purpose="info"
+        width={420}
+      >
+        {pendingDraftConfirm && (
+          <VStack gap={3}>
+            <DialogHeader
+              title={
+                pendingDraftConfirm.kind === 'all'
+                  ? `Clear All Pending Changes (${pendingDraftConfirm.count})?`
+                  : `Remove "${pendingDraftConfirm.label}"?`
+              }
+              startContent={<Icon icon={Trash2} size="md" color="error" />}
+              onOpenChange={(open) => {
+                if (!open && !draftActionLoading) setPendingDraftConfirm(null);
+              }}
+            />
+            <Text size="sm" color="secondary">
+              {pendingDraftConfirm.kind === 'all'
+                ? `Are you sure you want to discard all ${pendingDraftConfirm.count} staged balance changes? This action cannot be undone.`
+                : `Are you sure you want to remove "${pendingDraftConfirm.label}" from the pending balance draft?`}
+            </Text>
+            <HStack justify="end" gap={2} className="pt-2 border-t border-[var(--color-border-subtle)]">
+              <Button
+                variant="secondary"
+                label="No"
+                isDisabled={draftActionLoading}
+                onClick={() => setPendingDraftConfirm(null)}
+              />
+              <Button
+                variant="destructive"
+                label={pendingDraftConfirm.kind === 'all' ? 'Yes, Clear All' : 'Yes, Remove'}
+                isLoading={draftActionLoading}
+                onClick={() => {
+                  const target = pendingDraftConfirm;
+                  setPendingDraftConfirm(null);
+                  if (target.kind === 'all') {
+                    void handleClearAllPending();
+                  } else {
+                    void handleRemovePendingItem(target.itemId);
+                  }
+                }}
+              />
+            </HStack>
+          </VStack>
+        )}
       </Dialog>
     </ConsolePage>
   );
