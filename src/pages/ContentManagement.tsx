@@ -876,12 +876,13 @@ export const ContentManagement: React.FC = () => {
   const handleUpdateUnit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUnit?.id) return;
-    const trimmed = (editingUnit.unitName || '').trim();
+    const originalUnit = units.find((u) => u.id === editingUnit.id);
+    const lockedName = (originalUnit?.unitName || editingUnit.unitName || '').trim();
     const grades =
       editingUnit.statsByGrade && editingUnit.statsByGrade.length > 0
         ? editingUnit.statsByGrade
         : createDefaultUnitGrades();
-    const validationErr = validateUnitPayload(trimmed, editingUnit.classIds || [], grades);
+    const validationErr = validateUnitPayload(lockedName, editingUnit.classIds || [], grades);
     if (validationErr) {
       setModalError(validationErr);
       return;
@@ -890,7 +891,7 @@ export const ContentManagement: React.FC = () => {
     const payload: UnitDefinition = {
       id: editingUnit.id,
       uId: editingUnit.uId,
-      unitName: trimmed,
+      unitName: lockedName,
       passiveSkillId: Number(editingUnit.passiveSkillId ?? -1),
       classIds: editingUnit.classIds,
       givenAtRegister: Boolean(editingUnit.givenAtRegister),
@@ -902,9 +903,9 @@ export const ContentManagement: React.FC = () => {
       auditAction: 'UNIT_DEFINITION_UPDATED',
       targetType: 'UnitDefinition',
       targetId: editingUnit.id,
-      targetLabel: trimmed,
+      targetLabel: lockedName,
       successTitle: 'Hero Definition Updated',
-      successDetail: `Saved changes to "${trimmed}" (UID #${editingUnit.uId}).`,
+      successDetail: `Saved changes to "${lockedName}" (UID #${editingUnit.uId}).`,
       errorFallback: 'Failed to update hero definition.',
       onSuccess: () => setEditingUnit(null),
     });
@@ -2372,12 +2373,17 @@ export const ContentManagement: React.FC = () => {
                 )}
 
                 <Grid columns={{ minWidth: 180, max: 2, repeat: 'fit' }} gap={3}>
-                  <TextInput
-                    label="Hero Unit Name"
-                    value={editingUnit.unitName || ''}
-                    onChange={(val) => setEditingUnit({ ...editingUnit, unitName: val })}
-                    isRequired
-                  />
+                  <VStack gap={1}>
+                    <TextInput
+                      label="Hero Unit Name"
+                      value={editingUnit.unitName || ''}
+                      onChange={() => {}}
+                      isDisabled
+                    />
+                    <Text type="supporting" size="xsm" color="secondary">
+                      Locked — bound to Unity client prefab registry.
+                    </Text>
+                  </VStack>
                   <Selector
                     label="Passive Skill (5xxx)"
                     options={passiveSkillOptions}
