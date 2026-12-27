@@ -245,7 +245,16 @@ export const LiveSupport: React.FC = () => {
     ]);
     const orders =
       ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value.data)
-        ? (ordersRes.value.data as PurchaseOrder[])
+        ? (ordersRes.value.data.map((raw: any) => ({
+            ...raw,
+            id: String(raw.id ?? raw.orderCode ?? ''),
+            orderCode: Number(raw.orderCode ?? 0),
+            playerId: String(raw.playerId ?? ''),
+            packId: String(raw.packId ?? raw.topUpPackId ?? ''),
+            amount: Number(raw.amount ?? 0),
+            status: (raw.status || 'PENDING') as PurchaseOrder['status'],
+            createdAt: String(raw.createdAt ?? ''),
+          })) as PurchaseOrder[])
         : null;
     const packs =
       packsRes.status === 'fulfilled' && Array.isArray(packsRes.value.data)

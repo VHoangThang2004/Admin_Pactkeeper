@@ -204,7 +204,16 @@ async function loadPaymentWorkspace(): Promise<PaymentWorkspaceData> {
 
   let orders: PurchaseOrder[] = [];
   if (ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value.data)) {
-    orders = ordersRes.value.data;
+    orders = ordersRes.value.data.map((raw: any) => ({
+      ...raw,
+      id: String(raw.id ?? raw.orderCode ?? ''),
+      orderCode: Number(raw.orderCode ?? 0),
+      playerId: String(raw.playerId ?? ''),
+      packId: String(raw.packId ?? raw.topUpPackId ?? ''),
+      amount: Number(raw.amount ?? 0),
+      status: (raw.status || 'PENDING') as PurchaseOrder['status'],
+      createdAt: String(raw.createdAt ?? ''),
+    }));
   } else {
     failedSources.push('payment history');
   }
@@ -576,13 +585,16 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
       if (!q) return true;
       const username = (playerNames[order.playerId] || '').toLowerCase();
       const packName = (resolvePack(order.packId)?.name || '').toLowerCase();
-      const orderCodeStr = String(order.orderCode).toLowerCase();
+      const orderCodeStr = String(order.orderCode ?? '').toLowerCase();
+      const idStr = String(order.id ?? '').toLowerCase();
+      const playerIdStr = String(order.playerId ?? '').toLowerCase();
+      const packIdStr = String(order.packId ?? '').toLowerCase();
       return (
         orderCodeStr.includes(q) ||
         (normalizedOrderQuery.length > 0 && orderCodeStr.includes(normalizedOrderQuery)) ||
-        order.id.toLowerCase().includes(q) ||
-        order.playerId.toLowerCase().includes(q) ||
-        order.packId.toLowerCase().includes(q) ||
+        idStr.includes(q) ||
+        playerIdStr.includes(q) ||
+        packIdStr.includes(q) ||
         username.includes(q) ||
         packName.includes(q)
       );
@@ -714,7 +726,7 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
             </Text>
             {pack && (
               <Text type="code" size="xsm" color="secondary">
-                {pack.gemsAmount.toLocaleString('en-US')} Gems
+                {(pack.gemsAmount ?? 0).toLocaleString('en-US')} Gems
               </Text>
             )}
           </VStack>
@@ -1328,9 +1340,9 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
                     Top-Up Pack
                   </Text>
                   <Text size="sm" weight="medium">
-                    {selectedPack?.name || selectedOrder.packId}
+                    {selectedPack?.name || selectedOrder.packId || 'Unknown Pack'}
                     {selectedPack
-                      ? ` (${selectedPack.gemsAmount.toLocaleString('en-US')} Gems)`
+                      ? ` (${(selectedPack.gemsAmount ?? 0).toLocaleString('en-US')} Gems)`
                       : ''}
                   </Text>
                 </HStack>

@@ -414,7 +414,13 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         setRewardRules(rRes.value.items);
       }
       if (bRes.status === 'fulfilled' && Array.isArray(bRes.value.data)) {
-        setBanners(bRes.value.data);
+        const normalizedBanners: GachaBanner[] = bRes.value.data.map((raw: any) => ({
+          ...raw,
+          id: String(raw.id || raw._id || raw.bannerId || ''),
+          title: String(raw.name || raw.title || raw.bannerName || '').trim(),
+          isActive: Boolean(raw.isActive),
+        }));
+        setBanners(normalizedBanners.filter((b) => Boolean(b.id)));
       }
       if (aRes.status === 'fulfilled') {
         setPlayerActions(aRes.value);
@@ -517,10 +523,20 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
       ...banners.map((b) => b.id),
       ...Object.keys(details?.gachaPityByBanner || {}),
     ]);
-    return Array.from(keys).map((id) => ({
-      value: id,
-      label: bannerMap.get(id)?.title ? `${bannerMap.get(id)!.title} (${id.slice(-6)})` : id,
-    }));
+    return Array.from(keys).map((id) => {
+      const banner = bannerMap.get(id);
+      const shortId = id.slice(-6).toUpperCase();
+      if (banner?.title) {
+        return {
+          value: id,
+          label: `${banner.title}${banner.isActive ? '' : ' (Inactive)'} • #${shortId}`,
+        };
+      }
+      return {
+        value: id,
+        label: `Archived / Deleted Banner • #${shortId}`,
+      };
+    });
   }, [banners, bannerMap, details]);
 
   const activeDetails: PlayerAdminDetails | null = details || player;
@@ -826,7 +842,8 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         targetLabel: activeDetails.username,
         afterState: { bannerId: pityBannerId, pullsSinceRare: pityPulls, guaranteedFeatured: pityGuaranteed },
       });
-      setFeedback({ status: 'success', text: `Updated Gacha pity for banner ${pityBannerId}.` });
+      const targetBannerLabel = bannerMap.get(pityBannerId)?.title || `#${pityBannerId.slice(-6).toUpperCase()}`;
+      setFeedback({ status: 'success', text: `Updated Gacha pity for banner "${targetBannerLabel}".` });
       await loadFullDetails(activeDetails);
     } catch (err: any) {
       const status = err?.response?.status;
@@ -2469,7 +2486,8 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                             >
                               <VStack gap={0}>
                                 <Text size="sm" weight="semibold">
-                                  {bannerMap.get(bannerId)?.title || bannerId}
+                                  {bannerMap.get(bannerId)?.title ||
+                                    `Archived / Deleted Banner (#${bannerId.slice(-6).toUpperCase()})`}
                                 </Text>
                                 <Text type="code" size="xsm" color="secondary">
                                   Banner ID: {bannerId}
