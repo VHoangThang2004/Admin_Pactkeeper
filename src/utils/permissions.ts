@@ -61,7 +61,7 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
     key: 'treasury.adjust',
     label: 'Edit Player Economy & Stats',
     group: 'Players & Balances',
-    description: 'Gold, Gems, stats, units & gear',
+    description: 'Gems, stats, units & gear',
     risk: 'CRITICAL',
   },
   {

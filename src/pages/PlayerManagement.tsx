@@ -6,7 +6,6 @@ import {
   Bell,
   ChevronLeft,
   ChevronRight,
-  Coins,
   Copy,
   Download,
   Eye,
@@ -82,8 +81,7 @@ type PlayerSortOrder =
   | 'NAME_ASC'
   | 'NAME_DESC'
   | 'LEVEL_DESC'
-  | 'GEMS_DESC'
-  | 'GOLD_DESC';
+  | 'GEMS_DESC';
 type PageSizeOption = '20' | '50' | 'ALL';
 type BanDuration = 'TEMPORARY_24H' | 'TEMPORARY_7D' | 'PERMANENT';
 type NotificationTypeOption = 'Warning' | 'Moderation' | 'System' | 'Announcement';
@@ -147,7 +145,6 @@ const SORT_OPTIONS: { value: PlayerSortOrder; label: string }[] = [
   { value: 'NAME_DESC', label: 'Name (Z–A)' },
   { value: 'LEVEL_DESC', label: 'Highest Level' },
   { value: 'GEMS_DESC', label: 'Most Gems' },
-  { value: 'GOLD_DESC', label: 'Most Gold' },
 ];
 
 export const PlayerManagement: React.FC<PlayerManagementProps> = ({
@@ -176,7 +173,6 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
 
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerProfile | null>(null);
   const [adjustGems, setAdjustGems] = useState<number>(0);
-  const [adjustGold, setAdjustGold] = useState<number>(0);
   const [compensationReason, setCompensationReason] = useState<string>('');
 
   const [banTargetPlayer, setBanTargetPlayer] = useState<PlayerProfile | null>(null);
@@ -295,14 +291,14 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
   const handleSaveAdjustment = async () => {
     if (!selectedPlayer || !canAdjustTreasury) return;
     const finalReason = compensationReason.trim() || 'Admin Manual Treasury Adjustment';
-    const isLargeDelta = Math.abs(adjustGems) >= 10000 || Math.abs(adjustGold) >= 100000;
+    const isLargeDelta = Math.abs(adjustGems) >= 10000;
     setModalError(null);
     setSubmitting(true);
     try {
       await adminClient.post(`/player/adjust-currencies`, {
         playerId: selectedPlayer.playerId,
         gems: adjustGems,
-        gold: adjustGold,
+        gold: 0,
         reason: finalReason,
       });
       void recordAuditEvent({
@@ -313,15 +309,14 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
         targetId: selectedPlayer.playerId,
         targetLabel: selectedPlayer.username,
         rationale: finalReason,
-        beforeState: { gems: selectedPlayer.gems ?? 0, gold: selectedPlayer.gold ?? 0 },
-        afterState: { deltaGems: adjustGems, deltaGold: adjustGold },
+        beforeState: { gems: selectedPlayer.gems ?? 0 },
+        afterState: { deltaGems: adjustGems },
       });
       setNotification(
-        `Successfully adjusted currencies for ${selectedPlayer.username} (${adjustGems >= 0 ? '+' : ''}${adjustGems} Gems, ${adjustGold >= 0 ? '+' : ''}${adjustGold} Gold).`
+        `Successfully adjusted Gems for ${selectedPlayer.username} (${adjustGems >= 0 ? '+' : ''}${adjustGems} Gems).`
       );
       setSelectedPlayer(null);
       setAdjustGems(0);
-      setAdjustGold(0);
       setCompensationReason('');
       fetchPlayers();
     } catch (err: any) {
@@ -535,8 +530,6 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
           );
         case 'GEMS_DESC':
           return (b.gems ?? 0) - (a.gems ?? 0) || a.username.localeCompare(b.username);
-        case 'GOLD_DESC':
-          return (b.gold ?? 0) - (a.gold ?? 0) || a.username.localeCompare(b.username);
         case 'LEVEL_DESC':
           return (
             b.level - a.level ||
@@ -581,7 +574,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
       : Math.min(safePage * numericPageSize, sortedPlayers.length);
 
   const handleExportCsv = () => {
-    const headers = ['playerId', 'username', 'level', 'exp', 'gold', 'gems', 'presence', 'isBanned', 'matchId'];
+    const headers = ['playerId', 'username', 'level', 'exp', 'gems', 'presence', 'isBanned', 'matchId'];
     const escapeCell = (val: unknown) => {
       const str = String(val ?? '');
       return str.includes(',') || str.includes('"') || str.includes('\n')
@@ -596,7 +589,6 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
           p.username,
           p.level,
           p.experience ?? 0,
-          p.gold ?? 0,
           p.gems ?? 0,
           p.presence || 'Offline',
           Boolean(p.isBanned),
@@ -674,43 +666,25 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
     },
     {
       key: 'currencies',
-      header: 'Currencies',
-      width: pixel(170),
+      header: 'Gems',
+      width: pixel(160),
       renderCell: (player) => {
-        const goldText = (player.gold ?? 0).toLocaleString();
         const gemsText = (player.gems ?? 0).toLocaleString();
         return (
-          <div className="inline-flex flex-col gap-1 w-full max-w-[130px] mx-auto">
-            <div
-              className="flex items-center justify-between gap-2 whitespace-nowrap min-w-0"
-              title={`Gold: ${goldText}`}
+          <div
+            className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0"
+            title={`Gems: ${gemsText}`}
+          >
+            <Icon icon={Gem} size="sm" color="info" className="shrink-0" />
+            <Text
+              type="code"
+              size="sm"
+              weight="semibold"
+              hasTabularNumbers
+              className="truncate whitespace-nowrap"
             >
-              <Icon icon={Coins} size="sm" color="accent" className="shrink-0" />
-              <Text
-                type="code"
-                size="sm"
-                weight="semibold"
-                hasTabularNumbers
-                className="truncate whitespace-nowrap text-right"
-              >
-                {goldText}
-              </Text>
-            </div>
-            <div
-              className="flex items-center justify-between gap-2 whitespace-nowrap min-w-0"
-              title={`Gems: ${gemsText}`}
-            >
-              <Icon icon={Gem} size="sm" color="info" className="shrink-0" />
-              <Text
-                type="code"
-                size="sm"
-                weight="semibold"
-                hasTabularNumbers
-                className="truncate whitespace-nowrap text-right"
-              >
-                {gemsText}
-              </Text>
-            </div>
+              {gemsText}
+            </Text>
           </div>
         );
       },
@@ -1168,17 +1142,6 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
                 isIntegerOnly
                 hasNumberSteppers
                 units="Gems"
-                width="100%"
-              />
-
-              <NumberInput
-                label="Add / Deduct Gold (+/-)"
-                value={adjustGold}
-                onChange={(val) => setAdjustGold(val)}
-                step={100}
-                isIntegerOnly
-                hasNumberSteppers
-                units="Gold"
                 width="100%"
               />
 

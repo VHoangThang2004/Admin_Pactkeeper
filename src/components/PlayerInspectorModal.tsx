@@ -5,7 +5,6 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
-  Coins,
   Copy,
   Edit3,
   Eye,
@@ -137,7 +136,6 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
   const [statUsername, setStatUsername] = useState(player?.username || '');
   const [statLevel, setStatLevel] = useState(player?.level ?? 1);
   const [statExp, setStatExp] = useState(player?.experience ?? 0);
-  const [statGold, setStatGold] = useState(player?.gold ?? 0);
   const [statGems, setStatGems] = useState(player?.gems ?? 0);
   const [statRating, setStatRating] = useState(0);
   const [statRankTier, setStatRankTier] = useState(0);
@@ -170,7 +168,6 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
     setStatUsername(record.username || '');
     setStatLevel(record.level ?? 1);
     setStatExp(record.experience ?? 0);
-    setStatGold(record.gold ?? 0);
     setStatGems(record.gems ?? 0);
     setStatRating(record.rating ?? 0);
     setStatRankTier(record.rankTier ?? 0);
@@ -537,7 +534,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         username: statUsername.trim() || activeDetails.username,
         level: Math.max(1, Math.round(statLevel)),
         experience: Math.max(0, Math.round(statExp)),
-        gold: Math.max(0, Math.round(statGold)),
+        gold: activeDetails.gold ?? 0,
         gems: Math.max(0, Math.round(statGems)),
         rating: Math.max(0, Math.round(statRating)),
         rankTier: Math.max(0, Math.round(statRankTier)),
@@ -558,7 +555,6 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         beforeState: {
           level: activeDetails.level,
           experience: activeDetails.experience,
-          gold: activeDetails.gold,
           gems: activeDetails.gems,
           rating: activeDetails.rating,
         },
@@ -574,7 +570,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         status: 'error',
         text:
           status === 404 || status === 405
-            ? 'Full stats editing is currently unavailable on the server. Use "Adjust Currencies" for Gold and Gems.'
+            ? 'Full stats editing is currently unavailable on the server. Use "Adjust Currencies" for Gems.'
             : err?.response?.data?.message || 'Failed to update player stats.',
       });
     } finally {
@@ -1110,21 +1106,13 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                     <Card variant="muted" padding={3}>
                       <VStack gap={1}>
                         <Text type="label" size="xsm" color="secondary">
-                          BALANCES &amp; CURRENCY
+                          GEMS BALANCE
                         </Text>
-                        <HStack gap={3} vAlign="center" wrap="wrap">
-                          <HStack gap={1} vAlign="center">
-                            <Icon icon={Coins} size="sm" color="warning" />
-                            <Text type="code" size="sm" weight="semibold" hasTabularNumbers>
-                              {(activeDetails.gold ?? 0).toLocaleString()}
-                            </Text>
-                          </HStack>
-                          <HStack gap={1} vAlign="center">
-                            <Icon icon={Gem} size="sm" color="accent" />
-                            <Text type="code" size="sm" weight="semibold" hasTabularNumbers>
-                              {(activeDetails.gems ?? 0).toLocaleString()}
-                            </Text>
-                          </HStack>
+                        <HStack gap={1.5} vAlign="center">
+                          <Icon icon={Gem} size="sm" color="accent" />
+                          <Text type="code" size="sm" weight="semibold" hasTabularNumbers>
+                            {(activeDetails.gems ?? 0).toLocaleString()}
+                          </Text>
                         </HStack>
                       </VStack>
                     </Card>
@@ -2050,17 +2038,6 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                           onChange={setStatExp}
                           min={0}
                           step={100}
-                          isIntegerOnly
-                          hasNumberSteppers
-                          isDisabled={!canAdjustTreasury}
-                          width="100%"
-                        />
-                        <NumberInput
-                          label="Gold Balance"
-                          value={statGold}
-                          onChange={setStatGold}
-                          min={0}
-                          step={500}
                           isIntegerOnly
                           hasNumberSteppers
                           isDisabled={!canAdjustTreasury}

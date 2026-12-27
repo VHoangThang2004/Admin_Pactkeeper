@@ -95,12 +95,12 @@ export const PAGE_GUIDES: Record<string, PageGuideDefinition> = {
         badgeVariant: 'cyan',
         title: 'Inspect Full Account Details',
         description:
-          'Open a player profile to view Gold/Gems balances, rank stats, owned Heroes/Weapons/Trinkets, story progress, and match history.',
+          'Open a player profile to view Gems balance, rank stats, owned Heroes/Weapons/Trinkets, story progress, and match history.',
       },
       {
         badge: 'STEP 3 · BALANCES',
         badgeVariant: 'yellow',
-        title: 'Adjust Gold & Gems',
+        title: 'Adjust Gems',
         description:
           'Credit or deduct currency for player compensation or support fixes with a required audit reason.',
       },
