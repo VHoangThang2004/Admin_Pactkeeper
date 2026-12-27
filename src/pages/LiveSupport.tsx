@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import * as signalR from '@microsoft/signalr';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   ExternalLink,
@@ -9,6 +12,7 @@ import {
   Inbox,
   MessageSquare,
   Paperclip,
+  Receipt,
   RefreshCw,
   Search,
   Send,
@@ -35,9 +39,37 @@ import { ConsolePage } from '../components/ConsolePage';
 import { SupportTicketsPanel } from '../components/SupportTicketsPanel';
 import { ImageLightboxModal } from '../components/ui/ImageLightboxModal';
 import { useRealtimePresence } from '../hooks/useRealtimePresence';
-import type { ActiveChatPlayerDto, SupportMessageDto, SupportTicketDto } from '../types';
+import type {
+  ActiveChatPlayerDto,
+  PurchaseOrder,
+  SupportMessageDto,
+  SupportTicketDto,
+  TopUpPackDto,
+} from '../types';
 import { getPlayerPresence } from '../utils/presence';
 import { getPresenceBadgeVariant } from '../utils/presenceAstryx';
+
+const ORDER_REF_REGEX = /\[(?:ORDER:#?|TXN-)(\d+)\]/gi;
+
+function extractOrderRefs(text: string): { orderCodes: string[]; cleanText: string } {
+  const orderCodes: string[] = [];
+  const seen = new Set<string>();
+  const cleanText = text
+    .replace(ORDER_REF_REGEX, (_match, code: string) => {
+      if (!seen.has(code)) {
+        seen.add(code);
+        orderCodes.push(code);
+      }
+      return '';
+    })
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return { orderCodes, cleanText };
+}
+
+function formatSnippetWithOrderRefs(text: string): string {
+  return text.replace(ORDER_REF_REGEX, (_match, code: string) => `Order #${code}`);
+}
 
 interface ActiveMatchSummary {
   matchId: string;
@@ -130,6 +162,7 @@ const QUICK_TRIAGE_REPLIES = [
  * Preserves SignalR /hubs/support real-time updates, HTTP endpoints, and battle inspection deep links.
  */
 export const LiveSupport: React.FC = () => {
+  const navigate = useNavigate();
   const [workspaceTab, setWorkspaceTab] = useState<'CHAT' | 'TICKETS'>('CHAT');
   const [tickets, setTickets] = useState<SupportTicketDto[]>([]);
   const [ticketsLoading, setTicketsLoading] = useState(false);
@@ -137,6 +170,18 @@ export const LiveSupport: React.FC = () => {
   const [players, setPlayers] = useState<ActiveChatPlayerDto[]>([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
   const [messages, setMessages] = useState<SupportMessageDto[]>([]);
+  const [allOrders, setAllOrders] = useState<PurchaseOrder[]>([]);
+  const [packMap, setPackMap] = useState<Map<string, TopUpPackDto>>(() => new Map());
+  const [ordersStripOverride, setOrdersStripOverride] = useState<{
+    playerId: string;
+    open: boolean;
+  } | null>(null);
+  const [syncingOrderCode, setSyncingOrderCode] = useState<number | null>(null);
+  const [orderSyncNotice, setOrderSyncNotice] = useState<{
+    playerId: string;
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const [replyText, setReplyText] = useState('');
   const [queueFilter, setQueueFilter] = useState('');
   const [queueScope, setQueueScope] = useState<'ALL' | 'ACTIVE'>('ALL');
@@ -192,6 +237,109 @@ export const LiveSupport: React.FC = () => {
       )
       ?.senderName?.trim() ||
     (selectedPlayerId ? `Player #${selectedPlayerId.slice(-4).toUpperCase()}` : 'Player');
+
+  const fetchSupportOrdersContext = useCallback(async () => {
+    const [ordersRes, packsRes] = await Promise.allSettled([
+      adminClient.get('/payment/history'),
+      adminClient.get('/topuppack/all'),
+    ]);
+    const orders =
+      ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value.data)
+        ? (ordersRes.value.data as PurchaseOrder[])
+        : null;
+    const packs =
+      packsRes.status === 'fulfilled' && Array.isArray(packsRes.value.data)
+        ? (packsRes.value.data as TopUpPackDto[])
+        : null;
+    return { orders, packs };
+  }, []);
+
+  const loadSupportOrdersContext = useCallback(async () => {
+    const { orders, packs } = await fetchSupportOrdersContext();
+    if (orders) setAllOrders(orders);
+    if (packs) {
+      const next = new Map<string, TopUpPackDto>();
+      packs.forEach((pk) => {
+        if (pk.id) next.set(pk.id, pk);
+      });
+      setPackMap(next);
+    }
+  }, [fetchSupportOrdersContext]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchSupportOrdersContext().then(({ orders, packs }) => {
+      if (!active) return;
+      if (orders) setAllOrders(orders);
+      if (packs) {
+        const next = new Map<string, TopUpPackDto>();
+        packs.forEach((pk) => {
+          if (pk.id) next.set(pk.id, pk);
+        });
+        setPackMap(next);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchSupportOrdersContext]);
+
+  const ordersByCode = useMemo(() => {
+    const map = new Map<string, PurchaseOrder>();
+    allOrders.forEach((o) => map.set(String(o.orderCode), o));
+    return map;
+  }, [allOrders]);
+
+  const activePlayerOrders = useMemo(() => {
+    if (!selectedPlayerId) return [];
+    return allOrders
+      .filter((o) => o.playerId === selectedPlayerId)
+      .sort((a, b) => (new Date(b.createdAt).getTime() || 0) - (new Date(a.createdAt).getTime() || 0))
+      .slice(0, 5);
+  }, [allOrders, selectedPlayerId]);
+
+  const activePlayerPendingCount = useMemo(
+    () => activePlayerOrders.filter((o) => o.status === 'PENDING').length,
+    [activePlayerOrders],
+  );
+
+  const ordersStripOpen =
+    ordersStripOverride && ordersStripOverride.playerId === selectedPlayerId
+      ? ordersStripOverride.open
+      : activePlayerPendingCount > 0;
+
+  const activeOrderSyncNotice =
+    orderSyncNotice && orderSyncNotice.playerId === selectedPlayerId ? orderSyncNotice : null;
+
+  const handleSyncOrderInline = useCallback(
+    async (orderCode: number) => {
+      if (syncingOrderCode !== null) return;
+      const targetPlayerId = selectedPlayerId;
+      setSyncingOrderCode(orderCode);
+      setOrderSyncNotice(null);
+      try {
+        const res = await adminClient.post(`/Payment/sync/${orderCode}`);
+        await loadSupportOrdersContext();
+        const nextStatus = res.data?.status ? ` (${res.data.status})` : '';
+        setOrderSyncNotice({
+          playerId: targetPlayerId,
+          type: 'success',
+          text:
+            res.data?.message ||
+            `Synced Order #${orderCode} with PayOS${nextStatus}.`,
+        });
+      } catch {
+        setOrderSyncNotice({
+          playerId: targetPlayerId,
+          type: 'error',
+          text: `Failed to sync Order #${orderCode} with PayOS.`,
+        });
+      } finally {
+        setSyncingOrderCode(null);
+      }
+    },
+    [syncingOrderCode, selectedPlayerId, loadSupportOrdersContext],
+  );
 
   const loadSupportQueueData = useCallback(async () => {
     const [supportRes, matchRes] = await Promise.allSettled([
@@ -776,7 +924,7 @@ export const LiveSupport: React.FC = () => {
                       </HStack>
 
                       <Text type="supporting" size="xsm" maxLines={1}>
-                        “{p.latestMessageText || 'No message snippet'}”
+                        “{p.latestMessageText ? formatSnippetWithOrderRefs(p.latestMessageText) : 'No message snippet'}”
                       </Text>
 
                       {presence.state === 'InBattle' && (
@@ -891,6 +1039,136 @@ export const LiveSupport: React.FC = () => {
                     </button>
                   ))}
                 </div>
+
+                {/* Collapsible Player Payment Orders Context Strip */}
+                <div className="mt-2 pt-2 border-t border-[var(--color-border-subtle)]">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOrdersStripOverride({
+                          playerId: selectedPlayerId,
+                          open: !ordersStripOpen,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                    >
+                      <Receipt size={13} />
+                      <span>
+                        Player Payment Orders ({activePlayerOrders.length})
+                      </span>
+                      {activePlayerPendingCount > 0 && (
+                        <Badge
+                          label={`${activePlayerPendingCount} Pending`}
+                          variant="warning"
+                        />
+                      )}
+                      {ordersStripOpen ? (
+                        <ChevronUp size={13} />
+                      ) : (
+                        <ChevronDown size={13} />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void loadSupportOrdersContext()}
+                      className="inline-flex items-center gap-1 text-[11px] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                      title="Refresh payment orders"
+                    >
+                      <RefreshCw size={11} />
+                      <span>Refresh</span>
+                    </button>
+                  </div>
+
+                  {activeOrderSyncNotice && (
+                    <div
+                      className={`mt-1.5 rounded-md px-2.5 py-1 text-xs ${
+                        activeOrderSyncNotice.type === 'success'
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+                          : 'bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/25'
+                      }`}
+                    >
+                      {activeOrderSyncNotice.text}
+                    </div>
+                  )}
+
+                  {ordersStripOpen && (
+                    <div className="mt-2 flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-1">
+                      {activePlayerOrders.length === 0 ? (
+                        <Text type="supporting" size="xsm" color="secondary">
+                          No top-up orders recorded for this player yet.
+                        </Text>
+                      ) : (
+                        activePlayerOrders.map((order) => {
+                          const pack = packMap.get(order.packId);
+                          const isPending = order.status === 'PENDING';
+                          const isSyncing = syncingOrderCode === order.orderCode;
+                          const badgeVariant =
+                            order.status === 'PAID'
+                              ? 'success'
+                              : isPending
+                                ? 'warning'
+                                : 'neutral';
+
+                          return (
+                            <div
+                              key={order.id}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-background-surface)] px-2.5 py-1.5 text-xs"
+                            >
+                              <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                                <span className="font-mono font-semibold text-[var(--color-text-primary)]">
+                                  Order #{order.orderCode}
+                                </span>
+                                <Badge label={order.status} variant={badgeVariant} />
+                                <span className="text-[var(--color-text-secondary)] truncate">
+                                  {pack?.name ? `${pack.name} · ` : ''}
+                                  {order.amount.toLocaleString('vi-VN')} VND
+                                </span>
+                                <span className="text-[11px] text-[var(--color-text-secondary)] opacity-80">
+                                  {new Date(order.createdAt).toLocaleString([], {
+                                    month: 'short',
+                                    day: '2-digit',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {isPending && (
+                                  <button
+                                    type="button"
+                                    disabled={syncingOrderCode !== null}
+                                    onClick={() => void handleSyncOrderInline(order.orderCode)}
+                                    className="inline-flex items-center gap-1 rounded-md bg-[var(--color-accent-primary)] px-2 py-0.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <RefreshCw
+                                      size={11}
+                                      className={isSyncing ? 'animate-spin' : ''}
+                                    />
+                                    <span>{isSyncing ? 'Syncing...' : 'Sync PayOS'}</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    navigate(`/payments?orderCode=${order.orderCode}`)
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                                  title="Open in Payment Management"
+                                >
+                                  <ExternalLink size={11} />
+                                  <span>Inspect</span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Chat Transcript & Pinned Non-Clipped Composer (SDK_Pactkeeper Parity) */}
@@ -922,7 +1200,10 @@ export const LiveSupport: React.FC = () => {
                             minute: '2-digit',
                           })
                         : '';
-                      const hasText = Boolean(m.text && m.text.trim());
+                      const rawText = m.text?.trim() || '';
+                      const { orderCodes, cleanText } = extractOrderRefs(rawText);
+                      const hasText = Boolean(cleanText);
+                      const hasOrderRefs = orderCodes.length > 0;
                       const hasAttachment = Boolean(m.attachmentUrl);
 
                       return (
@@ -960,9 +1241,92 @@ export const LiveSupport: React.FC = () => {
                               )}
                             </div>
 
+                            {hasOrderRefs && (
+                              <div className="mb-1.5 flex flex-col gap-1.5">
+                                {orderCodes.map((code) => {
+                                  const matched = ordersByCode.get(code);
+                                  const pack = matched ? packMap.get(matched.packId) : undefined;
+                                  const isPending = matched?.status === 'PENDING';
+                                  const isSyncing =
+                                    matched !== undefined && syncingOrderCode === matched.orderCode;
+                                  const badgeVariant =
+                                    matched?.status === 'PAID'
+                                      ? 'success'
+                                      : isPending
+                                        ? 'warning'
+                                        : 'neutral';
+
+                                  return (
+                                    <div
+                                      key={code}
+                                      className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-background-surface)] text-[var(--color-text-primary)] p-2.5 text-xs"
+                                    >
+                                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                                        <span className="inline-flex items-center gap-1 font-mono font-semibold">
+                                          <Receipt size={13} />
+                                          Order #{code}
+                                        </span>
+                                        {matched ? (
+                                          <Badge label={matched.status} variant={badgeVariant} />
+                                        ) : (
+                                          <Badge label="Referenced" variant="neutral" />
+                                        )}
+                                      </div>
+
+                                      {matched ? (
+                                        <div className="mt-1 text-[11px] text-[var(--color-text-secondary)]">
+                                          {pack?.name ? `${pack.name} · ` : ''}
+                                          {matched.amount.toLocaleString('vi-VN')} VND ·{' '}
+                                          {new Date(matched.createdAt).toLocaleString([], {
+                                            month: 'short',
+                                            day: '2-digit',
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                          })}
+                                        </div>
+                                      ) : (
+                                        <div className="mt-1 text-[11px] text-[var(--color-text-secondary)]">
+                                          Order reference attached by player
+                                        </div>
+                                      )}
+
+                                      <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                                        {isPending && matched && (
+                                          <button
+                                            type="button"
+                                            disabled={syncingOrderCode !== null}
+                                            onClick={() =>
+                                              void handleSyncOrderInline(matched.orderCode)
+                                            }
+                                            className="inline-flex items-center gap-1 rounded-md bg-[var(--color-accent-primary)] px-2 py-0.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                                          >
+                                            <RefreshCw
+                                              size={11}
+                                              className={isSyncing ? 'animate-spin' : ''}
+                                            />
+                                            <span>{isSyncing ? 'Syncing...' : 'Sync PayOS'}</span>
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            navigate(`/payments?orderCode=${code}`)
+                                          }
+                                          className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                                        >
+                                          <ExternalLink size={11} />
+                                          <span>Open in Payments</span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
                             {hasText && (
                               <p className="text-sm leading-relaxed whitespace-pre-wrap m-0">
-                                {m.text}
+                                {cleanText}
                               </p>
                             )}
                             {hasAttachment && m.attachmentUrl && (
@@ -971,7 +1335,7 @@ export const LiveSupport: React.FC = () => {
                                 onZoom={(url) => setZoomImageUrl(url)}
                               />
                             )}
-                            {!hasText && !hasAttachment && (
+                            {!hasText && !hasOrderRefs && !hasAttachment && (
                               <p className="text-sm italic opacity-75 m-0">
                                 (Empty message)
                               </p>

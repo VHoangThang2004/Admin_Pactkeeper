@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpDown,
   BarChart3,
@@ -277,10 +277,15 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
   const canManagePacks = hasPermission(role, 'payments.manage', permissions);
   const canViewPlayers = hasPermission(role, 'players.view', permissions);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const deepLinkOrderCode = searchParams.get('orderCode')?.trim() || '';
+  const handledDeepLinkRef = useRef<string | null>(null);
   const { mode } = useThemeMode();
   const isDark = mode === 'dark';
 
-  const [activeTab, setActiveTab] = useState<TreasuryTab>('overview');
+  const [activeTab, setActiveTab] = useState<TreasuryTab>(() =>
+    deepLinkOrderCode ? 'ledger' : 'overview',
+  );
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [packs, setPacks] = useState<TopUpPackDto[]>([]);
   const [playerNames, setPlayerNames] = useState<Record<string, string>>({});
@@ -294,7 +299,7 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
   const [customEndDate, setCustomEndDate] = useState('');
 
   const [orderStatusFilter, setOrderStatusFilter] = useState<OrderStatusFilter>('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => deepLinkOrderCode);
   const [sortBy, setSortBy] = useState<OrderSortOption>('NEWEST');
   const [rowLimit, setRowLimit] = useState<RowLimitOption>('50');
   const [chartView, setChartView] = useState<ChartViewMode>('daily');
@@ -315,6 +320,14 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
         setOrders(res.orders);
         setPlayerNames(res.playerNames);
         setAnchorMs(res.fetchedAt);
+        if (deepLinkOrderCode && handledDeepLinkRef.current !== deepLinkOrderCode) {
+          const cleanCode = deepLinkOrderCode.replace(/^(order\s*#|đơn\s*#|txn-|#)/i, '').trim();
+          const matched = res.orders.find((o) => String(o.orderCode) === cleanCode);
+          if (matched) {
+            handledDeepLinkRef.current = deepLinkOrderCode;
+            setSelectedOrder(matched);
+          }
+        }
         setSyncError(
           res.failedSources.length > 0
             ? `Partial API response: could not load ${res.failedSources.join(' and ')}.`
@@ -332,7 +345,7 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [deepLinkOrderCode]);
 
   const showNotice = (text: string, status: 'success' | 'error' = 'success') => {
     setNotice({ text, status });
@@ -555,6 +568,7 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
 
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const normalizedOrderQuery = q.replace(/^(order\s*#|đơn\s*#|txn-|#)/i, '').trim();
     const list = dateScopedOrders.filter((order) => {
       if (orderStatusFilter !== 'ALL' && order.status !== orderStatusFilter) {
         return false;
@@ -562,8 +576,10 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
       if (!q) return true;
       const username = (playerNames[order.playerId] || '').toLowerCase();
       const packName = (resolvePack(order.packId)?.name || '').toLowerCase();
+      const orderCodeStr = String(order.orderCode).toLowerCase();
       return (
-        String(order.orderCode).toLowerCase().includes(q) ||
+        orderCodeStr.includes(q) ||
+        (normalizedOrderQuery.length > 0 && orderCodeStr.includes(normalizedOrderQuery)) ||
         order.id.toLowerCase().includes(q) ||
         order.playerId.toLowerCase().includes(q) ||
         order.packId.toLowerCase().includes(q) ||
