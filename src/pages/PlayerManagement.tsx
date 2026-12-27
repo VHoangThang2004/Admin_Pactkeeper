@@ -61,6 +61,7 @@ import {
   getPlayerPresence,
   isAiOrVirtualPlayerId,
   isAiOrVirtualUsername,
+  parseTelemetryTimestampMs,
 } from '../utils/presence';
 import {
   getPresenceBadgeVariant,
@@ -74,7 +75,15 @@ interface PlayerManagementProps {
 }
 
 type PresenceFilter = 'ALL' | 'ONLINE' | 'BATTLE' | 'OFFLINE' | 'BANNED';
-type PlayerSortOrder = 'PRESENCE' | 'GEMS_DESC' | 'GOLD_DESC' | 'LEVEL_DESC' | 'NAME_ASC';
+type PlayerSortOrder =
+  | 'LAST_ACTIVE_DESC'
+  | 'LAST_ACTIVE_ASC'
+  | 'PRESENCE'
+  | 'NAME_ASC'
+  | 'NAME_DESC'
+  | 'LEVEL_DESC'
+  | 'GEMS_DESC'
+  | 'GOLD_DESC';
 type PageSizeOption = '20' | '50' | 'ALL';
 type BanDuration = 'TEMPORARY_24H' | 'TEMPORARY_7D' | 'PERMANENT';
 type NotificationTypeOption = 'Warning' | 'Moderation' | 'System' | 'Announcement';
@@ -131,11 +140,14 @@ const BAN_DURATION_OPTIONS = [
 ];
 
 const SORT_OPTIONS: { value: PlayerSortOrder; label: string }[] = [
-  { value: 'PRESENCE', label: 'Sort: Presence Priority' },
-  { value: 'GEMS_DESC', label: 'Sort: Most Gems' },
-  { value: 'GOLD_DESC', label: 'Sort: Most Gold' },
-  { value: 'LEVEL_DESC', label: 'Sort: Highest Level' },
-  { value: 'NAME_ASC', label: 'Sort: Name (A–Z)' },
+  { value: 'LAST_ACTIVE_DESC', label: 'Last Active (Newest)' },
+  { value: 'LAST_ACTIVE_ASC', label: 'Last Active (Oldest)' },
+  { value: 'PRESENCE', label: 'Presence Priority' },
+  { value: 'NAME_ASC', label: 'Name (A–Z)' },
+  { value: 'NAME_DESC', label: 'Name (Z–A)' },
+  { value: 'LEVEL_DESC', label: 'Highest Level' },
+  { value: 'GEMS_DESC', label: 'Most Gems' },
+  { value: 'GOLD_DESC', label: 'Most Gold' },
 ];
 
 export const PlayerManagement: React.FC<PlayerManagementProps> = ({
@@ -148,7 +160,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
 
   const [players, setPlayers] = useState<PlayerProfile[]>([]);
   const [presenceFilter, setPresenceFilter] = useState<PresenceFilter>('ALL');
-  const [sortBy, setSortBy] = useState<PlayerSortOrder>('PRESENCE');
+  const [sortBy, setSortBy] = useState<PlayerSortOrder>('LAST_ACTIVE_DESC');
   const [pageSize, setPageSize] = useState<PageSizeOption>('20');
   const [currentPage, setCurrentPage] = useState(1);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
@@ -510,9 +522,17 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
 
     const presenceRank = (p: PlayerProfile) =>
       p.presence === 'InBattle' ? 0 : p.presence === 'Online' ? 1 : 2;
+    const lastActiveMs = (p: PlayerProfile) =>
+      parseTelemetryTimestampMs(p.lastActiveTime || p.lastSeen || p.lastLogin);
 
     return [...filtered].sort((a, b) => {
       switch (sortBy) {
+        case 'LAST_ACTIVE_ASC':
+          return (
+            (lastActiveMs(a) || Number.MAX_SAFE_INTEGER) -
+              (lastActiveMs(b) || Number.MAX_SAFE_INTEGER) ||
+            a.username.localeCompare(b.username)
+          );
         case 'GEMS_DESC':
           return (b.gems ?? 0) - (a.gems ?? 0) || a.username.localeCompare(b.username);
         case 'GOLD_DESC':
@@ -525,9 +545,18 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
           );
         case 'NAME_ASC':
           return a.username.localeCompare(b.username);
+        case 'NAME_DESC':
+          return b.username.localeCompare(a.username);
         case 'PRESENCE':
+          return (
+            presenceRank(a) - presenceRank(b) ||
+            lastActiveMs(b) - lastActiveMs(a) ||
+            a.username.localeCompare(b.username)
+          );
+        case 'LAST_ACTIVE_DESC':
         default:
           return (
+            lastActiveMs(b) - lastActiveMs(a) ||
             presenceRank(a) - presenceRank(b) ||
             a.username.localeCompare(b.username)
           );
@@ -731,7 +760,9 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
       header: 'Last Active',
       width: pixel(165),
       renderCell: (player) => {
-        const formatted = formatTelemetryTimestamp(player.lastLogin);
+        const formatted = formatTelemetryTimestamp(
+          player.lastActiveTime || player.lastSeen || player.lastLogin,
+        );
         return (
           <div
             className="inline-flex flex-col items-center gap-0.5 whitespace-nowrap"
@@ -920,35 +951,36 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
               </SegmentedControl>
             </div>
 
-            <Button
-              variant={showAdvancedFilters ? 'primary' : 'secondary'}
-              size="sm"
-              icon={<Icon icon={SlidersHorizontal} />}
-              label="Filters"
-              onClick={() => setShowAdvancedFilters((prev) => !prev)}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-[195px]">
+                <Selector
+                  label="Sort players"
+                  isLabelHidden
+                  size="sm"
+                  value={sortBy}
+                  onChange={(val) => {
+                    if (val) {
+                      setSortBy(val as PlayerSortOrder);
+                      setCurrentPage(1);
+                    }
+                  }}
+                  options={SORT_OPTIONS}
+                  startIcon={ArrowDownUp}
+                />
+              </div>
+              <Button
+                variant={showAdvancedFilters ? 'primary' : 'secondary'}
+                size="sm"
+                icon={<Icon icon={SlidersHorizontal} />}
+                label="Filters"
+                onClick={() => setShowAdvancedFilters((prev) => !prev)}
+              />
+            </div>
           </div>
 
           {showAdvancedFilters && (
             <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[var(--color-border-subtle)]">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="w-[210px]">
-                  <Selector
-                    label="Sort players"
-                    isLabelHidden
-                    size="sm"
-                    value={sortBy}
-                    onChange={(val) => {
-                      if (val) {
-                        setSortBy(val as PlayerSortOrder);
-                        setCurrentPage(1);
-                      }
-                    }}
-                    options={SORT_OPTIONS}
-                    startIcon={ArrowDownUp}
-                  />
-                </div>
-
                 <InputGroup label="Load Player ID from database" isLabelHidden>
                   <TextInput
                     label="Player ID"

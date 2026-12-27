@@ -5,6 +5,7 @@ import {
   isActiveMatchStatus,
   isAiOrVirtualPlayerId,
   isAiOrVirtualUsername,
+  parseTelemetryTimestampMs,
   type ActiveMatchInfo,
   type PlayerPresenceInfo,
 } from '../utils/presence';
@@ -188,9 +189,13 @@ function buildUnifiedSnapshot(
     });
   }
 
-  // Sort priority: InBattle (0) > Online (1) > Offline (2), then by username
+  // Sort default: most recent Last Active first, then Presence Priority, then username
   const order = { InBattle: 0, Online: 1, Offline: 2 };
   enrichedList.sort((a, b) => {
+    const timeDiff =
+      parseTelemetryTimestampMs(b.lastActiveTime || b.lastSeen || b.lastLogin) -
+      parseTelemetryTimestampMs(a.lastActiveTime || a.lastSeen || a.lastLogin);
+    if (timeDiff !== 0) return timeDiff;
     const stateA = a.presence || 'Offline';
     const stateB = b.presence || 'Offline';
     const diff = (order[stateA] ?? 2) - (order[stateB] ?? 2);
@@ -199,6 +204,9 @@ function buildUnifiedSnapshot(
   });
 
   trackedList.sort((a, b) => {
+    const timeDiff =
+      parseTelemetryTimestampMs(b.lastSeen) - parseTelemetryTimestampMs(a.lastSeen);
+    if (timeDiff !== 0) return timeDiff;
     const diff = (order[a.presence.state] ?? 2) - (order[b.presence.state] ?? 2);
     if (diff !== 0) return diff;
     return a.username.localeCompare(b.username);

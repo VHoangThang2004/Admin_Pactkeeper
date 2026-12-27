@@ -156,6 +156,20 @@ export function formatRelativeTime(timestamp?: string | Date | null): string {
 }
 
 /**
+ * Parses a telemetry timestamp into epoch milliseconds (0 when missing or invalid).
+ */
+export function parseTelemetryTimestampMs(timestamp?: string | Date | null): number {
+  if (!timestamp) return 0;
+  try {
+    const d = timestamp instanceof Date ? timestamp : new Date(timestamp);
+    const ms = d.getTime();
+    return Number.isNaN(ms) ? 0 : ms;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Formats a timestamp into separate time (HH:mm:ss) and date (dd/MM/yyyy) strings
  * for clean 2-line spreadsheet display in Last Telemetry columns.
  */
