@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -50,6 +50,31 @@ import type {
   UnitGradeStats,
   WeaponDefinition,
 } from '../types';
+
+const KNOWN_UNITY_MAP_IDS: string[] = [
+  'MD_PVE_C0S1',
+  'MD_PVE_C0S2',
+  'MD_PVE_C0S3',
+  'MD_PVE_C0S4',
+  'MD_PVE_C0S5',
+  'MD_PVE_C0S6',
+  'MD_PVE_C0S7',
+  'MD_PVE_C0S8',
+  'MD_PVE_C0S9',
+  'MD_PVE_C0S10',
+  'MD_PVE_C0S11',
+  'MD_PVE_C0S12',
+  'MD_PVE_C1S1',
+  'MD_PVE_C1S2',
+  'MD_PVE_C1S3',
+  'MD_PVE_C1S4',
+  'MD_PVE_C1S5',
+  'MD_PVE_C2S1',
+  'MD_PVE_C2S2',
+  'MD_PVE_C3S1',
+  'MD_PVE_C3S2',
+  'MD_PVE_C4S1',
+];
 
 type ContentTab = 'units' | 'chapters' | 'weapons' | 'trinkets' | 'classes' | 'skills';
 
@@ -510,6 +535,8 @@ export const ContentManagement: React.FC = () => {
   const [editingWeapon, setEditingWeapon] = useState<WeaponDefinition | null>(null);
   const [editingTrinket, setEditingTrinket] = useState<TrinketDefinition | null>(null);
   const [editingChapter, setEditingChapter] = useState<ChapterConfig | null>(null);
+  const [confirmRemoveSceneIdx, setConfirmRemoveSceneIdx] = useState<number | null>(null);
+  const sceneEditorRef = useRef<HTMLDivElement | null>(null);
   const [editingClass, setEditingClass] = useState<ClassDefinition | null>(null);
 
   // Add Unit State
@@ -1198,15 +1225,22 @@ export const ContentManagement: React.FC = () => {
   const handleUpdateClass = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingClass?.id) return;
-    const trimmed = (editingClass.name || editingClass.className || '').trim();
-    if (!trimmed) {
+    const originalClass = classes.find((c) => c.id === editingClass.id);
+    const lockedName = (
+      originalClass?.name ||
+      originalClass?.className ||
+      editingClass.name ||
+      editingClass.className ||
+      ''
+    ).trim();
+    if (!lockedName) {
       setModalError('Class Archetype Name is required.');
       return;
     }
     const payload: ClassDefinition = {
       id: editingClass.id,
       classId: Number(editingClass.classId),
-      name: trimmed,
+      name: lockedName,
       movementSkillId: Number(editingClass.movementSkillId),
       classSkillId: Number(editingClass.classSkillId),
     };
@@ -1216,13 +1250,41 @@ export const ContentManagement: React.FC = () => {
       auditAction: 'CLASS_DEFINITION_UPDATED',
       targetType: 'ClassDefinition',
       targetId: editingClass.id,
-      targetLabel: trimmed,
+      targetLabel: lockedName,
       successTitle: 'Class Definition Updated',
-      successDetail: `Updated Class "${trimmed}" (#${editingClass.classId}).`,
+      successDetail: `Updated Class "${lockedName}" (#${editingClass.classId}).`,
       errorFallback: 'Failed to update class definition.',
       onSuccess: () => setEditingClass(null),
     });
   };
+
+  const mapIdOptions = useMemo<SelectorOptionData[]>(() => {
+    const ids = new Set<string>(KNOWN_UNITY_MAP_IDS);
+    for (const ch of chapters) {
+      if (ch.mapId?.trim()) ids.add(ch.mapId.trim());
+      for (const sc of ch.scenes || []) {
+        if (sc.mapId?.trim()) ids.add(sc.mapId.trim());
+      }
+    }
+    if (editingChapter?.mapId?.trim()) ids.add(editingChapter.mapId.trim());
+    if (sceneDraft.mapId?.trim()) ids.add(sceneDraft.mapId.trim());
+    if (newChapterMapId.trim()) ids.add(newChapterMapId.trim());
+    if (newChapterInitialScene.mapId?.trim()) ids.add(newChapterInitialScene.mapId.trim());
+    return Array.from(ids)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+      .map((id) => ({ value: id, label: id }));
+  }, [
+    chapters,
+    editingChapter,
+    sceneDraft.mapId,
+    newChapterMapId,
+    newChapterInitialScene.mapId,
+  ]);
+
+  const sceneMapIdOptions = useMemo<SelectorOptionData[]>(
+    () => [{ value: '', label: 'None (Non-Battle Scene)' }, ...mapIdOptions],
+    [mapIdOptions],
+  );
 
   // DataTable schemas
   const unitColumns = useMemo<TableColumn<UnitRow>[]>(
@@ -1451,6 +1513,7 @@ export const ContentManagement: React.FC = () => {
                 onClick: () => {
                   setModalError(null);
                   setEditingSceneIndex(null);
+                  setConfirmRemoveSceneIdx(null);
                   const nextSceneId =
                     (ch.scenes || []).reduce((max, s) => Math.max(max, s.sceneId), -1) + 1;
                   setSceneDraft(createEmptyScene(nextSceneId, 'Battle', ch.mapId || 'MD_PVE_C0S1'));
@@ -1999,6 +2062,17 @@ export const ContentManagement: React.FC = () => {
     >
       {/* Main Active Tab Card */}
       <Card padding={4}>
+        {(activeTab === 'units' || activeTab === 'weapons' || activeTab === 'trinkets') && (
+          <div className="mb-3">
+            <Banner
+              status="info"
+              title="Combat Stat Scope (PvP / Next Match)"
+              description="Changes to Hero, Weapon, and Trinket stats (Max HP, Speed, Max SP, DMG/DR) take effect in new PvP, Ranked, and Friendly matches (Story stages with preset loadouts use local Unity configs). Switch scenes or restart the Unity client to refresh Lobby previews."
+              collapsible={false}
+            />
+          </div>
+        )}
+
         {/* 1. HERO UNITS TAB */}
         {activeTab === 'units' && (
           <div key="panel-units" role="tabpanel" id="panel-units" className="pk-tab-panel">
@@ -2600,6 +2674,7 @@ export const ContentManagement: React.FC = () => {
           if (!open) {
             setEditingChapter(null);
             setEditingSceneIndex(null);
+            setConfirmRemoveSceneIdx(null);
           }
         }}
         purpose="form"
@@ -2616,6 +2691,7 @@ export const ContentManagement: React.FC = () => {
                   if (!open) {
                     setEditingChapter(null);
                     setEditingSceneIndex(null);
+                    setConfirmRemoveSceneIdx(null);
                   }
                 }}
               />
@@ -2634,11 +2710,14 @@ export const ContentManagement: React.FC = () => {
                         onChange={(val) => setEditingChapter({ ...editingChapter, title: val })}
                         isRequired
                       />
-                      <TextInput
+                      <Selector
                         label="Default Map Reference ID"
+                        options={mapIdOptions}
                         value={editingChapter.mapId || ''}
-                        onChange={(val) => setEditingChapter({ ...editingChapter, mapId: val })}
-                        placeholder="MD_PVE_C0S1"
+                        hasSearch
+                        onChange={(val) =>
+                          setEditingChapter({ ...editingChapter, mapId: String(val || '') })
+                        }
                       />
                     </Grid>
 
@@ -2652,13 +2731,26 @@ export const ContentManagement: React.FC = () => {
 
                         {editingChapter.scenes && editingChapter.scenes.length > 0 ? (
                           <div className="space-y-2">
-                        {editingChapter.scenes.map((sc, scIdx) => (
-                          <Card key={scIdx} variant="default" padding={2}>
+                        {editingChapter.scenes.map((sc, scIdx) => {
+                          const isEditingThis = editingSceneIndex === scIdx;
+                          const isConfirmingRemove = confirmRemoveSceneIdx === scIdx;
+                          return (
+                          <Card
+                            key={scIdx}
+                            variant="default"
+                            padding={2}
+                            className={
+                              isEditingThis
+                                ? 'ring-2 ring-[var(--color-border-accent)]'
+                                : undefined
+                            }
+                          >
                             <HStack justify="between" vAlign="center" gap={2}>
                               <VStack gap={0.5}>
                                 <HStack gap={1.5} vAlign="center" wrap="wrap">
                                   <Badge variant="yellow" label={`Scene #${sc.sceneId}`} />
                                   <Badge variant="purple" label={sc.type || 'Battle'} />
+                                  {isEditingThis && <Badge variant="info" label="Editing" />}
                                   {sc.autoResume && <Badge variant="info" label="AutoResume" />}
                                   {sc.autoAdvance && <Badge variant="success" label="AutoAdvance" />}
                                   <Text type="code" size="xsm" color="secondary">
@@ -2669,36 +2761,68 @@ export const ContentManagement: React.FC = () => {
                                   {sc.description || 'No description'}
                                 </Text>
                               </VStack>
-                              <HStack gap={1}>
-                                <IconButton
-                                  size="sm"
-                                  variant="secondary"
-                                  label={`Edit Scene #${sc.sceneId}`}
-                                  icon={<Edit2 className="w-3.5 h-3.5" />}
-                                  onClick={() => {
-                                    setEditingSceneIndex(scIdx);
-                                    setSceneDraft({ ...sc });
-                                  }}
-                                />
-                                <IconButton
-                                  size="sm"
-                                  variant="destructive"
-                                  label={`Remove Scene #${sc.sceneId}`}
-                                  icon={<Trash2 className="w-3.5 h-3.5" />}
-                                  onClick={() => {
-                                    const updated = (editingChapter.scenes || []).filter(
-                                      (_, i) => i !== scIdx
-                                    );
-                                    setEditingChapter({ ...editingChapter, scenes: updated });
-                                    if (editingSceneIndex === scIdx) {
-                                      setEditingSceneIndex(null);
-                                    }
-                                  }}
-                                />
+                              <HStack gap={1} vAlign="center">
+                                {isConfirmingRemove ? (
+                                  <>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="destructive"
+                                      label="Confirm"
+                                      onClick={() => {
+                                        const updated = (editingChapter.scenes || []).filter(
+                                          (_, i) => i !== scIdx
+                                        );
+                                        setEditingChapter({ ...editingChapter, scenes: updated });
+                                        setConfirmRemoveSceneIdx(null);
+                                        if (editingSceneIndex === scIdx) {
+                                          setEditingSceneIndex(null);
+                                        }
+                                      }}
+                                    />
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="secondary"
+                                      label="Cancel"
+                                      onClick={() => setConfirmRemoveSceneIdx(null)}
+                                    />
+                                  </>
+                                ) : (
+                                  <>
+                                    <IconButton
+                                      type="button"
+                                      size="sm"
+                                      variant={isEditingThis ? 'primary' : 'secondary'}
+                                      label={`Edit Scene #${sc.sceneId}`}
+                                      icon={<Edit2 className="w-3.5 h-3.5" />}
+                                      onClick={() => {
+                                        setConfirmRemoveSceneIdx(null);
+                                        setEditingSceneIndex(scIdx);
+                                        setSceneDraft({ ...sc });
+                                        window.requestAnimationFrame(() => {
+                                          sceneEditorRef.current?.scrollIntoView({
+                                            behavior: 'smooth',
+                                            block: 'nearest',
+                                          });
+                                        });
+                                      }}
+                                    />
+                                    <IconButton
+                                      type="button"
+                                      size="sm"
+                                      variant="destructive"
+                                      label={`Remove Scene #${sc.sceneId}`}
+                                      icon={<Trash2 className="w-3.5 h-3.5" />}
+                                      onClick={() => setConfirmRemoveSceneIdx(scIdx)}
+                                    />
+                                  </>
+                                )}
                               </HStack>
                             </HStack>
                           </Card>
-                        ))}
+                          );
+                        })}
                       </div>
                     ) : (
                       <Text type="supporting" size="xsm" color="secondary">
@@ -2706,6 +2830,7 @@ export const ContentManagement: React.FC = () => {
                       </Text>
                     )}
 
+                    <div ref={sceneEditorRef}>
                     <Card variant="default" padding={2}>
                       <VStack gap={2}>
                         <HStack justify="between" vAlign="center">
@@ -2762,15 +2887,19 @@ export const ContentManagement: React.FC = () => {
                               });
                             }}
                           />
-                          <TextInput
+                          <Selector
                             label={
                               sceneDraft.type === 'Battle'
                                 ? 'Scene Map ID'
-                                : 'Map ID (empty for non-Battle)'
+                                : 'Map ID (Non-Battle)'
                             }
-                            value={sceneDraft.mapId}
-                            onChange={(val) => setSceneDraft({ ...sceneDraft, mapId: val })}
-                            placeholder={sceneDraft.type === 'Battle' ? 'MD_PVE_C0S1' : ''}
+                            options={sceneDraft.type === 'Battle' ? mapIdOptions : sceneMapIdOptions}
+                            value={sceneDraft.type === 'Battle' ? sceneDraft.mapId : ''}
+                            hasSearch
+                            isDisabled={sceneDraft.type !== 'Battle'}
+                            onChange={(val) =>
+                              setSceneDraft({ ...sceneDraft, mapId: String(val || '') })
+                            }
                           />
                         </Grid>
 
@@ -2843,6 +2972,7 @@ export const ContentManagement: React.FC = () => {
                         </HStack>
                       </VStack>
                     </Card>
+                    </div>
                   </VStack>
                 </Card>
               </VStack>
@@ -2856,6 +2986,7 @@ export const ContentManagement: React.FC = () => {
                   onClick={() => {
                     setEditingChapter(null);
                     setEditingSceneIndex(null);
+                    setConfirmRemoveSceneIdx(null);
                   }}
                 />
                 <Button type="submit" variant="primary" label="Save Changes" isLoading={saving} />
@@ -2893,12 +3024,17 @@ export const ContentManagement: React.FC = () => {
                   <Banner status="error" title="Update Failed" description={modalError} collapsible={false} />
                 )}
 
-                <TextInput
-                  label="Class Archetype Name"
-                  value={editingClass.name || editingClass.className || ''}
-                  onChange={(val) => setEditingClass({ ...editingClass, name: val })}
-                  isRequired
-                />
+                <VStack gap={1}>
+                  <TextInput
+                    label="Class Archetype Name"
+                    value={editingClass.name || editingClass.className || ''}
+                    onChange={() => {}}
+                    isDisabled
+                  />
+                  <Text type="supporting" size="xsm" color="secondary">
+                    Locked — bound to Unity client class registry.
+                  </Text>
+                </VStack>
                 <Selector
                   label="Movement Skill (1xxx)"
                   options={movementSkillOptions}
@@ -3187,11 +3323,12 @@ export const ContentManagement: React.FC = () => {
                   placeholder="e.g. Chapter 4 - Trial of Ashes"
                   isRequired
                 />
-                <TextInput
+                <Selector
                   label="Default Map Reference ID"
+                  options={mapIdOptions}
                   value={newChapterMapId}
-                  onChange={setNewChapterMapId}
-                  placeholder="e.g. MD_PVE_C4S1"
+                  hasSearch
+                  onChange={(val) => setNewChapterMapId(String(val || ''))}
                 />
               </Grid>
 
@@ -3226,13 +3363,28 @@ export const ContentManagement: React.FC = () => {
                         });
                       }}
                     />
-                    <TextInput
-                      label="Scene Map ID"
-                      value={newChapterInitialScene.mapId}
-                      onChange={(val) =>
-                        setNewChapterInitialScene({ ...newChapterInitialScene, mapId: val })
+                    <Selector
+                      label={
+                        newChapterInitialScene.type === 'Battle'
+                          ? 'Scene Map ID'
+                          : 'Map ID (Non-Battle)'
                       }
-                      placeholder={newChapterInitialScene.type === 'Battle' ? 'MD_PVE_C4S1' : ''}
+                      options={
+                        newChapterInitialScene.type === 'Battle' ? mapIdOptions : sceneMapIdOptions
+                      }
+                      value={
+                        newChapterInitialScene.type === 'Battle'
+                          ? newChapterInitialScene.mapId
+                          : ''
+                      }
+                      hasSearch
+                      isDisabled={newChapterInitialScene.type !== 'Battle'}
+                      onChange={(val) =>
+                        setNewChapterInitialScene({
+                          ...newChapterInitialScene,
+                          mapId: String(val || ''),
+                        })
+                      }
                     />
                   </Grid>
                   <TextInput
