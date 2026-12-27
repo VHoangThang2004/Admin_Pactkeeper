@@ -488,9 +488,11 @@ export interface MatchHistoryItem {
   player1Name?: string;
   player2Name?: string;
   createdAt?: string;
+  completedAt?: string;
   winnerPlayerId?: string;
   serverIp?: string;
   serverPort?: number;
+  hasLogFile?: boolean;
 }
 
 export interface PlayerRankedMatchHistoryItem {

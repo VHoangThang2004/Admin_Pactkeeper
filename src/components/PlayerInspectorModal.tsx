@@ -41,6 +41,7 @@ import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { adminClient } from '../api/adminClient';
+import { fetchAvailableLogFiles } from '../api/matchLogApi';
 import { recordAuditEvent } from '../services/adminSecurityService';
 import {
   formatFactValueHuman,
@@ -52,6 +53,7 @@ import type {
   ChapterConfig,
   ClassDefinition,
   GachaBanner,
+  LogFileInfo,
   MatchHistoryItem,
   OwnedUnitRecord,
   PlayerActionLogDto,
@@ -64,6 +66,7 @@ import type {
   UnitDefinition,
   WeaponDefinition,
 } from '../types';
+import { formatLogDateTime } from '../utils/logFormat';
 import { isAiOrVirtualPlayerId } from '../utils/presence';
 import { getPresenceBadgeVariant, getPresenceDisplayLabel } from '../utils/presenceAstryx';
 
@@ -106,6 +109,8 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
 
   const [playerMatches, setPlayerMatches] = useState<MatchHistoryItem[]>([]);
   const [rankedMatches, setRankedMatches] = useState<PlayerRankedMatchHistoryItem[]>([]);
+  const [logFilesById, setLogFilesById] = useState<Map<string, LogFileInfo>>(new Map());
+  const [logFilesLoaded, setLogFilesLoaded] = useState(false);
   const [loadingMatches, setLoadingMatches] = useState(Boolean(player));
 
   const [unitDefs, setUnitDefs] = useState<UnitDefinition[]>([]);
@@ -250,25 +255,129 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         if (active) setLoadingDetails(false);
       });
     Promise.allSettled([
-      adminClient.get('/Match/history'),
+      adminClient.get('/Match/history?includeStory=true'),
       adminClient.get(`/Match/history/player/${encodeURIComponent(player.playerId)}?limit=50`),
+      canInspectLogs ? fetchAvailableLogFiles(0) : Promise.resolve<LogFileInfo[]>([]),
     ])
-      .then(([allRes, rankedRes]) => {
+      .then(([allRes, rankedRes, logFilesRes]) => {
         if (!active) return;
-        if (allRes.status === 'fulfilled' && Array.isArray(allRes.value.data)) {
-          const list = allRes.value.data as MatchHistoryItem[];
-          setPlayerMatches(
-            list.filter((m) => m.player1Id === player.playerId || m.player2Id === player.playerId),
+
+        const rankedList =
+          rankedRes.status === 'fulfilled' && Array.isArray(rankedRes.value.data)
+            ? (rankedRes.value.data as PlayerRankedMatchHistoryItem[])
+            : [];
+        setRankedMatches(rankedList);
+
+        const rankedById = new Map(
+          rankedList.map((rm) => [rm.matchId.trim().toLowerCase(), rm]),
+        );
+
+        const filesList =
+          canInspectLogs &&
+          logFilesRes.status === 'fulfilled' &&
+          Array.isArray(logFilesRes.value)
+            ? logFilesRes.value
+            : [];
+        const filesMap = new Map<string, LogFileInfo>();
+        for (const f of filesList) {
+          const key = (f.matchId || '').trim().toLowerCase();
+          if (key) filesMap.set(key, f);
+        }
+        setLogFilesById(filesMap);
+        setLogFilesLoaded(canInspectLogs && logFilesRes.status === 'fulfilled');
+
+        const isLiveStatus = (status: string | number | undefined) => {
+          if (status === 1) return true;
+          const s = String(status || '').toLowerCase();
+          return (
+            s === 'pending' ||
+            s === 'active' ||
+            s === 'inprogress' ||
+            s === 'playing' ||
+            s === 'running' ||
+            s === 'finishing'
           );
-        } else {
-          setPlayerMatches([]);
+        };
+
+        const rawList =
+          allRes.status === 'fulfilled' && Array.isArray(allRes.value.data)
+            ? (allRes.value.data as MatchHistoryItem[])
+            : [];
+
+        const mine = rawList
+          .filter((m) => m.player1Id === player.playerId || m.player2Id === player.playerId)
+          .map((m, idx) => {
+            const key = (m.matchId || m.id || '').trim().toLowerCase();
+            const file = filesMap.get(key);
+            const ranked = rankedById.get(key);
+            const effectiveTime =
+              m.completedAt ||
+              m.createdAt ||
+              ranked?.completedAt ||
+              file?.lastModifiedUtc ||
+              file?.createdAtUtc ||
+              '';
+            const hasLog =
+              typeof m.hasLogFile === 'boolean'
+                ? m.hasLogFile
+                : filesMap.size > 0
+                  ? filesMap.has(key)
+                  : undefined;
+            return {
+              item: {
+                ...m,
+                createdAt: m.createdAt || file?.createdAtUtc || effectiveTime || undefined,
+                completedAt: m.completedAt || ranked?.completedAt || file?.lastModifiedUtc || undefined,
+                player1Name: m.player1Name || file?.player1Name || undefined,
+                player2Name: m.player2Name || file?.player2Name || undefined,
+                hasLogFile: hasLog,
+              } as MatchHistoryItem,
+              ts: effectiveTime ? new Date(effectiveTime).getTime() : 0,
+              live: isLiveStatus(m.status),
+              origIndex: idx,
+              key,
+            };
+          });
+
+        const seenKeys = new Set(mine.map((x) => x.key).filter(Boolean));
+        for (const file of filesList) {
+          if (file.player1Id !== player.playerId && file.player2Id !== player.playerId) continue;
+          const key = (file.matchId || '').trim().toLowerCase();
+          if (!key || seenKeys.has(key)) continue;
+          seenKeys.add(key);
+          const effectiveTime = file.lastModifiedUtc || file.createdAtUtc || '';
+          mine.push({
+            item: {
+              matchId: file.matchId,
+              id: file.matchId,
+              mode: file.mode || 'STORY',
+              status: file.status || 'completed',
+              player1Id: file.player1Id || undefined,
+              player2Id: file.player2Id || undefined,
+              player1Name: file.player1Name || undefined,
+              player2Name: file.player2Name || undefined,
+              createdAt: file.createdAtUtc || effectiveTime || undefined,
+              completedAt: file.lastModifiedUtc || undefined,
+              serverIp: file.serverIp || undefined,
+              serverPort: file.serverPort ?? undefined,
+              hasLogFile: true,
+            },
+            ts: effectiveTime ? new Date(effectiveTime).getTime() : 0,
+            live: isLiveStatus(file.status || undefined),
+            origIndex: mine.length,
+            key,
+          });
         }
 
-        if (rankedRes.status === 'fulfilled' && Array.isArray(rankedRes.value.data)) {
-          setRankedMatches(rankedRes.value.data as PlayerRankedMatchHistoryItem[]);
-        } else {
-          setRankedMatches([]);
-        }
+        const anyTimestamp = mine.some((x) => x.ts > 0);
+        mine.sort((a, b) => {
+          if (a.live !== b.live) return a.live ? -1 : 1;
+          if (a.ts !== b.ts) return b.ts - a.ts;
+          // If backend returned oldest-first without timestamps, reverse order so newer records appear first
+          return anyTimestamp ? a.origIndex - b.origIndex : b.origIndex - a.origIndex;
+        });
+
+        setPlayerMatches(mine.map((x) => x.item));
       })
       .finally(() => {
         if (active) setLoadingMatches(false);
@@ -328,7 +437,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
     return () => {
       active = false;
     };
-  }, [player, fetchFullDetailsSnapshot, syncStatsFormFromDetails]);
+  }, [player, canInspectLogs, fetchFullDetailsSnapshot, syncStatsFormFromDetails]);
 
   const unitMap = useMemo(() => new Map(unitDefs.map((u) => [u.uId, u])), [unitDefs]);
   const weaponMap = useMemo(() => new Map(weaponDefs.map((w) => [w.weaponId, w])), [weaponDefs]);
@@ -1137,17 +1246,29 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                       }
                                     />
                                   )}
-                                  {canInspectLogs && (
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      label="Log"
-                                      onClick={() => {
-                                        onClose();
-                                        navigate(`/matches?matchId=${encodeURIComponent(rm.matchId)}`);
-                                      }}
-                                    />
-                                  )}
+                                  {canInspectLogs && (() => {
+                                    const rmKey = rm.matchId.trim().toLowerCase();
+                                    const rmHasLog = !logFilesLoaded || logFilesById.has(rmKey);
+                                    return rmHasLog ? (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        label="Log"
+                                        onClick={() => {
+                                          onClose();
+                                          navigate(`/matches?matchId=${encodeURIComponent(rm.matchId)}`);
+                                        }}
+                                      />
+                                    ) : (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        label="No Log"
+                                        isDisabled
+                                        tooltip="Server log file is no longer available on the current VPS (archived or legacy match)."
+                                      />
+                                    );
+                                  })()}
                                 </HStack>
                               </HStack>
                             );
@@ -1187,13 +1308,27 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                             const rankedDetail = rankedMatchMap.get(mId);
                             const opponentId =
                               m.player1Id === activeDetails.playerId ? m.player2Id : m.player1Id;
+                            const opponentNameFromMatch =
+                              m.player1Id === activeDetails.playerId ? m.player2Name : m.player1Name;
                             const opponentLabel = rankedDetail?.opponentName
                               ? rankedDetail.opponentName
-                              : !opponentId
-                                ? 'Unknown'
-                                : isAiOrVirtualPlayerId(opponentId)
-                                  ? 'AI Opponent'
-                                  : `#${opponentId.slice(-6).toUpperCase()}`;
+                              : opponentNameFromMatch
+                                ? opponentNameFromMatch
+                                : !opponentId
+                                  ? 'Unknown'
+                                  : isAiOrVirtualPlayerId(opponentId)
+                                    ? 'AI Opponent'
+                                    : `#${opponentId.slice(-6).toUpperCase()}`;
+                            const matchTimestamp =
+                              m.completedAt || m.createdAt || rankedDetail?.completedAt || '';
+                            const formattedTime = matchTimestamp
+                              ? formatLogDateTime(matchTimestamp).full
+                              : '';
+                            const mKey = mId.trim().toLowerCase();
+                            const hasServerLog =
+                              typeof m.hasLogFile === 'boolean'
+                                ? m.hasLogFile
+                                : !logFilesLoaded || logFilesById.has(mKey);
                             const statusStr = String(m.status || 'Completed');
                             const isWinner = rankedDetail
                               ? rankedDetail.isWinner
@@ -1221,6 +1356,11 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                   <Text type="supporting" size="xsm">
                                     vs {opponentLabel}
                                   </Text>
+                                  {formattedTime && (
+                                    <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                                      {formattedTime}
+                                    </Text>
+                                  )}
                                 </HStack>
                                 <HStack gap={1.5} vAlign="center" wrap="wrap">
                                   {rankedDetail?.isDraw ? (
@@ -1248,17 +1388,26 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                       }
                                     />
                                   )}
-                                  {canInspectLogs && (
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      label="Log"
-                                      onClick={() => {
-                                        onClose();
-                                        navigate(`/matches?matchId=${encodeURIComponent(mId)}`);
-                                      }}
-                                    />
-                                  )}
+                                  {canInspectLogs &&
+                                    (hasServerLog ? (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        label="Log"
+                                        onClick={() => {
+                                          onClose();
+                                          navigate(`/matches?matchId=${encodeURIComponent(mId)}`);
+                                        }}
+                                      />
+                                    ) : (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        label="No Log"
+                                        isDisabled
+                                        tooltip="Server log file is no longer available on the current VPS (archived or legacy match)."
+                                      />
+                                    ))}
                                 </HStack>
                               </HStack>
                             );
@@ -1691,6 +1840,15 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                         <VStack gap={1.5}>
                           {storyMatches.slice(0, 10).map((m, idx) => {
                             const mId = m.matchId || m.id || `story-${idx}`;
+                            const mKey = mId.trim().toLowerCase();
+                            const hasServerLog =
+                              typeof m.hasLogFile === 'boolean'
+                                ? m.hasLogFile
+                                : !logFilesLoaded || logFilesById.has(mKey);
+                            const storyTime = m.completedAt || m.createdAt || '';
+                            const formattedStoryTime = storyTime
+                              ? formatLogDateTime(storyTime).full
+                              : '';
                             return (
                               <HStack
                                 key={mId}
@@ -1700,25 +1858,39 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                 gap={2}
                                 className="rounded-md border border-[var(--color-border-subtle)] px-2.5 py-1.5"
                               >
-                                <HStack gap={2} vAlign="center">
+                                <HStack gap={2} vAlign="center" wrap="wrap">
                                   <Badge label="STORY" variant="yellow" />
                                   <Text type="code" size="xsm">
                                     #{mId.slice(0, 8)}
                                   </Text>
+                                  {formattedStoryTime && (
+                                    <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                                      {formattedStoryTime}
+                                    </Text>
+                                  )}
                                 </HStack>
                                 <HStack gap={1.5} vAlign="center">
                                   <Badge label={String(m.status || 'Completed')} variant="info" />
-                                  {canInspectLogs && (
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      label="Log"
-                                      onClick={() => {
-                                        onClose();
-                                        navigate(`/matches?matchId=${encodeURIComponent(mId)}`);
-                                      }}
-                                    />
-                                  )}
+                                  {canInspectLogs &&
+                                    (hasServerLog ? (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        label="Log"
+                                        onClick={() => {
+                                          onClose();
+                                          navigate(`/matches?matchId=${encodeURIComponent(mId)}`);
+                                        }}
+                                      />
+                                    ) : (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        label="No Log"
+                                        isDisabled
+                                        tooltip="Server log file is no longer available on the current VPS (archived or legacy match)."
+                                      />
+                                    ))}
                                 </HStack>
                               </HStack>
                             );

@@ -194,6 +194,9 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
   const [manualLoading, setManualLoading] = useState<boolean>(false);
   const [resolvedMatchId, setResolvedMatchId] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<
+    'log_file_unavailable' | 'match_not_found' | 'generic' | null
+  >(null);
   const [filterLevel, setFilterLevel] = useState<MatchLogLevel | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [autoRefresh, setAutoRefresh] = useState<boolean>(false);
@@ -428,18 +431,57 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
     };
   }, [externalLogFiles, canInspectLogs, applyInternalFiles]);
 
+  const resolveLogFetchError = useCallback(
+    (err: any, targetId: string) => {
+      if (err?.response?.status === 404) {
+        const data = err.response?.data;
+        const key = targetId.trim().toLowerCase();
+        const matchRec = matchesById.get(key);
+        const matchExists =
+          data?.reason === 'log_file_unavailable' ||
+          data?.matchExists === true ||
+          Boolean(matchRec);
+
+        if (matchExists) {
+          const hostIp = data?.serverIp || matchRec?.serverIp || '';
+          const hostPort = data?.serverPort ?? matchRec?.serverPort;
+          const hostText = hostIp
+            ? ` (server ${hostPort ? `${hostIp}:${hostPort}` : hostIp})`
+            : '';
+          return {
+            kind: 'log_file_unavailable' as const,
+            message: `Match "${targetId}" exists in match history${hostText}, but its server log file (${targetId}.log) is no longer available on the current VPS (likely from a previous server or cleaned up).`,
+          };
+        }
+
+        return {
+          kind: 'match_not_found' as const,
+          message: `No match or server log file found for Match ID "${targetId}".`,
+        };
+      }
+
+      return {
+        kind: 'generic' as const,
+        message: err?.message || 'Unable to connect to the game server.',
+      };
+    },
+    [matchesById],
+  );
+
   const loadLogs = useCallback(
     async (matchIdToLoad: string, silent = false) => {
       if (!matchIdToLoad || !canInspectLogs) return;
       if (!silent) {
         setManualLoading(true);
         setErrorMessage(null);
+        setErrorKind(null);
       }
 
       try {
         const data = await fetchMatchLogs(matchIdToLoad);
         setLogData(data);
         setErrorMessage(null);
+        setErrorKind(null);
         const hint = inferHintFromRawLog(data.rawText);
         if (hint) {
           const key = matchIdToLoad.trim().toLowerCase();
@@ -448,11 +490,9 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
       } catch (err: any) {
         if (!silent) {
           setLogData(null);
-          if (err.response?.status === 404) {
-            setErrorMessage(`No server log found for Match ID "${matchIdToLoad}".`);
-          } else {
-            setErrorMessage(err.message || 'Unable to connect to the game server.');
-          }
+          const resolved = resolveLogFetchError(err, matchIdToLoad);
+          setErrorKind(resolved.kind);
+          setErrorMessage(resolved.message);
         }
       } finally {
         setResolvedMatchId(matchIdToLoad);
@@ -461,7 +501,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
         }
       }
     },
-    [canInspectLogs],
+    [canInspectLogs, resolveLogFetchError],
   );
 
   useEffect(() => {
@@ -472,6 +512,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
         if (!active) return;
         setLogData(data);
         setErrorMessage(null);
+        setErrorKind(null);
         const hint = inferHintFromRawLog(data.rawText);
         if (hint) {
           const key = selectedMatchId.trim().toLowerCase();
@@ -481,11 +522,9 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
       .catch((err: any) => {
         if (!active) return;
         setLogData(null);
-        if (err.response?.status === 404) {
-          setErrorMessage(`No server log found for Match ID "${selectedMatchId}".`);
-        } else {
-          setErrorMessage(err.message || 'Unable to connect to the game server.');
-        }
+        const resolved = resolveLogFetchError(err, selectedMatchId);
+        setErrorKind(resolved.kind);
+        setErrorMessage(resolved.message);
       })
       .finally(() => {
         if (active) setResolvedMatchId(selectedMatchId);
@@ -493,7 +532,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
     return () => {
       active = false;
     };
-  }, [selectedMatchId, canInspectLogs]);
+  }, [selectedMatchId, canInspectLogs, resolveLogFetchError]);
 
   useEffect(() => {
     if (!autoRefresh || !selectedMatchId || !canInspectLogs) return;
@@ -885,7 +924,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
                     <HStack gap={1.5} vAlign="center">
                       <Icon icon={Terminal} size="xsm" color="accent" />
                       <Text type="code" size="xsm" color="secondary">
-                        logs/match_*.log
+                        logs/*.log
                       </Text>
                     </HStack>
                   ))}
@@ -999,11 +1038,50 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
 
         {canInspectLogs ? (
           <>
-            {errorMessage && (
-              <div className="shrink-0">
-                <Banner status="error" title="Server Response" description={errorMessage} />
-              </div>
-            )}
+            {errorMessage && (() => {
+              const relatedPlayerIds = new Set(
+                [selectedEntry?.player1Id, selectedEntry?.player2Id].filter(
+                  (id): id is string => Boolean(id && !isAiOrVirtualPlayerId(id)),
+                ),
+              );
+              const latestRelatedLog =
+                errorKind === 'log_file_unavailable' && relatedPlayerIds.size > 0
+                  ? enrichedEntries.find(
+                      (e) =>
+                        e.hasLogFile &&
+                        e.matchId.trim().toLowerCase() !== selectedMatchId.trim().toLowerCase() &&
+                        (relatedPlayerIds.has(e.player1Id) || relatedPlayerIds.has(e.player2Id)),
+                    )
+                  : undefined;
+
+              return (
+                <div className="shrink-0 flex flex-col gap-2">
+                  <Banner
+                    status={errorKind === 'log_file_unavailable' ? 'warning' : 'error'}
+                    title={
+                      errorKind === 'log_file_unavailable'
+                        ? 'Log File Unavailable on Current Server'
+                        : 'Server Response'
+                    }
+                    description={errorMessage}
+                  />
+                  {latestRelatedLog && (
+                    <HStack justify="between" vAlign="center" wrap="wrap" gap={2} className="px-1">
+                      <Text type="supporting" size="xsm">
+                        Latest available server log for this player: #{latestRelatedLog.matchId.slice(0, 8)} (
+                        {formatLogDateTime(latestRelatedLog.timestampIso).full})
+                      </Text>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        label={`Open Latest Log (#${latestRelatedLog.matchId.slice(0, 8)})`}
+                        onClick={() => handleSelectTarget(latestRelatedLog.matchId)}
+                      />
+                    </HStack>
+                  )}
+                </div>
+              );
+            })()}
 
             <LogTerminalView
               logData={logData}
