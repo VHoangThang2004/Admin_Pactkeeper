@@ -89,7 +89,7 @@ export const LogTerminalView: React.FC<LogTerminalViewProps> = ({
           </Text>
           <Text type="code" size="xsm" weight="semibold" color="accent">
             {selectedMatchId
-              ? logData?.logPath || `match_${selectedMatchId}.log`
+              ? logData?.logPath || `${selectedMatchId}.log`
               : 'No Match Selected'}
           </Text>
         </HStack>

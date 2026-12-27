@@ -91,7 +91,7 @@ export const fetchMatchLogs = async (matchId: string): Promise<MatchLogResponse>
 
   return {
     matchId: cleanId,
-    logPath: response.data?.logPath || response.data?.path || `match_${cleanId}.log`,
+    logPath: response.data?.logPath || response.data?.path || `${cleanId}.log`,
     source: 'live_server',
     lines,
     rawText: raw,
@@ -116,7 +116,11 @@ export const fetchRecentMatchesForLogs = async (): Promise<MatchHistoryItem[]> =
         player1Id: m.player1Id,
         player2Id: m.player2Id,
         createdAt: m.createdAt || m.startTime,
+        completedAt: m.completedAt,
         winnerPlayerId: m.winnerPlayerId,
+        serverIp: m.serverIp,
+        serverPort: m.serverPort,
+        hasLogFile: typeof m.hasLogFile === 'boolean' ? m.hasLogFile : undefined,
       }));
     }
   } catch (error) {

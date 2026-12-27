@@ -484,6 +484,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
   }, [metricsByTab, entityTab, thresholdFilter, searchQuery]);
 
   const cycleStatus = maintenanceStatus?.activeCycle?.status ?? 'IDLE';
+  const isMaintenanceActive = cycleStatus === 'MAINTENANCE_ACTIVE';
   const serverBadge: { label: string; variant: BadgeVariant } =
     cycleStatus === 'MAINTENANCE_ACTIVE'
       ? { label: 'In Maintenance', variant: 'error' }
@@ -806,7 +807,9 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                           <th className="px-3.5 py-2.5">Winrate</th>
                           <th className="px-3.5 py-2.5">Pickrate</th>
                           <th className="px-3.5 py-2.5">Avg DMG</th>
-                          <th className="px-3.5 py-2.5 text-right">Action</th>
+                          {isMaintenanceActive && (
+                            <th className="px-3.5 py-2.5 text-right">Action</th>
+                          )}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[var(--color-border-subtle)]">
@@ -855,29 +858,31 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                                   {row.avgDamage.toLocaleString(undefined, { maximumFractionDigits: 1 })}
                                 </Text>
                               </td>
-                              <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
-                                {row.entityType === 'skill' ? (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    label="Needs Build"
-                                    icon={<Icon icon={Wrench} />}
-                                    onClick={() => setActiveSection('release')}
-                                  />
-                                ) : canManageBalance ? (
-                                  <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    label="Adjust"
-                                    icon={<Icon icon={FileEdit} />}
-                                    onClick={() => setStagingMetric(row)}
-                                  />
-                                ) : (
-                                  <Text size="sm" color="secondary">
-                                    View only
-                                  </Text>
-                                )}
-                              </td>
+                              {isMaintenanceActive && (
+                                <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
+                                  {row.entityType === 'skill' ? (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      label="Needs Build"
+                                      icon={<Icon icon={Wrench} />}
+                                      onClick={() => setActiveSection('release')}
+                                    />
+                                  ) : canManageBalance ? (
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      label="Config"
+                                      icon={<Icon icon={FileEdit} />}
+                                      onClick={() => setStagingMetric(row)}
+                                    />
+                                  ) : (
+                                    <Text size="sm" color="secondary">
+                                      View only
+                                    </Text>
+                                  )}
+                                </td>
+                              )}
                             </tr>
                           );
                         })}
@@ -913,6 +918,7 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
               maintenanceStatus={maintenanceStatus}
               canManageBalance={canManageBalance}
               onRefreshAll={handleRefreshAll}
+              onConfigBalanceStats={() => setActiveSection('stats')}
               onOpenGameContent={() => navigate('/content')}
               onOpenPendingChanges={() => setPendingDialogOpen(true)}
             />
