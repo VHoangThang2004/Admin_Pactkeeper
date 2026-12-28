@@ -178,6 +178,44 @@ const DATE_INPUT_STYLE: React.CSSProperties = {
   color: 'var(--color-text-primary)',
 };
 
+function formatLoginHistoryDetails(row: LoginHistoryEntry): string {
+  const raw = (row.reason || '').trim();
+  const lower = raw.toLowerCase();
+
+  if (lower === 'account not found') {
+    return 'Sign-in failed — username not found (possible typo or non-existent account)';
+  }
+  if (lower === 'invalid passcode' || lower === 'invalid password') {
+    return 'Sign-in failed — incorrect password';
+  }
+  if (lower === 'account is banned') {
+    return 'Sign-in blocked — account is banned';
+  }
+  if (lower.startsWith('account status is ')) {
+    const statusLabel = raw.slice('account status is '.length).trim();
+    return `Sign-in blocked — account is ${statusLabel.toLowerCase()}`;
+  }
+  if (lower === 'authenticated via post /api/auth/login') {
+    return 'Signed in successfully';
+  }
+  if (lower === 'signed out via post /api/auth/logout') {
+    return 'Signed out';
+  }
+  if (row.status === 'DENIED_PLAYER') {
+    return raw || 'Sign-in denied — player accounts cannot access the Admin Portal';
+  }
+  if (row.status === 'SESSION_EXPIRED') {
+    return raw || 'Session expired — re-authentication required';
+  }
+  if (row.status === 'FAILED') {
+    return raw ? `Sign-in failed — ${raw}` : 'Sign-in failed';
+  }
+  if (row.status === 'LOGOUT') {
+    return raw || 'Signed out';
+  }
+  return raw || 'Signed in successfully';
+}
+
 function formatDateTime(value?: string): string {
   if (!value) return '—';
   const parsed = new Date(value);
@@ -320,7 +358,14 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
       });
       setRoles(nextRoles);
       setAuditLogs(auditsRes.items);
-      setLoginHistory(loginsRes.items);
+      // Exclude internal machine "Server" accounts (e.g. gameserver) from Login History
+      setLoginHistory(
+        loginsRes.items.filter(
+          (entry) =>
+            String(entry.resolvedRole || '').trim().toLowerCase() !== 'server' &&
+            String(entry.attemptedRole || '').trim().toLowerCase() !== 'server'
+        )
+      );
 
       setSelectedRoleId((prevId) => {
         const matched = nextRoles.find((r) => r.id === prevId) || nextRoles[0];
@@ -432,7 +477,8 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
         return (
           entry.username.toLowerCase().includes(q) ||
           (entry.resolvedRole && entry.resolvedRole.toLowerCase().includes(q)) ||
-          (entry.reason && entry.reason.toLowerCase().includes(q))
+          (entry.reason && entry.reason.toLowerCase().includes(q)) ||
+          formatLoginHistoryDetails(entry).toLowerCase().includes(q)
         );
       })
       .map((entry) => ({ ...entry }));
@@ -966,7 +1012,11 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
               {row.username}
             </Text>
             <Text type="supporting" size="xsm" color="secondary">
-              {row.resolvedRole || row.attemptedRole || 'Unknown'}
+              {row.resolvedRole ||
+                row.attemptedRole ||
+                (row.reason?.trim().toLowerCase() === 'account not found'
+                  ? 'Unregistered'
+                  : 'Unknown')}
             </Text>
           </VStack>
         ),
@@ -986,7 +1036,7 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
         renderCell: (row) => (
           <VStack gap={0.5}>
             <Text size="sm" color="primary">
-              {row.reason || 'Portal login'}
+              {formatLoginHistoryDetails(row)}
             </Text>
             {row.ipAddress && (
               <Text type="code" size="xsm" color="secondary">

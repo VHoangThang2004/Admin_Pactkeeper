@@ -652,6 +652,11 @@ export async function fetchLoginHistory(): Promise<ApiCollectionResult<LoginHist
         reason: typeof raw.reason === 'string' ? raw.reason : undefined,
         source: 'BACKEND_API' as const,
       }))
+      .filter(
+        (entry) =>
+          String(entry.resolvedRole || '').trim().toLowerCase() !== 'server' &&
+          String(entry.attemptedRole || '').trim().toLowerCase() !== 'server'
+      )
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
     return { items: serverItems, backendConnected: true, statusCode: res.status };
