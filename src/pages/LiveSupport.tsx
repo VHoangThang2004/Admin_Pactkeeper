@@ -352,7 +352,7 @@ export const LiveSupport: React.FC = () => {
 
   const loadSupportQueueData = useCallback(async () => {
     const [supportRes, matchRes] = await Promise.allSettled([
-      adminClient.get('/support/admin/players'),
+      adminClient.get('/support/admin/players', { params: { _t: Date.now() } }),
       adminClient.get('/Match/history'),
     ]);
 
@@ -423,7 +423,9 @@ export const LiveSupport: React.FC = () => {
   );
 
   const loadSupportTicketsData = useCallback(async () => {
-    const res = await adminClient.get<SupportTicketDto[]>('/support/tickets/admin');
+    const res = await adminClient.get<SupportTicketDto[]>('/support/tickets/admin', {
+      params: { _t: Date.now() },
+    });
     return Array.isArray(res.data) ? res.data : [];
   }, []);
 
@@ -481,23 +483,79 @@ export const LiveSupport: React.FC = () => {
   useEffect(() => {
     if (!selectedPlayerId) return;
     let active = true;
-    adminClient
-      .get(`/support/admin/chat/${selectedPlayerId}`)
-      .then((res) => {
-        if (!active) return;
-        setMessages(Array.isArray(res.data) ? res.data : []);
-        setSendError(null);
-      })
-      .catch(() => {
-        if (active) setMessages([]);
-      });
+
+    const syncSelectedChat = (isInitial: boolean) => {
+      adminClient
+        .get<SupportMessageDto[]>(`/support/admin/chat/${selectedPlayerId}`, {
+          params: { _t: Date.now() },
+        })
+        .then((res) => {
+          if (!active) return;
+          const next = Array.isArray(res.data) ? res.data : [];
+          setMessages((prev) => {
+            if (
+              !isInitial &&
+              prev.length === next.length &&
+              prev[prev.length - 1]?.id === next[next.length - 1]?.id
+            ) {
+              return prev;
+            }
+            return next;
+          });
+          if (isInitial) setSendError(null);
+        })
+        .catch(() => {
+          if (active && isInitial) setMessages([]);
+        });
+    };
+
+    syncSelectedChat(true);
+
+    const interval = window.setInterval(() => {
+      if (active && document.visibilityState === 'visible') {
+        syncSelectedChat(false);
+      }
+    }, 2000);
+
+    const handleVisibility = () => {
+      if (active && document.visibilityState === 'visible') {
+        syncSelectedChat(false);
+      }
+    };
+
+    window.addEventListener('focus', handleVisibility);
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
       active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', handleVisibility);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [selectedPlayerId]);
 
   useEffect(() => {
-    // Vercel Rewrites do not proxy WebSocket upgrades; use SSE/LongPolling on relative prod URLs
+    let active = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const syncQueueAndTickets = () => {
+      if (!active) return;
+      loadSupportQueueData()
+        .then((res) => {
+          if (active) applySupportQueue(res);
+        })
+        .catch(() => {});
+      loadSupportTicketsData()
+        .then((items) => {
+          if (active) {
+            setTickets(items);
+            setTicketsError(null);
+          }
+        })
+        .catch(() => {});
+    };
+
+    // Vercel Rewrites do not proxy WebSocket upgrades and buffer SSE; use LongPolling on proxied prod URLs
     const useProxySafeTransports = !import.meta.env.DEV;
 
     const connection = new signalR.HubConnectionBuilder()
@@ -505,36 +563,66 @@ export const LiveSupport: React.FC = () => {
         accessTokenFactory: () => sessionStorage.getItem('adminToken') || '',
         ...(useProxySafeTransports
           ? {
-              transport:
-                signalR.HttpTransportType.ServerSentEvents |
-                signalR.HttpTransportType.LongPolling,
+              transport: signalR.HttpTransportType.LongPolling,
             }
           : {}),
       })
-      .withAutomaticReconnect()
+      .withAutomaticReconnect([0, 1000, 2000, 5000, 10000])
       .configureLogging(signalR.LogLevel.Warning)
       .build();
 
-    connection
-      .start()
-      .then(() => setIsConnected(true))
-      .catch(() => setIsConnected(false));
+    const startWithRetry = () => {
+      if (!active) return;
+      if (connection.state !== signalR.HubConnectionState.Disconnected) return;
+      connection
+        .start()
+        .then(() => {
+          if (!active) return;
+          setIsConnected(true);
+          syncQueueAndTickets();
+        })
+        .catch(() => {
+          if (!active) return;
+          setIsConnected(false);
+          retryTimer = setTimeout(startWithRetry, 8000);
+        });
+    };
 
-    connection.onreconnecting(() => setIsConnected(false));
-    connection.onreconnected(() => setIsConnected(true));
-    connection.onclose(() => setIsConnected(false));
+    startWithRetry();
+
+    connection.onreconnecting(() => {
+      if (active) setIsConnected(false);
+    });
+    connection.onreconnected(() => {
+      if (!active) return;
+      setIsConnected(true);
+      syncQueueAndTickets();
+    });
+    connection.onclose(() => {
+      if (!active) return;
+      setIsConnected(false);
+      retryTimer = setTimeout(startWithRetry, 8000);
+    });
 
     connection.on('ReceiveMessage', (senderPlayerId: string, messageData: SupportMessageDto) => {
+      if (!active) return;
       if (senderPlayerId === selectedPlayerIdRef.current) {
-        setMessages((prev) => [...prev, messageData]);
+        setMessages((prev) => {
+          if (messageData?.id && prev.some((m) => m.id === messageData.id)) {
+            return prev;
+          }
+          return [...prev, messageData];
+        });
       }
       loadSupportQueueData()
-        .then(applySupportQueue)
+        .then((res) => {
+          if (active) applySupportQueue(res);
+        })
         .catch(() => {});
     });
 
     connection.on('TicketUpdated', (updatedTicket: SupportTicketDto) => {
-      if (!updatedTicket?.id) return;
+      if (!active || !updatedTicket?.id) return;
       setTickets((prev) => {
         const exists = prev.some((t) => t.id === updatedTicket.id);
         const next = exists
@@ -546,10 +634,31 @@ export const LiveSupport: React.FC = () => {
       });
     });
 
-    return () => {
-      connection.stop();
+    // Resilient background sync for queue & tickets (guarantees live updates even if SignalR is blocked)
+    const queuePollInterval = window.setInterval(() => {
+      if (active && document.visibilityState === 'visible') {
+        syncQueueAndTickets();
+      }
+    }, 3000);
+
+    const handleVisibility = () => {
+      if (active && document.visibilityState === 'visible') {
+        syncQueueAndTickets();
+      }
     };
-  }, [loadSupportQueueData, applySupportQueue]);
+
+    window.addEventListener('focus', handleVisibility);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      window.clearInterval(queuePollInterval);
+      window.removeEventListener('focus', handleVisibility);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      void connection.stop();
+    };
+  }, [loadSupportQueueData, applySupportQueue, loadSupportTicketsData]);
 
   const uploadAttachmentFile = async (file: File) => {
     const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
