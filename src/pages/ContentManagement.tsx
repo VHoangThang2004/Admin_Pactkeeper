@@ -1304,15 +1304,9 @@ export const ContentManagement: React.FC = () => {
         header: 'Hero Name',
         width: proportional(1.5, { minWidth: 180 }),
         renderCell: (u) => (
-          <HStack gap={2} vAlign="center">
-            <Badge
-              variant="yellow"
-              label={(u.unitName || u.name || 'HR').slice(0, 2).toUpperCase()}
-            />
-            <Text weight="semibold" color="primary">
-              {u.unitName || u.name || `Unit #${u.uId}`}
-            </Text>
-          </HStack>
+          <Text weight="semibold" color="primary">
+            {u.unitName || u.name || `Unit #${u.uId}`}
+          </Text>
         ),
       },
       {
