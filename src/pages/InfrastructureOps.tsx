@@ -60,16 +60,6 @@ const formatHealthMb = (mb: number | null | undefined): string => {
   return `${mb.toFixed(mb < 100 ? 1 : 0)} MB`;
 };
 
-const formatHealthUptime = (seconds: number | null | undefined): string => {
-  if (seconds == null || Number.isNaN(seconds) || seconds < 0) return 'Unavailable';
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  if (days > 0) return `${days}d ${hours}h ${mins}m`;
-  if (hours > 0) return `${hours}h ${mins}m`;
-  return `${mins}m`;
-};
-
 export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
   role = 'Admin',
   permissions,
@@ -462,10 +452,6 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
                           }
                           variant={apiHealth.status5xxCount > 0 ? 'error' : 'success'}
                         />
-                        <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
-                          Avg {apiHealth.avgLatencyMs.toFixed(1)} ms • Peak{' '}
-                          {apiHealth.p95LatencyMs.toFixed(1)} ms
-                        </Text>
                       </HStack>
                     )}
                   </HStack>
@@ -510,12 +496,6 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
                               }
                             />
                           )}
-                          <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
-                            {serverHealth.host.cpuCores} vCPU • Load{' '}
-                            {serverHealth.host.loadAverage1m != null
-                              ? serverHealth.host.loadAverage1m.toFixed(2)
-                              : '—'}
-                          </Text>
                         </VStack>
                       </Card>
 
@@ -548,9 +528,6 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
                               }
                             />
                           )}
-                          <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
-                            Uptime: {formatHealthUptime(serverHealth.host.uptimeSeconds)}
-                          </Text>
                         </VStack>
                       </Card>
 
