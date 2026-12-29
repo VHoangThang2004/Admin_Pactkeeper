@@ -8,6 +8,7 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  Eye,
   Headphones,
   Inbox,
   MessageSquare,
@@ -36,6 +37,7 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { adminClient } from '../api/adminClient';
 import { ConsolePage } from '../components/ConsolePage';
+import { OrderDetailModal } from '../components/OrderDetailModal';
 import { SupportTicketsPanel } from '../components/SupportTicketsPanel';
 import { ImageLightboxModal } from '../components/ui/ImageLightboxModal';
 import {
@@ -43,13 +45,17 @@ import {
   SupportQueueSkeleton,
 } from '../components/ui/LoadingState';
 import { useRealtimePresence } from '../hooks/useRealtimePresence';
+import { recordAuditEvent } from '../services/adminSecurityService';
 import type {
   ActiveChatPlayerDto,
+  AdminPermissionKey,
+  CounselRole,
   PurchaseOrder,
   SupportMessageDto,
   SupportTicketDto,
   TopUpPackDto,
 } from '../types';
+import { hasPermission } from '../utils/permissions';
 import { getPlayerPresence } from '../utils/presence';
 import { getPresenceBadgeVariant } from '../utils/presenceAstryx';
 
@@ -165,7 +171,18 @@ const QUICK_TRIAGE_REPLIES = [
  * Player Support Desk & Live Chat Room (Screen 45 & 46).
  * Preserves SignalR /hubs/support real-time updates, HTTP endpoints, and battle inspection deep links.
  */
-export const LiveSupport: React.FC = () => {
+interface LiveSupportProps {
+  role?: CounselRole;
+  permissions?: AdminPermissionKey[];
+}
+
+export const LiveSupport: React.FC<LiveSupportProps> = ({
+  role = 'Admin',
+  permissions,
+}) => {
+  const canManagePayments = hasPermission(role, 'payments.manage', permissions);
+  const canViewPayments = hasPermission(role, 'payments.view', permissions);
+  const canViewPlayers = hasPermission(role, 'players.view', permissions);
   const navigate = useNavigate();
   const [workspaceTab, setWorkspaceTab] = useState<'CHAT' | 'TICKETS'>('CHAT');
   const [tickets, setTickets] = useState<SupportTicketDto[]>([]);
@@ -182,6 +199,11 @@ export const LiveSupport: React.FC = () => {
     open: boolean;
   } | null>(null);
   const [syncingOrderCode, setSyncingOrderCode] = useState<number | null>(null);
+  const [inspectingOrderCode, setInspectingOrderCode] = useState<string | null>(null);
+  const [inspectingOrderLoading, setInspectingOrderLoading] = useState<boolean>(false);
+  const [orderModalActionLoading, setOrderModalActionLoading] = useState<'sync' | 'cancel' | null>(
+    null,
+  );
   const [orderSyncNotice, setOrderSyncNotice] = useState<{
     playerId: string;
     type: 'success' | 'error';
@@ -355,6 +377,89 @@ export const LiveSupport: React.FC = () => {
     },
     [syncingOrderCode, selectedPlayerId, loadSupportOrdersContext],
   );
+
+  const handleOpenOrderModal = useCallback(
+    (code: string | number) => {
+      const normalized = String(code).trim();
+      if (!normalized) return;
+      setInspectingOrderCode(normalized);
+      if (!ordersByCode.has(normalized)) {
+        setInspectingOrderLoading(true);
+        void loadSupportOrdersContext().finally(() => {
+          setInspectingOrderLoading(false);
+        });
+      }
+    },
+    [ordersByCode, loadSupportOrdersContext],
+  );
+
+  const handleSyncOrderFromModal = useCallback(
+    async (order: PurchaseOrder) => {
+      if (!canManagePayments || orderModalActionLoading !== null) return;
+      setOrderModalActionLoading('sync');
+      try {
+        const res = await adminClient.post(`/Payment/sync/${order.orderCode}`);
+        await loadSupportOrdersContext();
+        const nextStatus = res.data?.status ? ` (${res.data.status})` : '';
+        setOrderSyncNotice({
+          playerId: selectedPlayerId,
+          type: 'success',
+          text:
+            res.data?.message ||
+            `Synced Order #${order.orderCode} with PayOS${nextStatus}.`,
+        });
+      } catch {
+        setOrderSyncNotice({
+          playerId: selectedPlayerId,
+          type: 'error',
+          text: `Failed to sync Order #${order.orderCode} with PayOS.`,
+        });
+      } finally {
+        setOrderModalActionLoading(null);
+      }
+    },
+    [canManagePayments, orderModalActionLoading, selectedPlayerId, loadSupportOrdersContext],
+  );
+
+  const handleCancelOrderFromModal = useCallback(
+    async (order: PurchaseOrder) => {
+      if (!canManagePayments || orderModalActionLoading !== null) return;
+      setOrderModalActionLoading('cancel');
+      try {
+        const res = await adminClient.post(`/Payment/cancel-order/${order.orderCode}`);
+        void recordAuditEvent({
+          action: 'PAYOS_ORDER_CANCELLED',
+          category: 'PAYMENT',
+          severity: 'HIGH',
+          targetType: 'PurchaseOrder',
+          targetId: String(order.orderCode),
+          targetLabel: `Order #${order.orderCode}`,
+          beforeState: { status: order.status },
+          afterState: { status: 'CANCELLED' },
+        });
+        await loadSupportOrdersContext();
+        setOrderSyncNotice({
+          playerId: selectedPlayerId,
+          type: 'success',
+          text: res.data?.message || `Cancelled pending Order #${order.orderCode}.`,
+        });
+      } catch {
+        setOrderSyncNotice({
+          playerId: selectedPlayerId,
+          type: 'error',
+          text: `Failed to cancel pending Order #${order.orderCode}.`,
+        });
+      } finally {
+        setOrderModalActionLoading(null);
+      }
+    },
+    [canManagePayments, orderModalActionLoading, selectedPlayerId, loadSupportOrdersContext],
+  );
+
+  const inspectingOrder = inspectingOrderCode
+    ? ordersByCode.get(inspectingOrderCode) ?? null
+    : null;
+  const inspectingPack = inspectingOrder ? packMap.get(inspectingOrder.packId) : undefined;
 
   const loadSupportQueueData = useCallback(async () => {
     const [supportRes, matchRes] = await Promise.allSettled([
@@ -1302,13 +1407,11 @@ export const LiveSupport: React.FC = () => {
                                 )}
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    navigate(`/payments?orderCode=${order.orderCode}`)
-                                  }
+                                  onClick={() => handleOpenOrderModal(order.orderCode)}
                                   className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
-                                  title="Open in Payment Management"
+                                  title="View order receipt & verification"
                                 >
-                                  <ExternalLink size={11} />
+                                  <Eye size={11} />
                                   <span>Inspect</span>
                                 </button>
                               </div>
@@ -1463,13 +1566,11 @@ export const LiveSupport: React.FC = () => {
                                         )}
                                         <button
                                           type="button"
-                                          onClick={() =>
-                                            navigate(`/payments?orderCode=${code}`)
-                                          }
+                                          onClick={() => handleOpenOrderModal(code)}
                                           className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
                                         >
-                                          <ExternalLink size={11} />
-                                          <span>Open in Payments</span>
+                                          <Eye size={11} />
+                                          <span>View Order</span>
                                         </button>
                                       </div>
                                     </div>
@@ -1627,6 +1728,36 @@ export const LiveSupport: React.FC = () => {
         </Card>
       </div>
       )}
+
+      <OrderDetailModal
+        isOpen={Boolean(inspectingOrderCode)}
+        order={inspectingOrder}
+        fallbackOrderCode={inspectingOrderCode}
+        loading={inspectingOrderLoading}
+        pack={inspectingPack}
+        playerName={
+          inspectingOrder?.playerId === selectedPlayerId
+            ? activePlayerRealName
+            : undefined
+        }
+        canManagePayments={canManagePayments}
+        canViewPlayers={canViewPlayers}
+        actionLoading={orderModalActionLoading}
+        onClose={() => {
+          setInspectingOrderCode(null);
+          setInspectingOrderLoading(false);
+        }}
+        onSyncOrder={(order) => void handleSyncOrderFromModal(order)}
+        onCancelOrder={(order) => void handleCancelOrderFromModal(order)}
+        onInspectPlayer={(playerId) =>
+          navigate(`/players?search=${encodeURIComponent(playerId)}`)
+        }
+        onOpenInPayments={
+          canViewPayments
+            ? (code) => navigate(`/payments?orderCode=${encodeURIComponent(String(code))}`)
+            : undefined
+        }
+      />
 
       <ImageLightboxModal
         src={zoomImageUrl}
