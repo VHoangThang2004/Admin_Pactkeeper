@@ -132,15 +132,21 @@ jobs:
             echo "::error::Failed to capture Vercel deployment URL."
             exit 1
           fi
+          ALIAS_URL=$(vercel inspect "$DEPLOY_URL" 2>&1 | awk '/Aliases/{flag=1; next} /Builds/{flag=0} flag && /https:\/\//{for(i=1;i<=NF;i++) if($i ~ /^https:\/\//) {print $i; exit}}' | tr -d '\r')
           echo "url=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
+          echo "alias=$ALIAS_URL" >> "$GITHUB_OUTPUT"
           echo "Deployed to: $DEPLOY_URL"
+          if [ -n "$ALIAS_URL" ]; then
+            echo "Production Alias: $ALIAS_URL"
+          fi
 
       - name: 10. Post-Deploy Smoke Check (SPA & Routing)
         env:
           DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+          ALIAS_URL: ${{ steps.deploy.outputs.alias }}
           PROD_PUBLIC_URL: ${{ secrets.PROD_PUBLIC_URL }}
         run: |
-          TARGET_URL="${PROD_PUBLIC_URL:-$DEPLOY_URL}"
+          TARGET_URL="${PROD_PUBLIC_URL:-${ALIAS_URL:-$DEPLOY_URL}}"
           TARGET_URL="${TARGET_URL%/}"
           echo "Running post-deploy smoke checks against: $TARGET_URL"
 
@@ -172,6 +178,7 @@ jobs:
         if: always()
         env:
           DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+          ALIAS_URL: ${{ steps.deploy.outputs.alias }}
           PROD_PUBLIC_URL: ${{ secrets.PROD_PUBLIC_URL }}
         run: |
           {
@@ -180,10 +187,8 @@ jobs:
             echo "- **Status:** ${{ job.status }}"
             echo "- **Branch:** \`${{ github.ref_name }}\`"
             echo "- **Commit:** \`${{ github.sha }}\`"
+            echo "- **Production URL:** ${PROD_PUBLIC_URL:-${ALIAS_URL:-N/A}}"
             echo "- **Deployment URL:** ${DEPLOY_URL:-N/A}"
-            if [ -n "$PROD_PUBLIC_URL" ]; then
-              echo "- **Production Domain:** $PROD_PUBLIC_URL"
-            fi
             echo ""
             echo "#### Quick Rollback"
             echo "\`\`\`bash"
