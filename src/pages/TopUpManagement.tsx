@@ -37,6 +37,7 @@ import type {
   WeaponDefinition,
 } from '../types';
 import { hasPermission } from '../utils/permissions';
+import { CardGridLoadingSkeleton } from '../components/ui/LoadingState';
 
 type PackCategoryFilter = 'all' | 'gems' | 'bundles';
 
@@ -416,12 +417,10 @@ export const TopUpManagement: React.FC<TopUpManagementProps> = ({
       }
     >
       <Card padding={4}>
-          {loading ? (
-            <EmptyState
-              isCompact
-              icon={<Package size={24} />}
-              title="Loading Top-Up Packs..."
-              description="Fetching top-up crystal denominations and bundle packages."
+          {loading && packs.length === 0 ? (
+            <CardGridLoadingSkeleton
+              cards={6}
+              label="Loading Top-Up Packs and bundle denominations..."
             />
           ) : filteredPacks.length === 0 ? (
             <EmptyState

@@ -354,7 +354,7 @@ export const App: React.FC = () => {
               path="/support"
               element={
                 canAccess('support.chat') ? (
-                  <LiveSupport />
+                  <LiveSupport role={role} permissions={effectivePermissions} />
                 ) : (
                   <Navigate to={fallbackPath} replace />
                 )

@@ -56,6 +56,7 @@ import type {
   ServerState,
 } from '../types';
 import { hasPermission } from '../utils/permissions';
+import { TableLoadingSkeleton } from '../components/ui/LoadingState';
 import {
   getPresenceBadgeVariant,
   getPresenceDisplayLabel,
@@ -543,7 +544,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </HStack>
         </HStack>
 
-        {validTrackedPlayers.length === 0 ? (
+        {loading && validTrackedPlayers.length === 0 ? (
+          <TableLoadingSkeleton rows={6} label="Loading live player presence..." />
+        ) : validTrackedPlayers.length === 0 ? (
           <EmptyState
             icon={<Icon icon={Users} size="lg" color="accent" />}
             title="No active players online"

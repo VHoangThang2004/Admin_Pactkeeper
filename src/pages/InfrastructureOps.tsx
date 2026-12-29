@@ -45,6 +45,7 @@ import type {
   ServerState,
 } from '../types';
 import { hasPermission } from '../utils/permissions';
+import { CardGridLoadingSkeleton } from '../components/ui/LoadingState';
 
 interface InfrastructureOpsProps {
   role?: CounselRole;
@@ -463,9 +464,12 @@ export const InfrastructureOps: React.FC<InfrastructureOpsProps> = ({
                       description={healthError}
                     />
                   ) : !serverHealth ? (
-                    <Text type="supporting" size="sm" color="secondary">
-                      Loading server CPU/RAM, database latency, and service metrics...
-                    </Text>
+                    <CardGridLoadingSkeleton
+                      cards={4}
+                      columnsClassName="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+                      cardHeightClassName="h-28"
+                      label="Loading server CPU/RAM, database, and service metrics..."
+                    />
                   ) : (
                     <Grid columns={{ minWidth: 195, max: 4 }} gap={3}>
                       <Card variant="muted" padding={3}>

@@ -41,6 +41,7 @@ import {
 } from '../services/gameEventService';
 import type { AdminEventConfigDto, AdminPermissionKey, CounselRole } from '../types';
 import { hasPermission } from '../utils/permissions';
+import { CardGridLoadingSkeleton } from '../components/ui/LoadingState';
 
 interface EventManagementProps {
   role: CounselRole | string;
@@ -650,11 +651,11 @@ export const EventManagement: React.FC<EventManagementProps> = ({ role, permissi
         <KpiSummaryStrip items={kpiStats} />
 
         {loading && events.length === 0 ? (
-          <Card variant="default" padding={6}>
-            <Text type="supporting" size="sm" color="secondary">
-              Loading live events...
-            </Text>
-          </Card>
+          <CardGridLoadingSkeleton
+            cards={4}
+            columnsClassName="grid-cols-1 md:grid-cols-2"
+            label="Loading live events..."
+          />
         ) : events.length === 0 ? (
           <Card variant="default" padding={6}>
             <EmptyState

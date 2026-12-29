@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpDown,
@@ -16,10 +16,7 @@ import {
   Receipt,
   RefreshCw,
   Search,
-  ShieldAlert,
-  ShieldCheck,
   TrendingUp,
-  UserCheck,
   XCircle,
 } from 'lucide-react';
 import {
@@ -37,20 +34,20 @@ import { Badge, type BadgeVariant } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector, type SelectorOptionData } from '@astryxdesign/core/Selector';
-import { HStack, StackItem, VStack } from '@astryxdesign/core/Stack';
+import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Table, pixel, proportional, type TableColumn } from '@astryxdesign/core/Table';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { adminClient } from '../api/adminClient';
 import { ConsolePage } from '../components/ConsolePage';
+import { OrderDetailModal } from '../components/OrderDetailModal';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { recordAuditEvent } from '../services/adminSecurityService';
 import type {
@@ -60,6 +57,10 @@ import type {
   TopUpPackDto,
 } from '../types';
 import { hasPermission } from '../utils/permissions';
+import {
+  InlineLoadingState,
+  TableLoadingSkeleton,
+} from '../components/ui/LoadingState';
 
 type OrderStatusFilter = 'ALL' | 'PAID' | 'PENDING' | 'CANCELLED';
 type DateRangePreset = 'ALL' | '7D' | '30D' | 'CUSTOM';
@@ -288,7 +289,6 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const deepLinkOrderCode = searchParams.get('orderCode')?.trim() || '';
-  const handledDeepLinkRef = useRef<string | null>(null);
   const { mode } = useThemeMode();
   const isDark = mode === 'dark';
 
@@ -329,14 +329,6 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
         setOrders(res.orders);
         setPlayerNames(res.playerNames);
         setAnchorMs(res.fetchedAt);
-        if (deepLinkOrderCode && handledDeepLinkRef.current !== deepLinkOrderCode) {
-          const cleanCode = deepLinkOrderCode.replace(/^(order\s*#|đơn\s*#|txn-|#)/i, '').trim();
-          const matched = res.orders.find((o) => String(o.orderCode) === cleanCode);
-          if (matched) {
-            handledDeepLinkRef.current = deepLinkOrderCode;
-            setSelectedOrder(matched);
-          }
-        }
         setSyncError(
           res.failedSources.length > 0
             ? `Partial API response: could not load ${res.failedSources.join(' and ')}.`
@@ -354,7 +346,7 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
     return () => {
       active = false;
     };
-  }, [deepLinkOrderCode]);
+  }, []);
 
   const showNotice = (text: string, status: 'success' | 'error' = 'success') => {
     setNotice({ text, status });
@@ -791,9 +783,6 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
   ];
 
   const selectedPack = selectedOrder ? resolvePack(selectedOrder.packId) : undefined;
-  const selectedSig = selectedOrder
-    ? selectedOrder.webhookSignature || selectedOrder.signature || ''
-    : '';
 
   const recentOrdersPreview = useMemo(() => filteredOrders.slice(0, 5), [filteredOrders]);
 
@@ -1119,7 +1108,13 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
                 </SegmentedControl>
               </HStack>
 
-              {(chartView === 'daily' ? dailyChartData : packChartData).length === 0 ? (
+              {loading && orders.length === 0 ? (
+                <InlineLoadingState
+                  className="h-64"
+                  label="Loading PayOS Revenue Series..."
+                  description="Synchronizing settlement records and pack analytics."
+                />
+              ) : (chartView === 'daily' ? dailyChartData : packChartData).length === 0 ? (
                 <EmptyState
                   isCompact
                   icon={<BarChart3 size={24} />}
@@ -1217,22 +1212,26 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
               </HStack>
 
               <div className="pk-table-scroll rounded-lg border border-[var(--color-border-subtle)]">
+              {loading && orders.length === 0 ? (
+                <TableLoadingSkeleton rows={5} label="Synchronizing recent PayOS orders..." />
+              ) : (
                 <div className="min-w-[1200px]">
                   <Table
                     columns={orderColumns}
-                    data={loading ? [] : (recentOrdersPreview as OrderTableRow[])}
+                    data={recentOrdersPreview as OrderTableRow[]}
                     idKey="id"
                     density="compact"
                     emptyState={
                       <EmptyState
                         isCompact
                         icon={<Receipt size={24} />}
-                        title={loading ? 'Synchronizing PayOS...' : 'No Recent PayOS Orders'}
+                        title="No Recent PayOS Orders"
                         description="No transactions matched the active timeframe."
                       />
                     }
                   />
                 </div>
+              )}
               </div>
             </VStack>
           </Card>
@@ -1243,29 +1242,31 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
       {activeTab === 'ledger' && (
         <div key="payment-tab-ledger" className="pk-tab-panel">
           <Card padding={0} className="overflow-hidden">
-            <div className="pk-scrollable-panel pk-sticky-table">
-              <div className="min-w-[1200px]">
-                <Table
-                  columns={orderColumns}
-                  data={loading ? [] : (displayedOrders as OrderTableRow[])}
-                  idKey="id"
-                  density="balanced"
-                  aria-label="PayOS Transaction Ledger"
-                  emptyState={
-                    <EmptyState
-                      isCompact
-                      icon={<Receipt size={24} />}
-                      title={loading ? 'Synchronizing PayOS Transactions...' : 'No PayOS Orders Match Filters'}
-                      description={
-                        loading
-                          ? 'Fetching latest settlement receipts and player mappings.'
-                          : 'Try clearing the search query or widening the date range.'
-                      }
-                    />
-                  }
-                />
+            {loading && orders.length === 0 ? (
+              <div className="p-4">
+                <TableLoadingSkeleton rows={8} label="Synchronizing PayOS Transaction Ledger..." />
               </div>
-            </div>
+            ) : (
+              <div className="pk-scrollable-panel pk-sticky-table">
+                <div className="min-w-[1200px]">
+                  <Table
+                    columns={orderColumns}
+                    data={displayedOrders as OrderTableRow[]}
+                    idKey="id"
+                    density="balanced"
+                    aria-label="PayOS Transaction Ledger"
+                    emptyState={
+                      <EmptyState
+                        isCompact
+                        icon={<Receipt size={24} />}
+                        title="No PayOS Orders Match Filters"
+                        description="Try clearing the search query or widening the date range."
+                      />
+                    }
+                  />
+                </div>
+              </div>
+            )}
             <div className="pk-scroll-footer">
               <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
                 <Text type="supporting" size="sm" color="secondary">
@@ -1281,203 +1282,22 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
       )}
 
       {/* Receipt & Webhook Audit Modal */}
-      <Dialog
+      <OrderDetailModal
         isOpen={Boolean(selectedOrder)}
-        onOpenChange={(open) => {
-          if (!open) setSelectedOrder(null);
-        }}
-        purpose="info"
-        width={540}
-        maxHeight="88dvh"
-        padding={5}
-      >
-        {selectedOrder && (
-          <div className="flex flex-col flex-1 min-h-0 gap-4">
-            <div className="shrink-0">
-              <DialogHeader
-                title={`Order #${selectedOrder.orderCode}`}
-                subtitle="PayOS Order Receipt & Payment Verification"
-                endContent={
-                  <Badge
-                    label={selectedOrder.status}
-                    variant={getOrderStatusBadge(selectedOrder.status).variant}
-                  />
-                }
-                onOpenChange={() => setSelectedOrder(null)}
-              />
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-              <VStack gap={3}>
-
-            <Card padding={4} variant="muted">
-              <VStack gap={3}>
-                <HStack justify="between" vAlign="center" gap={3}>
-                  <Text type="label" size="xsm" color="secondary">
-                    Internal Order ID
-                  </Text>
-                  <Text type="code" size="xsm">
-                    {selectedOrder.id}
-                  </Text>
-                </HStack>
-
-                <HStack justify="between" vAlign="start" gap={3}>
-                  <Text type="label" size="xsm" color="secondary">
-                    Player Account
-                  </Text>
-                  <VStack gap={0} className="text-right">
-                    <Text weight="semibold" size="sm">
-                      {playerNames[selectedOrder.playerId] || 'Username unavailable'}
-                    </Text>
-                    <Text type="code" size="xsm" color="secondary">
-                      {selectedOrder.playerId}
-                    </Text>
-                  </VStack>
-                </HStack>
-
-                <HStack justify="between" vAlign="center" gap={3}>
-                  <Text type="label" size="xsm" color="secondary">
-                    Top-Up Pack
-                  </Text>
-                  <Text size="sm" weight="medium">
-                    {selectedPack?.name || selectedOrder.packId || 'Unknown Pack'}
-                    {selectedPack
-                      ? ` (${(selectedPack.gemsAmount ?? 0).toLocaleString('en-US')} Gems)`
-                      : ''}
-                  </Text>
-                </HStack>
-
-                <HStack justify="between" vAlign="center" gap={3}>
-                  <Text type="label" size="xsm" color="secondary">
-                    Settlement Amount
-                  </Text>
-                  <Text type="code" size="base" weight="bold" hasTabularNumbers>
-                    {formatVnd(selectedOrder.amount)}
-                  </Text>
-                </HStack>
-
-                <HStack justify="between" vAlign="center" gap={3}>
-                  <Text type="label" size="xsm" color="secondary">
-                    Created At
-                  </Text>
-                  <Text type="code" size="xsm">
-                    {formatDateTime(selectedOrder.createdAt)}
-                  </Text>
-                </HStack>
-              </VStack>
-            </Card>
-
-            <Card padding={4} variant="muted">
-              <VStack gap={2}>
-                <HStack justify="between" vAlign="center" gap={3}>
-                  <Text type="label" size="xsm" color="secondary">
-                    Payment Verification
-                  </Text>
-                  {selectedOrder.status === 'PAID' ? (
-                    <HStack gap={1.5} vAlign="center">
-                      <Icon icon={ShieldCheck} size="sm" color="success" />
-                      <Text type="code" size="xsm" weight="semibold">
-                        {selectedSig
-                          ? 'PayOS Paid (Verified Receipt)'
-                          : 'PayOS Settled (Server Verified)'}
-                      </Text>
-                    </HStack>
-                  ) : selectedOrder.status === 'PENDING' ? (
-                    <HStack gap={1.5} vAlign="center">
-                      <Icon icon={Clock} size="sm" color="warning" />
-                      <Text type="code" size="xsm" weight="semibold">
-                        Awaiting PayOS Confirmation
-                      </Text>
-                    </HStack>
-                  ) : (
-                    <HStack gap={1.5} vAlign="center">
-                      <Icon icon={ShieldAlert} size="sm" color="error" />
-                      <Text type="code" size="xsm" weight="semibold">
-                        Cancelled / Unsettled
-                      </Text>
-                    </HStack>
-                  )}
-                </HStack>
-
-                {selectedSig && (
-                  <HStack justify="between" vAlign="center" gap={2}>
-                    <Text type="code" size="xsm" color="secondary" maxLines={1}>
-                      {selectedSig}
-                    </Text>
-                    <StackItem size="static">
-                      <Button
-                        label={copiedKey === 'modal-sig' ? 'Copied' : 'Copy'}
-                        variant="ghost"
-                        size="sm"
-                        icon={
-                          copiedKey === 'modal-sig' ? (
-                            <Check size={13} />
-                          ) : (
-                            <Copy size={13} />
-                          )
-                        }
-                        onClick={() =>
-                          handleCopy('modal-sig', selectedSig, 'receipt signature')
-                        }
-                      />
-                    </StackItem>
-                  </HStack>
-                )}
-              </VStack>
-            </Card>
-              </VStack>
-            </div>
-
-            <div className="shrink-0 pt-3 border-t border-[var(--color-border-subtle)]">
-              <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
-                <HStack gap={2} wrap="wrap">
-                  {canViewPlayers && (
-                    <Button
-                      label="Inspect Player"
-                      variant="secondary"
-                      size="md"
-                      icon={<UserCheck size={14} />}
-                      onClick={() => {
-                        const targetPlayerId = selectedOrder.playerId;
-                        setSelectedOrder(null);
-                        navigate(`/players?search=${encodeURIComponent(targetPlayerId)}`);
-                      }}
-                    />
-                  )}
-                  {selectedOrder.status === 'PENDING' && canManagePacks && (
-                    <>
-                      <Button
-                        label="Sync PayOS"
-                        variant="secondary"
-                        size="md"
-                        icon={<RefreshCw size={14} />}
-                        isLoading={orderActionLoading === 'sync'}
-                        isDisabled={orderActionLoading !== null}
-                        onClick={() => void handleSyncOrder(selectedOrder)}
-                      />
-                      <Button
-                        label="Cancel Order"
-                        variant="destructive"
-                        size="md"
-                        icon={<XCircle size={14} />}
-                        isLoading={orderActionLoading === 'cancel'}
-                        isDisabled={orderActionLoading !== null}
-                        onClick={() => void handleCancelPendingOrder(selectedOrder)}
-                      />
-                    </>
-                  )}
-                </HStack>
-                <Button
-                  label="Close"
-                  variant="primary"
-                  size="md"
-                  onClick={() => setSelectedOrder(null)}
-                />
-              </HStack>
-            </div>
-          </div>
-        )}
-      </Dialog>
+        order={selectedOrder}
+        pack={selectedPack}
+        playerName={selectedOrder ? playerNames[selectedOrder.playerId] : undefined}
+        canManagePayments={canManagePacks}
+        canViewPlayers={canViewPlayers}
+        actionLoading={orderActionLoading}
+        onClose={() => setSelectedOrder(null)}
+        onSyncOrder={(order) => void handleSyncOrder(order)}
+        onCancelOrder={(order) => void handleCancelPendingOrder(order)}
+        onInspectPlayer={(playerId) =>
+          navigate(`/players?search=${encodeURIComponent(playerId)}`)
+        }
+        onCopiedSignature={() => showNotice('Copied receipt signature to clipboard.')}
+      />
     </ConsolePage>
   );
 };

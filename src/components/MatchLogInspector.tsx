@@ -40,6 +40,7 @@ import type { LogFileInfo, MatchHistoryItem, MatchLogLevel, MatchLogResponse } f
 import { downloadLogText, formatLogDateTime } from '../utils/logFormat';
 import { isAiOrVirtualPlayerId } from '../utils/presence';
 import { LogTerminalView } from './LogTerminalView';
+import { SupportQueueSkeleton } from './ui/LoadingState';
 
 type ModeFilter = 'ALL' | 'PVP' | 'RANKED' | 'STORY' | 'FRIENDLY';
 
@@ -76,6 +77,7 @@ interface MatchLogInspectorProps {
   onSelectMatch?: (matchId: string) => void;
   fillHeight?: boolean;
   matches?: MatchHistoryItem[];
+  directoryLoading?: boolean;
   playerNamesMap?: Map<string, string>;
   externalLogFiles?: LogFileInfo[];
   onRefreshDirectory?: () => Promise<void> | void;
@@ -174,6 +176,7 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
   onSelectMatch,
   fillHeight = false,
   matches = [],
+  directoryLoading = false,
   playerNamesMap,
   externalLogFiles,
   onRefreshDirectory,
@@ -738,7 +741,9 @@ export const MatchLogInspector: React.FC<MatchLogInspectorProps> = ({
 
           {/* Scrollable Unified Log / Match List */}
           <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2">
-            {visibleEntries.length === 0 ? (
+            {directoryLoading && currentTotal === 0 ? (
+              <SupportQueueSkeleton items={6} label="Loading matches & server logs..." />
+            ) : visibleEntries.length === 0 ? (
               <EmptyState
                 isCompact
                 title={

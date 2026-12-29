@@ -65,6 +65,7 @@ import type {
   MaintenanceStatusResponse,
 } from '../types';
 import { hasPermission } from '../utils/permissions';
+import { TableLoadingSkeleton } from '../components/ui/LoadingState';
 
 const WINRATE_HIGH_THRESHOLD = 60;
 const WINRATE_LOW_THRESHOLD = 40;
@@ -797,7 +798,9 @@ export const BalanceAnalytics: React.FC<BalanceAnalyticsProps> = ({
                   </div>
                 )}
 
-                {filteredMetrics.length === 0 ? (
+                {telemetryLoading && filteredMetrics.length === 0 ? (
+                  <TableLoadingSkeleton rows={6} label="Loading combat balance telemetry..." />
+                ) : filteredMetrics.length === 0 ? (
                   <EmptyState
                     icon={<Icon icon={Scale} size="lg" color="secondary" />}
                     title={telemetryLoading ? 'Loading stats...' : 'No match data found'}

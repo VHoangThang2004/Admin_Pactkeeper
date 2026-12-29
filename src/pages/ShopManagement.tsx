@@ -38,6 +38,7 @@ import { ConsolePage } from '../components/ConsolePage';
 import { SensitiveActionModal } from '../components/SensitiveActionModal';
 import { KpiSummaryStrip, type KpiStatItem } from '../components/ui/KpiSummaryStrip';
 import { recordAuditEvent } from '../services/adminSecurityService';
+import { CardGridLoadingSkeleton } from '../components/ui/LoadingState';
 import {
   computeShopLiveStatus,
   createShop,
@@ -1011,12 +1012,8 @@ export const ShopManagement: React.FC = () => {
         </Card>
 
         {/* Shops Grid / Empty State */}
-        {loading ? (
-          <Card padding={6}>
-            <Text type="supporting" size="sm" color="secondary">
-              Loading in-game shops...
-            </Text>
-          </Card>
+        {loading && shops.length === 0 ? (
+          <CardGridLoadingSkeleton cards={4} label="Loading in-game shops..." />
         ) : filteredShops.length === 0 ? (
           <Card padding={6}>
             <VStack gap={4}>

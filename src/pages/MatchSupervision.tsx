@@ -261,6 +261,7 @@ export const MatchSupervision: React.FC<MatchSupervisionProps> = ({
           initialMatchId={targetMatchId}
           onSelectMatch={setTargetMatchId}
           matches={matches}
+          directoryLoading={loading}
           playerNamesMap={playerNamesMap}
           externalLogFiles={logFiles}
           onRefreshDirectory={fetchAllData}
