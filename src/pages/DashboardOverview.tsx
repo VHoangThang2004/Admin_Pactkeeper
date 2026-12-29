@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  ArrowDownUp,
   BookOpen,
   Clock,
   Coins,
@@ -30,6 +31,7 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { Link } from '@astryxdesign/core/Link';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { Selector } from '@astryxdesign/core/Selector';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Table, pixel, proportional, type TableColumn } from '@astryxdesign/core/Table';
@@ -63,6 +65,7 @@ import {
   formatTelemetryTimestamp,
   isAiOrVirtualPlayerId,
   isAiOrVirtualUsername,
+  parseTelemetryTimestampMs,
 } from '../utils/presence';
 
 interface DashboardOverviewProps {
@@ -71,6 +74,20 @@ interface DashboardOverviewProps {
 }
 
 type PresenceFilter = 'ALL' | 'ONLINE' | 'BATTLE' | 'OFFLINE';
+type DashboardPlayerSortOrder =
+  | 'LAST_ACTIVE_DESC'
+  | 'LAST_ACTIVE_ASC'
+  | 'PRESENCE'
+  | 'NAME_ASC'
+  | 'NAME_DESC';
+
+const DASHBOARD_PLAYER_SORT_OPTIONS: { value: DashboardPlayerSortOrder; label: string }[] = [
+  { value: 'LAST_ACTIVE_DESC', label: 'Last Active (Newest)' },
+  { value: 'LAST_ACTIVE_ASC', label: 'Last Active (Oldest)' },
+  { value: 'PRESENCE', label: 'Presence Priority' },
+  { value: 'NAME_ASC', label: 'Name (A–Z)' },
+  { value: 'NAME_DESC', label: 'Name (Z–A)' },
+];
 
 type PresenceTableRow = TrackedPlayerPresence & Record<string, unknown>;
 
@@ -120,6 +137,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const [trackedPlayers, setTrackedPlayers] = useState<TrackedPlayerPresence[]>([]);
   const [hubState, setHubState] = useState<HubConnectionState>('disconnected');
   const [presenceFilter, setPresenceFilter] = useState<PresenceFilter>('ALL');
+  const [playerSortBy, setPlayerSortBy] = useState<DashboardPlayerSortOrder>('LAST_ACTIVE_DESC');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const [activeUnitsCount, setActiveUnitsCount] = useState<number>(0);
@@ -306,7 +324,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   const filteredPlayers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return validTrackedPlayers.filter((p) => {
+    const filtered = validTrackedPlayers.filter((p) => {
       if (presenceFilter === 'ONLINE' && p.presence.state !== 'Online') return false;
       if (presenceFilter === 'BATTLE' && p.presence.state !== 'InBattle') return false;
       if (presenceFilter === 'OFFLINE' && p.presence.state !== 'Offline') return false;
@@ -315,7 +333,39 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       }
       return true;
     });
-  }, [validTrackedPlayers, presenceFilter, searchQuery]);
+
+    const presenceRank = (p: TrackedPlayerPresence) =>
+      p.presence.state === 'InBattle' ? 0 : p.presence.state === 'Online' ? 1 : 2;
+    const lastActiveMs = (p: TrackedPlayerPresence) => parseTelemetryTimestampMs(p.lastSeen);
+
+    return [...filtered].sort((a, b) => {
+      switch (playerSortBy) {
+        case 'LAST_ACTIVE_ASC':
+          return (
+            (lastActiveMs(a) || Number.MAX_SAFE_INTEGER) -
+              (lastActiveMs(b) || Number.MAX_SAFE_INTEGER) ||
+            a.username.localeCompare(b.username)
+          );
+        case 'NAME_ASC':
+          return a.username.localeCompare(b.username);
+        case 'NAME_DESC':
+          return b.username.localeCompare(a.username);
+        case 'PRESENCE':
+          return (
+            presenceRank(a) - presenceRank(b) ||
+            lastActiveMs(b) - lastActiveMs(a) ||
+            a.username.localeCompare(b.username)
+          );
+        case 'LAST_ACTIVE_DESC':
+        default:
+          return (
+            lastActiveMs(b) - lastActiveMs(a) ||
+            presenceRank(a) - presenceRank(b) ||
+            a.username.localeCompare(b.username)
+          );
+      }
+    });
+  }, [validTrackedPlayers, presenceFilter, searchQuery, playerSortBy]);
 
   const portSummary = useMemo(() => {
     let unlocked = 0;
@@ -477,6 +527,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 label={`Offline (${presenceCounts.offline})`}
               />
             </SegmentedControl>
+            <div className="w-[195px]">
+              <Selector
+                label="Sort active players"
+                isLabelHidden
+                size="sm"
+                value={playerSortBy}
+                onChange={(val) => {
+                  if (val) setPlayerSortBy(val as DashboardPlayerSortOrder);
+                }}
+                options={DASHBOARD_PLAYER_SORT_OPTIONS}
+                startIcon={ArrowDownUp}
+              />
+            </div>
           </HStack>
         </HStack>
 

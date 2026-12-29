@@ -6,7 +6,6 @@ import {
   Bell,
   ChevronLeft,
   ChevronRight,
-  Coins,
   Copy,
   Download,
   Eye,
@@ -61,6 +60,7 @@ import {
   getPlayerPresence,
   isAiOrVirtualPlayerId,
   isAiOrVirtualUsername,
+  parseTelemetryTimestampMs,
 } from '../utils/presence';
 import {
   getPresenceBadgeVariant,
@@ -74,7 +74,14 @@ interface PlayerManagementProps {
 }
 
 type PresenceFilter = 'ALL' | 'ONLINE' | 'BATTLE' | 'OFFLINE' | 'BANNED';
-type PlayerSortOrder = 'PRESENCE' | 'GEMS_DESC' | 'GOLD_DESC' | 'LEVEL_DESC' | 'NAME_ASC';
+type PlayerSortOrder =
+  | 'LAST_ACTIVE_DESC'
+  | 'LAST_ACTIVE_ASC'
+  | 'PRESENCE'
+  | 'NAME_ASC'
+  | 'NAME_DESC'
+  | 'LEVEL_DESC'
+  | 'GEMS_DESC';
 type PageSizeOption = '20' | '50' | 'ALL';
 type BanDuration = 'TEMPORARY_24H' | 'TEMPORARY_7D' | 'PERMANENT';
 type NotificationTypeOption = 'Warning' | 'Moderation' | 'System' | 'Announcement';
@@ -131,11 +138,13 @@ const BAN_DURATION_OPTIONS = [
 ];
 
 const SORT_OPTIONS: { value: PlayerSortOrder; label: string }[] = [
-  { value: 'PRESENCE', label: 'Sort: Presence Priority' },
-  { value: 'GEMS_DESC', label: 'Sort: Most Gems' },
-  { value: 'GOLD_DESC', label: 'Sort: Most Gold' },
-  { value: 'LEVEL_DESC', label: 'Sort: Highest Level' },
-  { value: 'NAME_ASC', label: 'Sort: Name (A–Z)' },
+  { value: 'LAST_ACTIVE_DESC', label: 'Last Active (Newest)' },
+  { value: 'LAST_ACTIVE_ASC', label: 'Last Active (Oldest)' },
+  { value: 'PRESENCE', label: 'Presence Priority' },
+  { value: 'NAME_ASC', label: 'Name (A–Z)' },
+  { value: 'NAME_DESC', label: 'Name (Z–A)' },
+  { value: 'LEVEL_DESC', label: 'Highest Level' },
+  { value: 'GEMS_DESC', label: 'Most Gems' },
 ];
 
 export const PlayerManagement: React.FC<PlayerManagementProps> = ({
@@ -148,7 +157,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
 
   const [players, setPlayers] = useState<PlayerProfile[]>([]);
   const [presenceFilter, setPresenceFilter] = useState<PresenceFilter>('ALL');
-  const [sortBy, setSortBy] = useState<PlayerSortOrder>('PRESENCE');
+  const [sortBy, setSortBy] = useState<PlayerSortOrder>('LAST_ACTIVE_DESC');
   const [pageSize, setPageSize] = useState<PageSizeOption>('20');
   const [currentPage, setCurrentPage] = useState(1);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
@@ -164,7 +173,6 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
 
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerProfile | null>(null);
   const [adjustGems, setAdjustGems] = useState<number>(0);
-  const [adjustGold, setAdjustGold] = useState<number>(0);
   const [compensationReason, setCompensationReason] = useState<string>('');
 
   const [banTargetPlayer, setBanTargetPlayer] = useState<PlayerProfile | null>(null);
@@ -283,14 +291,14 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
   const handleSaveAdjustment = async () => {
     if (!selectedPlayer || !canAdjustTreasury) return;
     const finalReason = compensationReason.trim() || 'Admin Manual Treasury Adjustment';
-    const isLargeDelta = Math.abs(adjustGems) >= 10000 || Math.abs(adjustGold) >= 100000;
+    const isLargeDelta = Math.abs(adjustGems) >= 10000;
     setModalError(null);
     setSubmitting(true);
     try {
       await adminClient.post(`/player/adjust-currencies`, {
         playerId: selectedPlayer.playerId,
         gems: adjustGems,
-        gold: adjustGold,
+        gold: 0,
         reason: finalReason,
       });
       void recordAuditEvent({
@@ -301,15 +309,14 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
         targetId: selectedPlayer.playerId,
         targetLabel: selectedPlayer.username,
         rationale: finalReason,
-        beforeState: { gems: selectedPlayer.gems ?? 0, gold: selectedPlayer.gold ?? 0 },
-        afterState: { deltaGems: adjustGems, deltaGold: adjustGold },
+        beforeState: { gems: selectedPlayer.gems ?? 0 },
+        afterState: { deltaGems: adjustGems },
       });
       setNotification(
-        `Successfully adjusted currencies for ${selectedPlayer.username} (${adjustGems >= 0 ? '+' : ''}${adjustGems} Gems, ${adjustGold >= 0 ? '+' : ''}${adjustGold} Gold).`
+        `Successfully adjusted Gems for ${selectedPlayer.username} (${adjustGems >= 0 ? '+' : ''}${adjustGems} Gems).`
       );
       setSelectedPlayer(null);
       setAdjustGems(0);
-      setAdjustGold(0);
       setCompensationReason('');
       fetchPlayers();
     } catch (err: any) {
@@ -510,13 +517,19 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
 
     const presenceRank = (p: PlayerProfile) =>
       p.presence === 'InBattle' ? 0 : p.presence === 'Online' ? 1 : 2;
+    const lastActiveMs = (p: PlayerProfile) =>
+      parseTelemetryTimestampMs(p.lastActiveTime || p.lastSeen || p.lastLogin);
 
     return [...filtered].sort((a, b) => {
       switch (sortBy) {
+        case 'LAST_ACTIVE_ASC':
+          return (
+            (lastActiveMs(a) || Number.MAX_SAFE_INTEGER) -
+              (lastActiveMs(b) || Number.MAX_SAFE_INTEGER) ||
+            a.username.localeCompare(b.username)
+          );
         case 'GEMS_DESC':
           return (b.gems ?? 0) - (a.gems ?? 0) || a.username.localeCompare(b.username);
-        case 'GOLD_DESC':
-          return (b.gold ?? 0) - (a.gold ?? 0) || a.username.localeCompare(b.username);
         case 'LEVEL_DESC':
           return (
             b.level - a.level ||
@@ -525,9 +538,18 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
           );
         case 'NAME_ASC':
           return a.username.localeCompare(b.username);
+        case 'NAME_DESC':
+          return b.username.localeCompare(a.username);
         case 'PRESENCE':
+          return (
+            presenceRank(a) - presenceRank(b) ||
+            lastActiveMs(b) - lastActiveMs(a) ||
+            a.username.localeCompare(b.username)
+          );
+        case 'LAST_ACTIVE_DESC':
         default:
           return (
+            lastActiveMs(b) - lastActiveMs(a) ||
             presenceRank(a) - presenceRank(b) ||
             a.username.localeCompare(b.username)
           );
@@ -552,7 +574,7 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
       : Math.min(safePage * numericPageSize, sortedPlayers.length);
 
   const handleExportCsv = () => {
-    const headers = ['playerId', 'username', 'level', 'exp', 'gold', 'gems', 'presence', 'isBanned', 'matchId'];
+    const headers = ['playerId', 'username', 'level', 'exp', 'gems', 'presence', 'isBanned', 'matchId'];
     const escapeCell = (val: unknown) => {
       const str = String(val ?? '');
       return str.includes(',') || str.includes('"') || str.includes('\n')
@@ -567,7 +589,6 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
           p.username,
           p.level,
           p.experience ?? 0,
-          p.gold ?? 0,
           p.gems ?? 0,
           p.presence || 'Offline',
           Boolean(p.isBanned),
@@ -645,43 +666,25 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
     },
     {
       key: 'currencies',
-      header: 'Currencies',
-      width: pixel(170),
+      header: 'Gems',
+      width: pixel(160),
       renderCell: (player) => {
-        const goldText = (player.gold ?? 0).toLocaleString();
         const gemsText = (player.gems ?? 0).toLocaleString();
         return (
-          <div className="inline-flex flex-col gap-1 w-full max-w-[130px] mx-auto">
-            <div
-              className="flex items-center justify-between gap-2 whitespace-nowrap min-w-0"
-              title={`Gold: ${goldText}`}
+          <div
+            className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0"
+            title={`Gems: ${gemsText}`}
+          >
+            <Icon icon={Gem} size="sm" color="info" className="shrink-0" />
+            <Text
+              type="code"
+              size="sm"
+              weight="semibold"
+              hasTabularNumbers
+              className="truncate whitespace-nowrap"
             >
-              <Icon icon={Coins} size="sm" color="accent" className="shrink-0" />
-              <Text
-                type="code"
-                size="sm"
-                weight="semibold"
-                hasTabularNumbers
-                className="truncate whitespace-nowrap text-right"
-              >
-                {goldText}
-              </Text>
-            </div>
-            <div
-              className="flex items-center justify-between gap-2 whitespace-nowrap min-w-0"
-              title={`Gems: ${gemsText}`}
-            >
-              <Icon icon={Gem} size="sm" color="info" className="shrink-0" />
-              <Text
-                type="code"
-                size="sm"
-                weight="semibold"
-                hasTabularNumbers
-                className="truncate whitespace-nowrap text-right"
-              >
-                {gemsText}
-              </Text>
-            </div>
+              {gemsText}
+            </Text>
           </div>
         );
       },
@@ -731,7 +734,9 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
       header: 'Last Active',
       width: pixel(165),
       renderCell: (player) => {
-        const formatted = formatTelemetryTimestamp(player.lastLogin);
+        const formatted = formatTelemetryTimestamp(
+          player.lastActiveTime || player.lastSeen || player.lastLogin,
+        );
         return (
           <div
             className="inline-flex flex-col items-center gap-0.5 whitespace-nowrap"
@@ -920,35 +925,36 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
               </SegmentedControl>
             </div>
 
-            <Button
-              variant={showAdvancedFilters ? 'primary' : 'secondary'}
-              size="sm"
-              icon={<Icon icon={SlidersHorizontal} />}
-              label="Filters"
-              onClick={() => setShowAdvancedFilters((prev) => !prev)}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-[195px]">
+                <Selector
+                  label="Sort players"
+                  isLabelHidden
+                  size="sm"
+                  value={sortBy}
+                  onChange={(val) => {
+                    if (val) {
+                      setSortBy(val as PlayerSortOrder);
+                      setCurrentPage(1);
+                    }
+                  }}
+                  options={SORT_OPTIONS}
+                  startIcon={ArrowDownUp}
+                />
+              </div>
+              <Button
+                variant={showAdvancedFilters ? 'primary' : 'secondary'}
+                size="sm"
+                icon={<Icon icon={SlidersHorizontal} />}
+                label="Filters"
+                onClick={() => setShowAdvancedFilters((prev) => !prev)}
+              />
+            </div>
           </div>
 
           {showAdvancedFilters && (
             <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[var(--color-border-subtle)]">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="w-[210px]">
-                  <Selector
-                    label="Sort players"
-                    isLabelHidden
-                    size="sm"
-                    value={sortBy}
-                    onChange={(val) => {
-                      if (val) {
-                        setSortBy(val as PlayerSortOrder);
-                        setCurrentPage(1);
-                      }
-                    }}
-                    options={SORT_OPTIONS}
-                    startIcon={ArrowDownUp}
-                  />
-                </div>
-
                 <InputGroup label="Load Player ID from database" isLabelHidden>
                   <TextInput
                     label="Player ID"
@@ -1136,17 +1142,6 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
                 isIntegerOnly
                 hasNumberSteppers
                 units="Gems"
-                width="100%"
-              />
-
-              <NumberInput
-                label="Add / Deduct Gold (+/-)"
-                value={adjustGold}
-                onChange={(val) => setAdjustGold(val)}
-                step={100}
-                isIntegerOnly
-                hasNumberSteppers
-                units="Gold"
                 width="100%"
               />
 

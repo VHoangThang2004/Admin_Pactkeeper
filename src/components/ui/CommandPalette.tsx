@@ -102,10 +102,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         id: 'nav-players',
         path: '/players',
         label: 'Players',
-        description: 'Search accounts, edit Gold/Gems, inspect progress, and manage bans',
+        description: 'Search accounts, edit Gems, inspect progress, and manage bans',
         icon: Users,
         perms: ['players.view'],
-        keywords: 'users accounts ban gems gold profile',
+        keywords: 'users accounts ban gems profile',
       },
       {
         id: 'nav-matches',

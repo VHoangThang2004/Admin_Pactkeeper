@@ -22,7 +22,6 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector } from '@astryxdesign/core/Selector';
-import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Table, pixel, proportional, type TableColumn } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -403,18 +402,6 @@ export const GamePortsPanel: React.FC<GamePortsPanelProps> = ({
           </HStack>
 
           <HStack gap={2} vAlign="center" wrap="wrap">
-            {autoRefreshSec > 0 && (
-              <HStack gap={1} vAlign="center">
-                <StatusDot
-                  variant="success"
-                  isPulsing
-                  label={`Auto-refreshing every ${autoRefreshSec}s`}
-                />
-                <Text type="code" size="xsm" color="secondary">
-                  Live {autoRefreshSec}s
-                </Text>
-              </HStack>
-            )}
             <Badge
               label={`${counts.unlockedFree} Free / ${counts.total - counts.locked} Unlocked`}
               variant={counts.unlockedFree > 0 ? 'success' : 'warning'}

@@ -5,7 +5,6 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
-  Coins,
   Copy,
   Edit3,
   Eye,
@@ -108,6 +107,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
   const [loadingDetails, setLoadingDetails] = useState(Boolean(player));
 
   const [playerMatches, setPlayerMatches] = useState<MatchHistoryItem[]>([]);
+  const [recentMatchLimit, setRecentMatchLimit] = useState<number | 'ALL'>(10);
   const [rankedMatches, setRankedMatches] = useState<PlayerRankedMatchHistoryItem[]>([]);
   const [logFilesById, setLogFilesById] = useState<Map<string, LogFileInfo>>(new Map());
   const [logFilesLoaded, setLogFilesLoaded] = useState(false);
@@ -131,12 +131,17 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
     null,
   );
   const [savingAction, setSavingAction] = useState<string | null>(null);
+  const [pendingItemRemoval, setPendingItemRemoval] = useState<
+    | { kind: 'unit'; unit: OwnedUnitRecord; label: string }
+    | { kind: 'weapon'; ownedWeaponId: string; label: string }
+    | { kind: 'trinket'; ownedTrinketId: string; label: string }
+    | null
+  >(null);
 
   // Editable stats state
   const [statUsername, setStatUsername] = useState(player?.username || '');
   const [statLevel, setStatLevel] = useState(player?.level ?? 1);
   const [statExp, setStatExp] = useState(player?.experience ?? 0);
-  const [statGold, setStatGold] = useState(player?.gold ?? 0);
   const [statGems, setStatGems] = useState(player?.gems ?? 0);
   const [statRating, setStatRating] = useState(0);
   const [statRankTier, setStatRankTier] = useState(0);
@@ -169,7 +174,6 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
     setStatUsername(record.username || '');
     setStatLevel(record.level ?? 1);
     setStatExp(record.experience ?? 0);
-    setStatGold(record.gold ?? 0);
     setStatGems(record.gems ?? 0);
     setStatRating(record.rating ?? 0);
     setStatRankTier(record.rankTier ?? 0);
@@ -416,7 +420,13 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         setRewardRules(rRes.value.items);
       }
       if (bRes.status === 'fulfilled' && Array.isArray(bRes.value.data)) {
-        setBanners(bRes.value.data);
+        const normalizedBanners: GachaBanner[] = bRes.value.data.map((raw: any) => ({
+          ...raw,
+          id: String(raw.id || raw._id || raw.bannerId || ''),
+          title: String(raw.name || raw.title || raw.bannerName || '').trim(),
+          isActive: Boolean(raw.isActive),
+        }));
+        setBanners(normalizedBanners.filter((b) => Boolean(b.id)));
       }
       if (aRes.status === 'fulfilled') {
         setPlayerActions(aRes.value);
@@ -519,10 +529,20 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
       ...banners.map((b) => b.id),
       ...Object.keys(details?.gachaPityByBanner || {}),
     ]);
-    return Array.from(keys).map((id) => ({
-      value: id,
-      label: bannerMap.get(id)?.title ? `${bannerMap.get(id)!.title} (${id.slice(-6)})` : id,
-    }));
+    return Array.from(keys).map((id) => {
+      const banner = bannerMap.get(id);
+      const shortId = id.slice(-6).toUpperCase();
+      if (banner?.title) {
+        return {
+          value: id,
+          label: `${banner.title}${banner.isActive ? '' : ' (Inactive)'} • #${shortId}`,
+        };
+      }
+      return {
+        value: id,
+        label: `Archived / Deleted Banner • #${shortId}`,
+      };
+    });
   }, [banners, bannerMap, details]);
 
   const activeDetails: PlayerAdminDetails | null = details || player;
@@ -536,7 +556,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         username: statUsername.trim() || activeDetails.username,
         level: Math.max(1, Math.round(statLevel)),
         experience: Math.max(0, Math.round(statExp)),
-        gold: Math.max(0, Math.round(statGold)),
+        gold: activeDetails.gold ?? 0,
         gems: Math.max(0, Math.round(statGems)),
         rating: Math.max(0, Math.round(statRating)),
         rankTier: Math.max(0, Math.round(statRankTier)),
@@ -557,7 +577,6 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         beforeState: {
           level: activeDetails.level,
           experience: activeDetails.experience,
-          gold: activeDetails.gold,
           gems: activeDetails.gems,
           rating: activeDetails.rating,
         },
@@ -573,7 +592,7 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         status: 'error',
         text:
           status === 404 || status === 405
-            ? 'Full stats editing is currently unavailable on the server. Use "Adjust Currencies" for Gold and Gems.'
+            ? 'Full stats editing is currently unavailable on the server. Use "Adjust Currencies" for Gems.'
             : err?.response?.data?.message || 'Failed to update player stats.',
       });
     } finally {
@@ -829,7 +848,8 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         targetLabel: activeDetails.username,
         afterState: { bannerId: pityBannerId, pullsSinceRare: pityPulls, guaranteedFeatured: pityGuaranteed },
       });
-      setFeedback({ status: 'success', text: `Updated Gacha pity for banner ${pityBannerId}.` });
+      const targetBannerLabel = bannerMap.get(pityBannerId)?.title || `#${pityBannerId.slice(-6).toUpperCase()}`;
+      setFeedback({ status: 'success', text: `Updated Gacha pity for banner "${targetBannerLabel}".` });
       await loadFullDetails(activeDetails);
     } catch (err: any) {
       const status = err?.response?.status;
@@ -903,10 +923,43 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
     [playerMatches],
   );
   const pvpMatchesCount = playerMatches.length - storyMatches.length;
+
+  const recentMatchLimitOptions = useMemo<SelectorOptionData[]>(() => {
+    const total = playerMatches.length;
+    const presets = [10, 50, 100, 150, 200, 500].filter((n) => n === 10 || n < total);
+    const opts: SelectorOptionData[] = presets.map((n) => ({
+      value: String(n),
+      label: `Show ${n}`,
+    }));
+    opts.push({
+      value: 'ALL',
+      label: total > 0 ? `All (${total})` : 'All',
+    });
+    return opts;
+  }, [playerMatches.length]);
+
+  const visiblePlayerMatches = useMemo(() => {
+    if (recentMatchLimit === 'ALL') return playerMatches;
+    return playerMatches.slice(0, recentMatchLimit);
+  }, [playerMatches, recentMatchLimit]);
   const teamLoadoutUIds = details?.teamLoadoutUIds ?? [];
   const rewardProgressList = details?.rewardProgress ?? [];
 
+  const executePendingItemRemoval = async () => {
+    if (!pendingItemRemoval) return;
+    const target = pendingItemRemoval;
+    setPendingItemRemoval(null);
+    if (target.kind === 'unit') {
+      await handleRemoveOwnedUnit(target.unit);
+    } else if (target.kind === 'weapon') {
+      await handleRemoveWeapon(target.ownedWeaponId);
+    } else {
+      await handleRemoveTrinket(target.ownedTrinketId);
+    }
+  };
+
   return (
+    <>
     <Dialog
       isOpen={player !== null}
       onOpenChange={(open) => {
@@ -1090,21 +1143,13 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                     <Card variant="muted" padding={3}>
                       <VStack gap={1}>
                         <Text type="label" size="xsm" color="secondary">
-                          BALANCES &amp; CURRENCY
+                          GEMS BALANCE
                         </Text>
-                        <HStack gap={3} vAlign="center" wrap="wrap">
-                          <HStack gap={1} vAlign="center">
-                            <Icon icon={Coins} size="sm" color="warning" />
-                            <Text type="code" size="sm" weight="semibold" hasTabularNumbers>
-                              {(activeDetails.gold ?? 0).toLocaleString()}
-                            </Text>
-                          </HStack>
-                          <HStack gap={1} vAlign="center">
-                            <Icon icon={Gem} size="sm" color="accent" />
-                            <Text type="code" size="sm" weight="semibold" hasTabularNumbers>
-                              {(activeDetails.gems ?? 0).toLocaleString()}
-                            </Text>
-                          </HStack>
+                        <HStack gap={1.5} vAlign="center">
+                          <Icon icon={Gem} size="sm" color="accent" />
+                          <Text type="code" size="sm" weight="semibold" hasTabularNumbers>
+                            {(activeDetails.gems ?? 0).toLocaleString()}
+                          </Text>
                         </HStack>
                       </VStack>
                     </Card>
@@ -1287,10 +1332,28 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                             RECENT MATCH ACTIVITY (ALL MODES)
                           </Text>
                         </HStack>
-                        <Badge
-                          label={loadingMatches ? 'Loading...' : `${playerMatches.length} Recorded`}
-                          variant="info"
-                        />
+                        <HStack gap={2} vAlign="center" wrap="wrap">
+                          {!loadingMatches && playerMatches.length > 10 && (
+                            <div className="w-[132px]">
+                              <Selector
+                                label="Recent matches display count"
+                                isLabelHidden
+                                size="sm"
+                                options={recentMatchLimitOptions}
+                                value={recentMatchLimit === 'ALL' ? 'ALL' : String(recentMatchLimit)}
+                                onChange={(val) => {
+                                  if (!val) return;
+                                  setRecentMatchLimit(val === 'ALL' ? 'ALL' : Number(val));
+                                }}
+                                width="100%"
+                              />
+                            </div>
+                          )}
+                          <Badge
+                            label={loadingMatches ? 'Loading...' : `${playerMatches.length} Recorded`}
+                            variant="info"
+                          />
+                        </HStack>
                       </HStack>
 
                       {loadingMatches ? (
@@ -1302,117 +1365,132 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                           No recorded PvP/Story matches found for this player.
                         </Text>
                       ) : (
-                        <VStack gap={1.5}>
-                          {playerMatches.slice(0, 8).map((m, idx) => {
-                            const mId = m.matchId || m.id || `match-${idx}`;
-                            const rankedDetail = rankedMatchMap.get(mId);
-                            const opponentId =
-                              m.player1Id === activeDetails.playerId ? m.player2Id : m.player1Id;
-                            const opponentNameFromMatch =
-                              m.player1Id === activeDetails.playerId ? m.player2Name : m.player1Name;
-                            const opponentLabel = rankedDetail?.opponentName
-                              ? rankedDetail.opponentName
-                              : opponentNameFromMatch
-                                ? opponentNameFromMatch
-                                : !opponentId
-                                  ? 'Unknown'
-                                  : isAiOrVirtualPlayerId(opponentId)
-                                    ? 'AI Opponent'
-                                    : `#${opponentId.slice(-6).toUpperCase()}`;
-                            const matchTimestamp =
-                              m.completedAt || m.createdAt || rankedDetail?.completedAt || '';
-                            const formattedTime = matchTimestamp
-                              ? formatLogDateTime(matchTimestamp).full
-                              : '';
-                            const mKey = mId.trim().toLowerCase();
-                            const hasServerLog =
-                              typeof m.hasLogFile === 'boolean'
-                                ? m.hasLogFile
-                                : !logFilesLoaded || logFilesById.has(mKey);
-                            const statusStr = String(m.status || 'Completed');
-                            const isWinner = rankedDetail
-                              ? rankedDetail.isWinner
-                              : Boolean(m.winnerPlayerId) &&
-                                m.winnerPlayerId === activeDetails.playerId;
-                            const hasWinner = Boolean(rankedDetail) || Boolean(m.winnerPlayerId);
+                        <>
+                          <div className="max-h-[380px] overflow-y-auto overscroll-contain pr-1 flex flex-col gap-1.5">
+                            {visiblePlayerMatches.map((m, idx) => {
+                              const mId = m.matchId || m.id || `match-${idx}`;
+                              const rankedDetail = rankedMatchMap.get(mId);
+                              const opponentId =
+                                m.player1Id === activeDetails.playerId ? m.player2Id : m.player1Id;
+                              const opponentNameFromMatch =
+                                m.player1Id === activeDetails.playerId ? m.player2Name : m.player1Name;
+                              const opponentLabel = rankedDetail?.opponentName
+                                ? rankedDetail.opponentName
+                                : opponentNameFromMatch
+                                  ? opponentNameFromMatch
+                                  : !opponentId
+                                    ? 'Unknown'
+                                    : isAiOrVirtualPlayerId(opponentId)
+                                      ? 'AI Opponent'
+                                      : `#${opponentId.slice(-6).toUpperCase()}`;
+                              const matchTimestamp =
+                                m.completedAt || m.createdAt || rankedDetail?.completedAt || '';
+                              const formattedTime = matchTimestamp
+                                ? formatLogDateTime(matchTimestamp).full
+                                : '';
+                              const mKey = mId.trim().toLowerCase();
+                              const hasServerLog =
+                                typeof m.hasLogFile === 'boolean'
+                                  ? m.hasLogFile
+                                  : !logFilesLoaded || logFilesById.has(mKey);
+                              const statusStr = String(m.status || 'Completed');
+                              const isWinner = rankedDetail
+                                ? rankedDetail.isWinner
+                                : Boolean(m.winnerPlayerId) &&
+                                  m.winnerPlayerId === activeDetails.playerId;
+                              const hasWinner = Boolean(rankedDetail) || Boolean(m.winnerPlayerId);
 
-                            return (
-                              <HStack
-                                key={mId}
-                                justify="between"
-                                vAlign="center"
-                                wrap="wrap"
-                                gap={2}
-                                className="rounded-md border border-[var(--color-border-subtle)] px-2.5 py-1.5"
-                              >
-                                <HStack gap={2} vAlign="center" wrap="wrap">
-                                  <Badge
-                                    label={String(m.mode || 'PVP').toUpperCase()}
-                                    variant="yellow"
-                                  />
-                                  <Text type="code" size="xsm">
-                                    #{mId.slice(0, 8)}
-                                  </Text>
-                                  <Text type="supporting" size="xsm">
-                                    vs {opponentLabel}
-                                  </Text>
-                                  {formattedTime && (
-                                    <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
-                                      {formattedTime}
+                              return (
+                                <HStack
+                                  key={mId}
+                                  justify="between"
+                                  vAlign="center"
+                                  wrap="wrap"
+                                  gap={2}
+                                  className="shrink-0 rounded-md border border-[var(--color-border-subtle)] px-2.5 py-1.5"
+                                >
+                                  <HStack gap={2} vAlign="center" wrap="wrap">
+                                    <Badge
+                                      label={String(m.mode || 'PVP').toUpperCase()}
+                                      variant="yellow"
+                                    />
+                                    <Text type="code" size="xsm">
+                                      #{mId.slice(0, 8)}
                                     </Text>
-                                  )}
-                                </HStack>
-                                <HStack gap={1.5} vAlign="center" wrap="wrap">
-                                  {rankedDetail?.isDraw ? (
-                                    <Badge label="DRAW" variant="info" />
-                                  ) : hasWinner ? (
-                                    <Badge
-                                      label={isWinner ? 'WIN' : 'LOSS'}
-                                      variant={isWinner ? 'success' : 'neutral'}
-                                    />
-                                  ) : (
-                                    <Badge label={statusStr} variant="info" />
-                                  )}
-                                  {rankedDetail?.isForfeit && (
-                                    <Badge label="FORFEIT" variant="warning" />
-                                  )}
-                                  {rankedDetail?.hasScoreDelta && (
-                                    <Badge
-                                      label={`${rankedDetail.scoreDelta > 0 ? '+' : ''}${rankedDetail.scoreDelta} RP`}
-                                      variant={
-                                        rankedDetail.scoreDelta > 0
-                                          ? 'success'
-                                          : rankedDetail.scoreDelta < 0
-                                            ? 'error'
-                                            : 'neutral'
-                                      }
-                                    />
-                                  )}
-                                  {canInspectLogs &&
-                                    (hasServerLog ? (
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        label="Log"
-                                        onClick={() => {
-                                          onClose();
-                                          navigate(`/matches?matchId=${encodeURIComponent(mId)}`);
-                                        }}
+                                    <Text type="supporting" size="xsm">
+                                      vs {opponentLabel}
+                                    </Text>
+                                    {formattedTime && (
+                                      <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                                        {formattedTime}
+                                      </Text>
+                                    )}
+                                  </HStack>
+                                  <HStack gap={1.5} vAlign="center" wrap="wrap">
+                                    {rankedDetail?.isDraw ? (
+                                      <Badge label="DRAW" variant="info" />
+                                    ) : hasWinner ? (
+                                      <Badge
+                                        label={isWinner ? 'WIN' : 'LOSS'}
+                                        variant={isWinner ? 'success' : 'neutral'}
                                       />
                                     ) : (
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        label="No Log"
-                                        isDisabled
-                                        tooltip="Server log file is no longer available on the current VPS (archived or legacy match)."
+                                      <Badge label={statusStr} variant="info" />
+                                    )}
+                                    {rankedDetail?.isForfeit && (
+                                      <Badge label="FORFEIT" variant="warning" />
+                                    )}
+                                    {rankedDetail?.hasScoreDelta && (
+                                      <Badge
+                                        label={`${rankedDetail.scoreDelta > 0 ? '+' : ''}${rankedDetail.scoreDelta} RP`}
+                                        variant={
+                                          rankedDetail.scoreDelta > 0
+                                            ? 'success'
+                                            : rankedDetail.scoreDelta < 0
+                                              ? 'error'
+                                              : 'neutral'
+                                        }
                                       />
-                                    ))}
+                                    )}
+                                    {canInspectLogs &&
+                                      (hasServerLog ? (
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          label="Log"
+                                          onClick={() => {
+                                            onClose();
+                                            navigate(`/matches?matchId=${encodeURIComponent(mId)}`);
+                                          }}
+                                        />
+                                      ) : (
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          label="No Log"
+                                          isDisabled
+                                          tooltip="Server log file is no longer available on the current VPS (archived or legacy match)."
+                                        />
+                                      ))}
+                                  </HStack>
                                 </HStack>
-                              </HStack>
-                            );
-                          })}
-                        </VStack>
+                              );
+                            })}
+                          </div>
+                          <HStack justify="between" vAlign="center" wrap="wrap" gap={2} className="pt-0.5">
+                            <Text type="code" size="xsm" color="secondary" hasTabularNumbers>
+                              Showing {visiblePlayerMatches.length} of {playerMatches.length} matches
+                            </Text>
+                            {visiblePlayerMatches.length < playerMatches.length && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                label={`Show All (${playerMatches.length})`}
+                                onClick={() => setRecentMatchLimit('ALL')}
+                              />
+                            )}
+                          </HStack>
+                        </>
                       )}
                     </VStack>
                   </Card>
@@ -2003,17 +2081,6 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                           width="100%"
                         />
                         <NumberInput
-                          label="Gold Balance"
-                          value={statGold}
-                          onChange={setStatGold}
-                          min={0}
-                          step={500}
-                          isIntegerOnly
-                          hasNumberSteppers
-                          isDisabled={!canAdjustTreasury}
-                          width="100%"
-                        />
-                        <NumberInput
                           label="Astral Gems Balance"
                           value={statGems}
                           onChange={setStatGems}
@@ -2195,7 +2262,16 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                           size="sm"
                                           icon={<Icon icon={Trash2} color="error" />}
                                           isDisabled={savingAction !== null}
-                                          onClick={() => void handleRemoveOwnedUnit(unit)}
+                                          onClick={() =>
+                                            setPendingItemRemoval({
+                                              kind: 'unit',
+                                              unit,
+                                              label:
+                                                def?.unitName ||
+                                                def?.name ||
+                                                `Hero #${unit.unitDefinitionUId}`,
+                                            })
+                                          }
                                         />
                                       </HStack>
                                     )}
@@ -2325,7 +2401,13 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                     size="sm"
                                     icon={<Icon icon={Trash2} color="error" />}
                                     isDisabled={savingAction !== null}
-                                    onClick={() => void handleRemoveWeapon(w.ownedWeaponId)}
+                                    onClick={() =>
+                                      setPendingItemRemoval({
+                                        kind: 'weapon',
+                                        ownedWeaponId: w.ownedWeaponId,
+                                        label: def?.name || `Weapon #${w.weaponDefinitionId}`,
+                                      })
+                                    }
                                   />
                                 )}
                               </HStack>
@@ -2402,7 +2484,13 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                                     size="sm"
                                     icon={<Icon icon={Trash2} color="error" />}
                                     isDisabled={savingAction !== null}
-                                    onClick={() => void handleRemoveTrinket(t.ownedTrinketId)}
+                                    onClick={() =>
+                                      setPendingItemRemoval({
+                                        kind: 'trinket',
+                                        ownedTrinketId: t.ownedTrinketId,
+                                        label: def?.name || `Trinket #${t.trinketDefinitionId}`,
+                                      })
+                                    }
                                   />
                                 )}
                               </HStack>
@@ -2439,7 +2527,8 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
                             >
                               <VStack gap={0}>
                                 <Text size="sm" weight="semibold">
-                                  {bannerMap.get(bannerId)?.title || bannerId}
+                                  {bannerMap.get(bannerId)?.title ||
+                                    `Archived / Deleted Banner (#${bannerId.slice(-6).toUpperCase()})`}
                                 </Text>
                                 <Text type="code" size="xsm" color="secondary">
                                   Banner ID: {bannerId}
@@ -2576,5 +2665,48 @@ export const PlayerInspectorModal: React.FC<PlayerInspectorModalProps> = ({
         )}
       </div>
     </Dialog>
+
+    <Dialog
+      isOpen={pendingItemRemoval !== null}
+      onOpenChange={(open) => {
+        if (!open && savingAction === null) setPendingItemRemoval(null);
+      }}
+      purpose="info"
+      width={420}
+    >
+      {pendingItemRemoval && (
+        <VStack gap={3}>
+          <DialogHeader
+            title={`Remove ${pendingItemRemoval.label}?`}
+            startContent={<Icon icon={Trash2} size="md" color="error" />}
+            onOpenChange={(open) => {
+              if (!open && savingAction === null) setPendingItemRemoval(null);
+            }}
+          />
+          <Text size="sm" color="secondary">
+            Are you sure you want to remove{' '}
+            <Text as="span" size="sm" weight="bold" color="primary">
+              &ldquo;{pendingItemRemoval.label}&rdquo;
+            </Text>{' '}
+            from {activeDetails?.username || 'this player'}? This action cannot be undone.
+          </Text>
+          <HStack justify="end" gap={2} className="pt-2 border-t border-[var(--color-border-subtle)]">
+            <Button
+              variant="secondary"
+              label="No"
+              isDisabled={savingAction !== null}
+              onClick={() => setPendingItemRemoval(null)}
+            />
+            <Button
+              variant="destructive"
+              label="Yes, Remove"
+              isLoading={savingAction !== null}
+              onClick={() => void executePendingItemRemoval()}
+            />
+          </HStack>
+        </VStack>
+      )}
+    </Dialog>
+    </>
   );
 };
