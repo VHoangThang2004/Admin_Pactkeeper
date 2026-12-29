@@ -30,6 +30,7 @@ import { SensitiveActionModal } from './SensitiveActionModal';
 import { recordAuditEvent } from '../services/adminSecurityService';
 import { formatPortRangeLabel, setGamePortLock } from '../services/systemConfigService';
 import { forceStopSingleMatch } from '../services/technicalDiagnosticsService';
+import { TableLoadingSkeleton } from './ui/LoadingState';
 import type { GamePortInfo, ServerHealthMatchServer } from '../types';
 
 type PortFilter = 'ALL' | 'FREE' | 'IN_USE' | 'LOCKED' | 'ORPHAN';
@@ -550,7 +551,9 @@ export const GamePortsPanel: React.FC<GamePortsPanelProps> = ({
 
         <Divider />
 
-        {mergedRows.length === 0 ? (
+        {loading && mergedRows.length === 0 ? (
+          <TableLoadingSkeleton rows={5} label="Loading dedicated game port pool..." />
+        ) : mergedRows.length === 0 ? (
           <EmptyState
             isCompact
             icon={<Icon icon={Network} size="lg" color="secondary" />}

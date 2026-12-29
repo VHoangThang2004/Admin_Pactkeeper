@@ -44,6 +44,7 @@ import { adminClient } from '../api/adminClient';
 import { ConsolePage } from '../components/ConsolePage';
 import { GachaPoolEditor } from '../components/GachaPoolEditor';
 import { SensitiveActionModal } from '../components/SensitiveActionModal';
+import { CardGridLoadingSkeleton } from '../components/ui/LoadingState';
 import { recordAuditEvent } from '../services/adminSecurityService';
 import {
   analyzePoolItems,
@@ -1346,7 +1347,9 @@ export const GachaManagement: React.FC = () => {
       }
     >
       {/* Banners Grid */}
-      {filteredBanners.length === 0 ? (
+      {loading && banners.length === 0 ? (
+        <CardGridLoadingSkeleton cards={3} label="Loading gacha summon banners..." />
+      ) : filteredBanners.length === 0 ? (
         <Card padding={8}>
           <EmptyState
             icon={<Inbox size={28} />}

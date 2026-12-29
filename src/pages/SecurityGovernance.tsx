@@ -55,6 +55,7 @@ import {
   updateAdminAccountRole,
 } from '../services/adminSecurityService';
 import { formatRemainingDuration, getTokenExpiryMs } from '../utils/authSession';
+import { TableLoadingSkeleton } from '../components/ui/LoadingState';
 import {
   ADMIN_EXCLUSIVE_PERMISSIONS,
   DEFAULT_ROLE_DEFINITIONS,
@@ -1232,7 +1233,9 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   </HStack>
                 </HStack>
 
-                {filteredAccounts.length === 0 ? (
+                {loading && accounts.length === 0 ? (
+                  <TableLoadingSkeleton rows={5} label="Loading staff accounts..." />
+                ) : filteredAccounts.length === 0 ? (
                   <EmptyState
                     title={loading ? 'Loading accounts...' : 'No Accounts Found'}
                     description={
@@ -1512,7 +1515,9 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   </HStack>
                 </HStack>
 
-                {filteredAudits.length === 0 ? (
+                {loading && auditLogs.length === 0 ? (
+                  <TableLoadingSkeleton rows={6} label="Loading security audit logs..." />
+                ) : filteredAudits.length === 0 ? (
                   <EmptyState
                     title="No Audit Events Match Current Filters"
                     description="Adjust the date range, category, or search term to inspect administrative audit history."
@@ -1609,7 +1614,9 @@ export const SecurityGovernance: React.FC<SecurityGovernanceProps> = ({
                   )}
                 </HStack>
 
-                {filteredLogins.length === 0 ? (
+                {loading && loginHistory.length === 0 ? (
+                  <TableLoadingSkeleton rows={6} label="Loading login history..." />
+                ) : filteredLogins.length === 0 ? (
                   <EmptyState
                     title="No Login Records Found"
                     description="Login, logout, and failed sign-in events will appear here."

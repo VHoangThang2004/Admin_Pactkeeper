@@ -38,6 +38,10 @@ import { adminClient } from '../api/adminClient';
 import { ConsolePage } from '../components/ConsolePage';
 import { SupportTicketsPanel } from '../components/SupportTicketsPanel';
 import { ImageLightboxModal } from '../components/ui/ImageLightboxModal';
+import {
+  ChatTranscriptSkeleton,
+  SupportQueueSkeleton,
+} from '../components/ui/LoadingState';
 import { useRealtimePresence } from '../hooks/useRealtimePresence';
 import type {
   ActiveChatPlayerDto,
@@ -165,10 +169,11 @@ export const LiveSupport: React.FC = () => {
   const navigate = useNavigate();
   const [workspaceTab, setWorkspaceTab] = useState<'CHAT' | 'TICKETS'>('CHAT');
   const [tickets, setTickets] = useState<SupportTicketDto[]>([]);
-  const [ticketsLoading, setTicketsLoading] = useState(false);
+  const [ticketsLoading, setTicketsLoading] = useState(true);
   const [ticketsError, setTicketsError] = useState<string | null>(null);
   const [players, setPlayers] = useState<ActiveChatPlayerDto[]>([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
+  const [loadedChatPlayerId, setLoadedChatPlayerId] = useState<string>('');
   const [messages, setMessages] = useState<SupportMessageDto[]>([]);
   const [allOrders, setAllOrders] = useState<PurchaseOrder[]>([]);
   const [packMap, setPackMap] = useState<Map<string, TopUpPackDto>>(() => new Map());
@@ -186,7 +191,8 @@ export const LiveSupport: React.FC = () => {
   const [queueFilter, setQueueFilter] = useState('');
   const [queueScope, setQueueScope] = useState<'ALL' | 'ACTIVE'>('ALL');
   const [isConnected, setIsConnected] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const messagesLoading = Boolean(selectedPlayerId) && loadedChatPlayerId !== selectedPlayerId;
   const [sendError, setSendError] = useState<string | null>(null);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -462,6 +468,9 @@ export const LiveSupport: React.FC = () => {
       })
       .catch(() => {
         if (active) setQueueError('Unable to connect to the support queue.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     loadSupportTicketsData()
       .then((items) => {
@@ -474,6 +483,9 @@ export const LiveSupport: React.FC = () => {
         if (active) {
           setTicketsError('Unable to load structured support tickets from the server.');
         }
+      })
+      .finally(() => {
+        if (active) setTicketsLoading(false);
       });
     return () => {
       active = false;
@@ -502,10 +514,16 @@ export const LiveSupport: React.FC = () => {
             }
             return next;
           });
-          if (isInitial) setSendError(null);
+          if (isInitial) {
+            setSendError(null);
+            setLoadedChatPlayerId(selectedPlayerId);
+          }
         })
         .catch(() => {
-          if (active && isInitial) setMessages([]);
+          if (active && isInitial) {
+            setMessages([]);
+            setLoadedChatPlayerId(selectedPlayerId);
+          }
         });
     };
 
@@ -850,8 +868,14 @@ export const LiveSupport: React.FC = () => {
             onChange={(val) => setWorkspaceTab(val as 'CHAT' | 'TICKETS')}
             size="sm"
           >
-            <SegmentedControlItem value="CHAT" label={`Live Chat (${players.length})`} />
-            <SegmentedControlItem value="TICKETS" label={`Tickets (${tickets.length})`} />
+            <SegmentedControlItem
+              value="CHAT"
+              label={`Live Chat (${loading && players.length === 0 ? '...' : players.length})`}
+            />
+            <SegmentedControlItem
+              value="TICKETS"
+              label={`Tickets (${ticketsLoading && tickets.length === 0 ? '...' : tickets.length})`}
+            />
           </SegmentedControl>
           <Button
             label="Sync Queue"
@@ -903,7 +927,7 @@ export const LiveSupport: React.FC = () => {
                 <HStack gap={2} vAlign="center">
                   <Icon icon={MessageSquare} size="sm" color="accent" />
                   <Heading level={2} className="font-cinzel">
-                    INQUIRIES ({filteredPlayers.length})
+                    INQUIRIES ({loading && players.length === 0 ? '...' : filteredPlayers.length})
                   </Heading>
                 </HStack>
                 <IconButton
@@ -922,8 +946,14 @@ export const LiveSupport: React.FC = () => {
                 onChange={(val) => setQueueScope(val as 'ALL' | 'ACTIVE')}
                 size="sm"
               >
-                <SegmentedControlItem value="ALL" label={`All (${players.length})`} />
-                <SegmentedControlItem value="ACTIVE" label={`Online / Battle (${activeQueueCount})`} />
+                <SegmentedControlItem
+                  value="ALL"
+                  label={`All (${loading && players.length === 0 ? '...' : players.length})`}
+                />
+                <SegmentedControlItem
+                  value="ACTIVE"
+                  label={`Online / Battle (${loading && players.length === 0 ? '...' : activeQueueCount})`}
+                />
               </SegmentedControl>
 
               <TextInput
@@ -939,7 +969,9 @@ export const LiveSupport: React.FC = () => {
             </VStack>
           </div>
 
-          {filteredPlayers.length === 0 ? (
+          {loading && players.length === 0 ? (
+            <SupportQueueSkeleton items={6} label="Loading active inquiries..." />
+          ) : filteredPlayers.length === 0 ? (
             <div className="flex-1 min-h-0 flex items-center justify-center p-6">
               <EmptyState
                 icon={<Inbox size={26} />}
@@ -1292,7 +1324,11 @@ export const LiveSupport: React.FC = () => {
               {/* Chat Transcript & Pinned Non-Clipped Composer (SDK_Pactkeeper Parity) */}
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                 <div className="pk-chat-messages">
-                  {messages.length === 0 ? (
+                  {messagesLoading ? (
+                    <ChatTranscriptSkeleton
+                      label={`Loading chat history for ${activePlayerRealName}...`}
+                    />
+                  ) : messages.length === 0 ? (
                     <div className="flex-1 flex items-center justify-center">
                       <EmptyState
                         icon={<MessageSquare size={26} />}

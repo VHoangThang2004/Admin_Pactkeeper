@@ -55,6 +55,7 @@ import {
 } from '../services/playerPresenceService';
 import type { AdminPermissionKey, CounselRole, PlayerProfile } from '../types';
 import { hasPermission } from '../utils/permissions';
+import { TableLoadingSkeleton } from '../components/ui/LoadingState';
 import {
   formatTelemetryTimestamp,
   getPlayerPresence,
@@ -1041,7 +1042,9 @@ export const PlayerManagement: React.FC<PlayerManagementProps> = ({
           ]}
         />
 
-        {sortedPlayers.length === 0 ? (
+        {loading && validPlayers.length === 0 ? (
+          <TableLoadingSkeleton rows={8} label="Loading player directory..." />
+        ) : sortedPlayers.length === 0 ? (
           <Card padding={6}>
             <EmptyState
               icon={<Icon icon={Inbox} size="lg" color="accent" />}

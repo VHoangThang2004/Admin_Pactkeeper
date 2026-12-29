@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { adminClient } from '../api/adminClient';
 import { ConsolePage } from '../components/ConsolePage';
+import { TableLoadingSkeleton } from '../components/ui/LoadingState';
 import { SensitiveActionModal } from '../components/SensitiveActionModal';
 import { recordAuditEvent } from '../services/adminSecurityService';
 import type {
@@ -2059,7 +2060,9 @@ export const ContentManagement: React.FC = () => {
         {/* 1. HERO UNITS TAB */}
         {activeTab === 'units' && (
           <div key="panel-units" role="tabpanel" id="panel-units" className="pk-tab-panel">
-            {filteredUnitRows.length === 0 ? (
+            {loading && units.length === 0 ? (
+              <TableLoadingSkeleton rows={6} label="Loading hero definitions..." />
+            ) : filteredUnitRows.length === 0 ? (
               <EmptyState
                 title={
                   units.length === 0
@@ -2103,7 +2106,9 @@ export const ContentManagement: React.FC = () => {
         {/* 2. CHAPTERS TAB */}
         {activeTab === 'chapters' && (
           <div key="panel-chapters" role="tabpanel" id="panel-chapters" className="pk-tab-panel">
-            {filteredChapterRows.length === 0 ? (
+            {loading && chapters.length === 0 ? (
+              <TableLoadingSkeleton rows={6} label="Loading story chapters..." />
+            ) : filteredChapterRows.length === 0 ? (
               <EmptyState
                 title={
                   chapters.length === 0
@@ -2147,7 +2152,9 @@ export const ContentManagement: React.FC = () => {
         {/* 3. WEAPONS TAB */}
         {activeTab === 'weapons' && (
           <div key="panel-weapons" role="tabpanel" id="panel-weapons" className="pk-tab-panel">
-            {filteredWeaponRows.length === 0 ? (
+            {loading && weapons.length === 0 ? (
+              <TableLoadingSkeleton rows={6} label="Loading weapon definitions..." />
+            ) : filteredWeaponRows.length === 0 ? (
               <EmptyState
                 title={
                   weapons.length === 0
@@ -2191,7 +2198,9 @@ export const ContentManagement: React.FC = () => {
         {/* 4. TRINKETS TAB */}
         {activeTab === 'trinkets' && (
           <div role="tabpanel" id="panel-trinkets">
-            {filteredTrinketRows.length === 0 ? (
+            {loading && trinkets.length === 0 ? (
+              <TableLoadingSkeleton rows={6} label="Loading trinket definitions..." />
+            ) : filteredTrinketRows.length === 0 ? (
               <EmptyState
                 title={
                   trinkets.length === 0
@@ -2235,7 +2244,9 @@ export const ContentManagement: React.FC = () => {
         {/* 5. CLASSES TAB */}
         {activeTab === 'classes' && (
           <div role="tabpanel" id="panel-classes">
-            {filteredClasses.length === 0 ? (
+            {loading && classes.length === 0 ? (
+              <TableLoadingSkeleton rows={6} label="Loading class definitions..." />
+            ) : filteredClasses.length === 0 ? (
               <EmptyState
                 title={
                   classes.length === 0
@@ -2338,7 +2349,9 @@ export const ContentManagement: React.FC = () => {
         {/* 6. SKILLS TAB */}
         {activeTab === 'skills' && (
           <div role="tabpanel" id="panel-skills">
-            {filteredSkills.length === 0 ? (
+            {loading && skills.length === 0 ? (
+              <TableLoadingSkeleton rows={6} label="Loading skill definitions..." />
+            ) : filteredSkills.length === 0 ? (
               <EmptyState
                 title={
                   skills.length === 0

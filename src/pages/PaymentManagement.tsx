@@ -60,6 +60,10 @@ import type {
   TopUpPackDto,
 } from '../types';
 import { hasPermission } from '../utils/permissions';
+import {
+  InlineLoadingState,
+  TableLoadingSkeleton,
+} from '../components/ui/LoadingState';
 
 type OrderStatusFilter = 'ALL' | 'PAID' | 'PENDING' | 'CANCELLED';
 type DateRangePreset = 'ALL' | '7D' | '30D' | 'CUSTOM';
@@ -1119,7 +1123,13 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
                 </SegmentedControl>
               </HStack>
 
-              {(chartView === 'daily' ? dailyChartData : packChartData).length === 0 ? (
+              {loading && orders.length === 0 ? (
+                <InlineLoadingState
+                  className="h-64"
+                  label="Loading PayOS Revenue Series..."
+                  description="Synchronizing settlement records and pack analytics."
+                />
+              ) : (chartView === 'daily' ? dailyChartData : packChartData).length === 0 ? (
                 <EmptyState
                   isCompact
                   icon={<BarChart3 size={24} />}
@@ -1217,22 +1227,26 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
               </HStack>
 
               <div className="pk-table-scroll rounded-lg border border-[var(--color-border-subtle)]">
+              {loading && orders.length === 0 ? (
+                <TableLoadingSkeleton rows={5} label="Synchronizing recent PayOS orders..." />
+              ) : (
                 <div className="min-w-[1200px]">
                   <Table
                     columns={orderColumns}
-                    data={loading ? [] : (recentOrdersPreview as OrderTableRow[])}
+                    data={recentOrdersPreview as OrderTableRow[]}
                     idKey="id"
                     density="compact"
                     emptyState={
                       <EmptyState
                         isCompact
                         icon={<Receipt size={24} />}
-                        title={loading ? 'Synchronizing PayOS...' : 'No Recent PayOS Orders'}
+                        title="No Recent PayOS Orders"
                         description="No transactions matched the active timeframe."
                       />
                     }
                   />
                 </div>
+              )}
               </div>
             </VStack>
           </Card>
@@ -1243,29 +1257,31 @@ export const PaymentManagement: React.FC<PaymentManagementProps> = ({
       {activeTab === 'ledger' && (
         <div key="payment-tab-ledger" className="pk-tab-panel">
           <Card padding={0} className="overflow-hidden">
-            <div className="pk-scrollable-panel pk-sticky-table">
-              <div className="min-w-[1200px]">
-                <Table
-                  columns={orderColumns}
-                  data={loading ? [] : (displayedOrders as OrderTableRow[])}
-                  idKey="id"
-                  density="balanced"
-                  aria-label="PayOS Transaction Ledger"
-                  emptyState={
-                    <EmptyState
-                      isCompact
-                      icon={<Receipt size={24} />}
-                      title={loading ? 'Synchronizing PayOS Transactions...' : 'No PayOS Orders Match Filters'}
-                      description={
-                        loading
-                          ? 'Fetching latest settlement receipts and player mappings.'
-                          : 'Try clearing the search query or widening the date range.'
-                      }
-                    />
-                  }
-                />
+            {loading && orders.length === 0 ? (
+              <div className="p-4">
+                <TableLoadingSkeleton rows={8} label="Synchronizing PayOS Transaction Ledger..." />
               </div>
-            </div>
+            ) : (
+              <div className="pk-scrollable-panel pk-sticky-table">
+                <div className="min-w-[1200px]">
+                  <Table
+                    columns={orderColumns}
+                    data={displayedOrders as OrderTableRow[]}
+                    idKey="id"
+                    density="balanced"
+                    aria-label="PayOS Transaction Ledger"
+                    emptyState={
+                      <EmptyState
+                        isCompact
+                        icon={<Receipt size={24} />}
+                        title="No PayOS Orders Match Filters"
+                        description="Try clearing the search query or widening the date range."
+                      />
+                    }
+                  />
+                </div>
+              </div>
+            )}
             <div className="pk-scroll-footer">
               <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
                 <Text type="supporting" size="sm" color="secondary">

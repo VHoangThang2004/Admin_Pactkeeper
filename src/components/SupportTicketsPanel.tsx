@@ -33,6 +33,7 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { adminClient } from '../api/adminClient';
+import { SupportQueueSkeleton } from './ui/LoadingState';
 import type { SupportTicketDto, SupportTicketStatus } from '../types';
 
 interface SupportTicketsPanelProps {
@@ -326,7 +327,9 @@ export const SupportTicketsPanel: React.FC<SupportTicketsPanelProps> = ({
           </div>
         )}
 
-        {filteredTickets.length === 0 ? (
+        {loading && tickets.length === 0 ? (
+          <SupportQueueSkeleton items={6} label="Loading support tickets..." />
+        ) : filteredTickets.length === 0 ? (
           <div className="flex-1 flex items-center justify-center p-6">
             <EmptyState
               icon={<Icon icon={Inbox} size="lg" color="secondary" />}

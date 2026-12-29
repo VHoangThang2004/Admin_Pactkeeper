@@ -69,6 +69,7 @@ import type {
   WeaponDefinition,
 } from '../types';
 import { hasPermission } from '../utils/permissions';
+import { CardGridLoadingSkeleton } from '../components/ui/LoadingState';
 
 interface RewardManagementProps {
   role: CounselRole | string;
@@ -972,12 +973,8 @@ export const RewardManagement: React.FC<RewardManagementProps> = ({ role, permis
             </Card>
 
             {/* Quest Cards */}
-            {loading ? (
-              <Card padding={6}>
-                <Text type="supporting" size="sm" color="secondary">
-                  Loading quests and reward rules...
-                </Text>
-              </Card>
+            {loading && rules.length === 0 ? (
+              <CardGridLoadingSkeleton cards={6} label="Loading quests and reward rules..." />
             ) : filteredRules.length === 0 ? (
               <Card padding={6}>
                 <EmptyState
