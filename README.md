@@ -417,11 +417,27 @@ npm run build
 
 ---
 
-## 7. Production Deployment Guide (Vercel CLI)
+## 7. Production Deployment & Automated CI/CD (GitHub Actions + Vercel)
 
-Because `vercel.json` contains the upstream proxy destination and is intentionally excluded from Git, configure it locally (or in a secured CI environment) before deploying via the **Vercel CLI**.
+Because `vercel.json` contains the upstream proxy destination and is intentionally excluded from Git, production deployments run via **GitHub Actions** ([`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml)), which generates `vercel.json` dynamically from GitHub Secrets and deploys using the **Vercel CLI**.
 
-### Template `vercel.json` (Do NOT commit)
+### 7.1 Automated CI/CD Pipeline (Recommended)
+- **CI Gate (`ci` job):** Runs on every push and Pull Request targeting `develop` or `main` — checks CWE-200 file hygiene (ensuring `.env*`, `vercel.json`, and `.vercel/*` are untracked), then executes `npm ci`, `npx tsc -b --noEmit`, `npm run lint`, and `npm run build`.
+- **Auto-Deploy (`deploy-production` job):** Runs automatically after `ci` passes on every push to `main` (or manually via **Actions → Run workflow**). It generates `vercel.json` from `BACKEND_ORIGIN`, runs `vercel pull`, `vercel build --prod`, and `vercel deploy --prebuilt --prod --yes`, then performs post-deploy smoke checks on `/` and `/login`.
+
+#### Required GitHub Repository Secrets
+Configure these under **GitHub Repo → Settings → Secrets and variables → Actions**:
+
+| Secret | Required | Source |
+| :--- | :---: | :--- |
+| `VERCEL_TOKEN` | Yes | Vercel Dashboard → Account Settings → Tokens |
+| `VERCEL_ORG_ID` | Yes | `projects[0].orgId` in local `.vercel/repo.json` (or Vercel Team Settings) |
+| `VERCEL_PROJECT_ID` | Yes | `projects[0].id` in local `.vercel/repo.json` (or Vercel Project Settings) |
+| `BACKEND_ORIGIN` | Yes | Upstream Backend origin (e.g. `https://api.example.com`, no trailing slash) |
+| `PROD_PUBLIC_URL` | Optional | Production custom domain for post-deploy smoke checks |
+
+### 7.2 Manual Deployment Fallback (Local Vercel CLI)
+If deploying manually from a local machine, create an ignored `vercel.json` (never commit):
 ```json
 {
   "rewrites": [
@@ -442,7 +458,6 @@ Because `vercel.json` contains the upstream proxy destination and is intentional
 ```
 > Replace `<your-backend-host>` with your actual backend origin only in your local/ignored `vercel.json`. Prefer HTTPS between Vercel and the upstream backend whenever TLS is configured.
 
-### Deploy Commands
 ```bash
 npm i -g vercel
 vercel login
