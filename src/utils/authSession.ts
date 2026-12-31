@@ -104,7 +104,6 @@ export function normalizeCounselRole(rawRole?: string | null): CounselRole | nul
   if (!rawRole) return null;
   const lower = rawRole.trim().toLowerCase();
   if (lower === 'admin') return 'Admin';
-  if (lower === 'server') return 'Server';
   if (lower === 'moderator' || lower === 'mod') return 'Moderator';
   if (
     lower === 'technical support' ||
