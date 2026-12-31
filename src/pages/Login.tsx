@@ -210,7 +210,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
       }
 
       let normalizedRole: CounselRole = serverRole || ((rawRoleString as CounselRole) || 'Moderator');
-      if (isDevMode && (serverRole === 'Admin' || serverRole === 'Server')) {
+      if (isDevMode && serverRole === 'Admin') {
         if (selectedRole === 'Moderator' || resolvedUser.toLowerCase() === 'moderator') {
           normalizedRole = 'Moderator';
         } else if (

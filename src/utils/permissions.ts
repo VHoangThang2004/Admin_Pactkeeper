@@ -250,7 +250,7 @@ export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
 
 export function resolveDefaultRolePermissions(role: CounselRole | string): AdminPermissionKey[] {
   const lower = role.trim().toLowerCase();
-  if (lower === 'admin' || lower === 'server') {
+  if (lower === 'admin') {
     return ALL_PERMISSIONS;
   }
   if (lower === 'moderator' || lower === 'mod') {
@@ -274,7 +274,6 @@ export function hasPermission(
   explicitPermissions?: AdminPermissionKey[] | null
 ): boolean {
   const lower = role.trim().toLowerCase();
-  if (lower === 'server') return true;
 
   // Security & Governance permissions are strictly exclusive to Admin
   if (isAdminExclusivePermission(permission)) {
@@ -329,7 +328,6 @@ export function getDefaultLandingPath(
     }
   } else if (
     lower === 'admin' ||
-    lower === 'server' ||
     lower === 'technical support' ||
     lower === 'technicalsupport' ||
     lower === 'techsupport' ||
